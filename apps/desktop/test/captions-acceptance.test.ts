@@ -31,12 +31,12 @@ import { chatContents, createHarness, startTwoMocks, TEST_KEY, TEST_KEY_2, type 
 
 // The desktop package has no type declarations for better-sqlite3; this is the used subset.
 interface RawDatabase {
-  prepare(sql: string): { all(...parameters: unknown[]): unknown[] };
+  prepare(sql: string): { all(...parameters: unknown[]): unknown[]; run(...parameters: unknown[]): unknown };
   close(): void;
 }
 const Database = createRequire(import.meta.url)('better-sqlite3') as new (
   path: string,
-  options: { readonly: boolean },
+  options: { readonly: boolean; timeout?: number },
 ) => RawDatabase;
 
 const TRASHED_MESSAGE = 'The file is in the trash';
@@ -190,6 +190,26 @@ function rawRows(h: Harness, workspaceId: string, sql: string, ...parameters: un
   const raw = new Database(join(h.userData, 'workspaces', workspaceId, 'assetforge.sqlite'), { readonly: true });
   try {
     return raw.prepare(sql).all(...parameters);
+  } finally {
+    raw.close();
+  }
+}
+
+/**
+ * Marks a file trashed in the workspace database behind the app's back: a trash whose cancel never reached the
+ * running job, as when it lands between the provider's answer and the write.
+ *
+ * @param h the harness
+ * @param workspaceId the workspace
+ * @param fileId the file, an inbox file (no asset, no role)
+ */
+function markTrashed(h: Harness, workspaceId: string, fileId: string): void {
+  const raw = new Database(join(h.userData, 'workspaces', workspaceId, 'assetforge.sqlite'), {
+    readonly: false,
+    timeout: 5000,
+  });
+  try {
+    raw.prepare('UPDATE file SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), fileId);
   } finally {
     raw.close();
   }
@@ -609,6 +629,41 @@ describe('image captions acceptance', () => {
     expect(purged.items[0]!.error).toBeNull();
     expect(rows('file_caption')).toHaveLength(0);
     expect(rows('file_caption_proposal')).toHaveLength(0);
+  });
+
+  it('a caption job whose file is trashed while the provider answers writes nothing', async () => {
+    // Every chat answer is held, so the trash lands while the request is open.
+    const mock = await mockOf({ apiKey: TEST_KEY, delayMs: 1500 });
+    const entry = await h.provider({ name: 'Mock', url: mock.url, apiKey: TEST_KEY });
+    const workspaceId = await createWorkspace();
+    const [cancelled, failed] = (await h.importImages(2)) as [string, string];
+    const start = { providerId: entry.id, model: MOCK_MODEL, force: false };
+    const rows = (fileId: string) =>
+      ['file_caption', 'file_caption_proposal'].map((table) =>
+        rawRows(h, workspaceId, `SELECT file_id FROM ${table} WHERE file_id = ?`, fileId),
+      );
+    const jobOf = async (fileId: string) =>
+      (await h.ok('jobs:list', page)).items.find((job) => job.fileId === fileId);
+
+    // Through the trash: the running job is cancelled and its answer is dropped.
+    await h.ok('captions:enqueue', { ...start, target: files([cancelled]) });
+    await chats(mock, 1);
+    expect((await h.ok('files:trashMany', { fileIds: [cancelled] })).items[0]!.error).toBeNull();
+    await h.until((summary) => summary.cancelled >= 1 && active(summary) === 0);
+    expect(await jobOf(cancelled)).toMatchObject({ status: 'cancelled' });
+
+    // Trashed behind the job's back: the answer arrives, the write finds the file trashed and the job fails.
+    await h.ok('captions:enqueue', { ...start, target: files([failed]) });
+    await chats(mock, 2);
+    markTrashed(h, workspaceId, failed);
+    await h.until((summary) => summary.failed >= 1 && active(summary) === 0);
+    expect(await jobOf(failed)).toMatchObject({ status: 'failed', errorCode: 'file_unavailable' });
+
+    for (const fileId of [cancelled, failed]) {
+      expect(await captionOf(h, fileId)).toEqual({ caption: null, proposal: null });
+      expect(await recordOf(h, fileId, true)).toMatchObject({ captionOrigin: null, hasCaptionProposal: false });
+      expect(rows(fileId)).toEqual([[], []]);
+    }
   });
 
   it('Image to prompt then Save as caption stores origin ai with the provider, model and prompt of the request', async () => {
