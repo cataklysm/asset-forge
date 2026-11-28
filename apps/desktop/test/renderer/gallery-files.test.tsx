@@ -184,7 +184,7 @@ it('a filter change in file view asks the asset list for nothing, and Any loads 
   await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'reference');
   await user.type(screen.getByRole('searchbox'), 'oak');
   await waitFor(() =>
-    expect(callsOf(api, 'files:list').some((request) => 'asset' in request && request.asset.query === 'oak')).toBe(
+    expect(callsOf(api, 'files:list').some((request) => (request as FileListRequest).asset?.query === 'oak')).toBe(
       true,
     ),
   );
