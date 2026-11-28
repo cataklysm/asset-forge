@@ -6,9 +6,11 @@ import {
   type VisionProvider,
   type WorkspaceManager,
 } from '@assetforge/core';
+import { createKeptDescription, type KeptDescriptionSlot } from './kept-description.js';
 
 // Image2Prompt requests: one at a time, cancellable by id, all cancelled when the workspace closes.
-// Kept free of Electron imports. A provider failure answers its code; it is never logged here.
+// Kept free of Electron imports. A provider failure answers its code; it is never logged here. The answer of the
+// last successful request is kept for `captions:saveDescribed`; a new request, `cancelAll` and `block` empty it.
 
 /** One Image2Prompt request. */
 export interface DescribeRequest {
@@ -116,7 +118,7 @@ export function createDescribeController(dependencies: DescribeControllerDepende
     cancelAll: () => requests.cancelAll(),
     block: () => requests.block(),
     unblock: () => requests.unblock(),
-    kept: () => null,
+    kept: (fileId) => requests.kept(fileId),
   };
 }
 
@@ -126,6 +128,8 @@ class DescribeRequests {
   private blocked = false;
   /** Cancelled runs that have not settled yet, e.g. still waiting for the model JPEG. */
   private readonly settling = new Set<Promise<void>>();
+  /** The answer of the last successful request; emptied when a request starts. */
+  private readonly keptAnswer: KeptDescriptionSlot = createKeptDescription();
 
   /** @param dependencies what the requests run with */
   constructor(private readonly dependencies: DescribeControllerDependencies) {}
@@ -141,6 +145,7 @@ class DescribeRequests {
     // Without a workspace the read below answers no_workspace_open.
     if (this.blocked && manager.current() !== null) return { ok: false, code: 'cancelled' };
     if (this.active !== null || this.settling.size >= MAX_SETTLING_RUNS) return { ok: false, code: 'busy' };
+    this.keptAnswer.clear();
     const controller = new AbortController();
     const { signal } = controller;
     const run = manager.read((session) =>
@@ -161,7 +166,9 @@ class DescribeRequests {
     try {
       const text = await run;
       // Each request has its own signal, so a cancelled run's result never answers another request.
-      return signal.aborted ? { ok: false, code: 'cancelled' } : { ok: true, text };
+      if (signal.aborted) return { ok: false, code: 'cancelled' };
+      this.keep(input, text);
+      return { ok: true, text };
     } catch (error) {
       if (signal.aborted) return { ok: false, code: 'cancelled' };
       if (error instanceof JobError) return { ok: false, code: error.code };
@@ -186,6 +193,7 @@ class DescribeRequests {
    * @returns when they settled
    */
   async cancelAll(): Promise<void> {
+    this.keptAnswer.clear();
     if (this.active !== null) this.abort(this.active);
     await Promise.all([...this.settling]);
   }
@@ -193,11 +201,33 @@ class DescribeRequests {
   /** Refuses new requests while a workspace is open. */
   block(): void {
     this.blocked = true;
+    this.keptAnswer.clear();
   }
 
   /** Takes new requests again. */
   unblock(): void {
     this.blocked = false;
+  }
+
+  /**
+   * The kept answer of a file.
+   *
+   * @param fileId the file
+   * @returns the kept answer, or null
+   */
+  kept(fileId: string): KeptDescription | null {
+    return this.keptAnswer.kept(fileId);
+  }
+
+  /**
+   * Keeps the answer of a successful request with its record.
+   *
+   * @param input the request
+   * @param text the answer as it is shown
+   */
+  private keep(input: DescribeRequest, text: string): void {
+    const { fileId, providerName, model, promptName } = input;
+    this.keptAnswer.keep({ fileId, text, providerName, model, promptName });
   }
 
   /**
