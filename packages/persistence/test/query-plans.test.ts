@@ -178,6 +178,10 @@ describe('query plans', () => {
     expect(lines.some((line) => /^LIST SUBQUERY/.test(line))).toBe(true);
     expect(lines.some((line) => /^SEARCH file USING INDEX/.test(line))).toBe(true);
     expect(lines.filter((line) => /(file_tag|asset_tag)/.test(line)).every((line) => /^SEARCH/.test(line))).toBe(true);
+    // Expected: the files are reached per matching asset through file_asset_id_status_idx, which holds no import
+    // time, so `order by imported_at desc, id desc` over the files of all matching assets needs one temporary sort.
+    // It covers only the files of the matching assets, never the whole file table.
+    expect(lines.filter((line) => line.includes('TEMP B-TREE'))).toEqual(['USE TEMP B-TREE FOR ORDER BY']);
   });
 
   test('the caption filters and the record reads reach the caption tables by key', async () => {
