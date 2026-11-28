@@ -91,6 +91,14 @@ describe('analysis targets', () => {
     ).toBe(true);
   });
 
+  test('a file filter target narrows by caption but never by a caption proposal', () => {
+    const filter = { scope: { kind: 'all' }, caption: 'missing' };
+    expect(AnalysisTargetSchema.safeParse({ kind: 'fileFilter', filter }).success).toBe(true);
+    expect(FileListFilterSchema.safeParse({ ...filter, caption: 'other' }).success).toBe(false);
+    const parsed = FileListFilterSchema.parse({ ...filter, hasCaptionProposal: true });
+    expect('hasCaptionProposal' in parsed).toBe(false);
+  });
+
   test('analysis:enqueue takes a target, a model, a mode and force', () => {
     const request = ipcContract['analysis:enqueue'].request;
     const target = { kind: 'files', fileIds: [uuid(1)] };

@@ -150,7 +150,13 @@ describe('download job contracts', () => {
     expect(JobViewSchema.safeParse({ ...view, status: 'succeeded', result: 'filtered' }).success).toBe(true);
     expect(JobViewSchema.safeParse({ ...view, status: 'succeeded', result: 'filtered_kind' }).success).toBe(true);
     expect(JobViewSchema.safeParse({ ...view, status: 'succeeded', result: 'filtered_size' }).success).toBe(true);
-    expect(JobResultSchema.options).toEqual(['already_present', 'filtered', 'filtered_kind', 'filtered_size']);
+    expect(JobResultSchema.options).toEqual([
+      'already_present',
+      'filtered',
+      'filtered_kind',
+      'filtered_size',
+      'already_captioned',
+    ]);
   });
 
   test('the summary lists paused hosts', () => {

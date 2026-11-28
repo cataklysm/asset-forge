@@ -14,6 +14,8 @@ export const FileListFilterSchema = z.object({
   tagNames: z.array(TagNameSchema).max(10).optional(),
   role: FileRoleSchema.optional(),
   kind: FileKindSchema.optional(),
+  /** `missing`: files that can carry a caption and have none; `present`: files with a caption. */
+  caption: z.enum(['missing', 'present']).optional(),
 });
 /** Which files a list shows. */
 export type FileListFilter = z.infer<typeof FileListFilterSchema>;

@@ -15,6 +15,8 @@ export * from './job-errors';
 export * from './job-payloads';
 export * from './changes';
 export * from './analysis';
+export * from './captions';
+export type { CaptionChannel } from './ipc-captions';
 export * from './provider-settings';
 export * from './provider-models';
 export * from './extra-parameters';

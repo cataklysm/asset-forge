@@ -8,9 +8,13 @@ import { type ChannelContracts, ChosenIdsSchema, IdSchema } from './ipc-shared';
 /** The file channels: lists, assignment to assets, file tags, measuring and handing a file to the system. */
 export const fileChannels = {
   'files:list': {
-    /** `hasProposal` and `ids` are list filters only; they are not part of `FileListFilter` in an analysis target. */
+    /**
+     * `hasProposal`, `hasCaptionProposal` and `ids` are list filters only; they are not part of `FileListFilter` in
+     * an analysis target.
+     */
     request: PageRequestSchema.extend(FileListFilterSchema.shape).extend({
       hasProposal: z.boolean().optional(),
+      hasCaptionProposal: z.literal(true).optional(),
       ids: ChosenIdsSchema.optional(),
     }),
     response: FileListSchema,
