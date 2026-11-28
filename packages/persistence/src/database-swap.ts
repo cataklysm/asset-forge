@@ -13,7 +13,7 @@ import { SIDE_FILE_SUFFIXES } from './database-snapshot.js';
  * newest set back.
  */
 
-/** The file operation the swap uses; tests inject a failing one. */
+/** The file operations the swap uses; tests inject failing ones. */
 export interface SwapFileSystem {
   /**
    * Renames a file.
@@ -23,10 +23,29 @@ export interface SwapFileSystem {
    * @returns resolves once renamed
    */
   rename(from: string, to: string): Promise<void>;
+  /**
+   * Removes a file; a missing file is not an error. The real removal when left out.
+   *
+   * @param path the file
+   * @returns resolves once the file is gone
+   */
+  remove?(path: string): Promise<void>;
 }
 
-/** The order the files of a database are moved aside in: side files first, the main file last. */
+/** The order the files of a database are moved and removed in: side files first, the main file last. */
 const MOVE_ORDER = ['-journal', '-wal', '-shm', ''] as const;
+
+/**
+ * Removes a file through the injected removal, or the real one.
+ *
+ * @param fileSystem the file operations
+ * @param path the file
+ * @returns resolves once the file is gone
+ */
+async function removeFile(fileSystem: SwapFileSystem, path: string): Promise<void> {
+  if (fileSystem.remove) await fileSystem.remove(path);
+  else await rm(path, { force: true });
+}
 
 /** One set of replaced files: its name without suffix and what it sorts by. */
 interface ReplacedSet {
@@ -106,12 +125,15 @@ export async function installDatabase(
 
 /**
  * Undoes an install: removes the installed database with its side files and renames the set the install moved aside
- * back to the live names, side files first and the main file last. No connection may be open on the database. A
- * missing file is not an error, so a second call does nothing; no other replaced set is touched.
+ * back to the live names, both side files first and the main file last. It stops at the first failure: a failed
+ * removal keeps the installed main file and the set, and a failed rename leaves the main file in the set, so a main
+ * file at the live name never lacks a side file of its own and `recoverReplacedDatabase` can finish the move later. No
+ * connection may be open on the database. A missing file is not an error, so a second call does nothing; no other
+ * replaced set is touched.
  *
  * @param databaseFilePath the live database file
  * @param replacedSetName the name of the set the install created; null when it replaced nothing
- * @param fileSystem the rename to use; the real one by default
+ * @param fileSystem the file operations to use; the real ones by default
  * @returns resolves once the original database is back, or no database is left when there was none
  * @throws BackupError `backup_failed` when a file could not be removed or renamed for another reason than being gone
  */
@@ -120,37 +142,34 @@ export async function revertInstall(
   replacedSetName: string | null,
   fileSystem: SwapFileSystem = { rename },
 ): Promise<void> {
-  let failure: unknown = null;
+  try {
+    for (const suffix of MOVE_ORDER) await removeFile(fileSystem, databaseFilePath + suffix);
+  } catch (error) {
+    throw new BackupError('backup_failed', { cause: error });
+  }
+  if (replacedSetName === null) return;
+  const target = join(dirname(databaseFilePath), replacedSetName);
   for (const suffix of MOVE_ORDER) {
     try {
-      await rm(databaseFilePath + suffix, { force: true });
+      await fileSystem.rename(target + suffix, databaseFilePath + suffix);
     } catch (error) {
-      failure ??= error;
+      if (!isMissing(error)) throw new BackupError('backup_failed', { cause: error });
     }
   }
-  if (replacedSetName !== null) {
-    const target = join(dirname(databaseFilePath), replacedSetName);
-    for (const suffix of MOVE_ORDER) {
-      try {
-        await fileSystem.rename(target + suffix, databaseFilePath + suffix);
-      } catch (error) {
-        if (!isMissing(error)) failure ??= error;
-      }
-    }
-  }
-  if (failure !== null) throw new BackupError('backup_failed', { cause: failure });
 }
 
 /**
  * Undoes a swap that a crash cut off: when the live database file is missing and a replaced set with its main file
- * exists, the newest such set is moved back to the live names, side files first and the main file last; a side file
- * already at the live name is replaced only by one of the set. All or nothing: a failed rename moves the moved files
- * back to the set. No install may run at the same time; the caller serialises it with every install and revert.
+ * exists, the newest such set is moved back to the live names, side files first and the main file last. A side file
+ * at the live name that the set does not replace is removed first, so the database never comes back beside a foreign
+ * side file. All or nothing for the set: a failed rename moves the moved files back to the set. No install may run at
+ * the same time; the caller serialises it with every install and revert.
  *
  * @param databaseFilePath the live database file
- * @param fileSystem the rename to use; the real one by default
+ * @param fileSystem the file operations to use; the real ones by default
  * @returns true when a set was moved back; false when the live file exists or no set has a main file
- * @throws BackupError `backup_failed` when a rename failed; the set keeps its name then
+ * @throws BackupError `backup_failed` when a foreign side file could not be removed or a rename failed; the set keeps
+ *   its name then
  */
 export async function recoverReplacedDatabase(
   databaseFilePath: string,
@@ -162,8 +181,36 @@ export async function recoverReplacedDatabase(
   if (names.includes(databaseFileName)) return false;
   const newest = replacedSets(databaseFileName, names).find((set) => names.includes(set.name));
   if (newest === undefined) return false;
+  await removeForeignSideFiles(databaseFilePath, newest.name, names, fileSystem);
   await moveAside(join(directory, newest.name), databaseFilePath, fileSystem);
   return true;
+}
+
+/**
+ * Removes the side files at the live name whose suffix the set to move back does not have.
+ *
+ * @param databaseFilePath the live database file
+ * @param setName the name of the set's main file
+ * @param names the names in the directory
+ * @param fileSystem the file operations to use
+ * @returns resolves once every foreign side file is gone
+ * @throws BackupError `backup_failed` when one could not be removed; nothing of the set is moved then
+ */
+async function removeForeignSideFiles(
+  databaseFilePath: string,
+  setName: string,
+  names: string[],
+  fileSystem: SwapFileSystem,
+): Promise<void> {
+  const databaseFileName = basename(databaseFilePath);
+  for (const suffix of SIDE_FILE_SUFFIXES) {
+    if (!names.includes(databaseFileName + suffix) || names.includes(setName + suffix)) continue;
+    try {
+      await removeFile(fileSystem, databaseFilePath + suffix);
+    } catch (error) {
+      throw new BackupError('backup_failed', { cause: error });
+    }
+  }
 }
 
 /**
@@ -203,7 +250,9 @@ async function moveAside(sourcePath: string, targetPath: string, fileSystem: Swa
 }
 
 /**
- * Moves moved files back to their source name, in the reverse order; a failure is swallowed so the others still go.
+ * Moves moved files back to their source name, side files first and the main file last. A failed side file is
+ * swallowed so the other side files still go, but the main file then stays where it was moved to, so a main file at
+ * the source name never lacks a side file of its own; nothing is deleted.
  *
  * @param sourcePath the main file of the names they came from
  * @param targetPath the main file of the names they were moved to
@@ -217,11 +266,13 @@ async function moveBack(
   moved: string[],
   fileSystem: SwapFileSystem,
 ): Promise<void> {
-  for (const suffix of [...moved].reverse()) {
+  let complete = true;
+  for (const suffix of MOVE_ORDER) {
+    if (!moved.includes(suffix) || (suffix === '' && !complete)) continue;
     try {
       await fileSystem.rename(targetPath + suffix, sourcePath + suffix);
     } catch {
-      // The file keeps the name it was moved to and is still beside the database; nothing is deleted.
+      complete = false;
     }
   }
 }

@@ -6,9 +6,11 @@ import {
   BACKUP_NEWER_MESSAGE,
   DATABASE_MISSING_MESSAGE,
   RESTORE_OPEN_MESSAGE,
+  RESTORE_RECOVERY_FAILED_MESSAGE,
 } from '@assetforge/contracts';
 import {
   InvalidOperationError,
+  RestoreRecoveryFailedError,
   WorkspaceDuplicateError,
   WorkspaceManager,
   WorkspaceNotFoundError,
@@ -293,6 +295,34 @@ describe('restore', () => {
     expect(databases.get(other.id)!.closed).toBe(false);
   });
 
+  it('an abort that lands after the stage was checked leaves another open workspace open', async () => {
+    const { manager, backups, summary, databases } = await closedWorkspace();
+    const other = await manager.create({ name: 'Other', rootPath: OTHER_ROOT });
+    backups.stagedFacts.set('good', facts({ workspaceId: summary.id }));
+    const controller = new AbortController();
+    const stageRestore = backups.stageRestore.bind(backups);
+    backups.stageRestore = async (workspaceId, source, signal) => {
+      const staged = await stageRestore(workspaceId, source, signal);
+      const checked = staged.facts;
+      // The abort fires while the facts are checked, after the stage's own abort check.
+      Object.defineProperty(staged, 'facts', {
+        get: () => {
+          controller.abort();
+          return checked;
+        },
+      });
+      return staged;
+    };
+    const discarded = backups.discarded;
+    await expect(
+      manager.restore({ rootPath: ROOT, source: regular('good'), signal: controller.signal }),
+    ).rejects.toMatchObject({ code: 'backup_failed' });
+    expect(backups.discarded).toBe(discarded + 1);
+    expect(backups.installed).toEqual([]);
+    expect(manager.current()?.id).toBe(other.id);
+    expect(databases.get(other.id)!.closed).toBe(false);
+  });
+
   it('a restore commits its install once the open succeeded, and never after a failed open', async () => {
     const { manager, backups, summary, missingDatabases } = await closedWorkspace();
     backups.stagedFacts.set('good', facts({ workspaceId: summary.id }));
@@ -342,14 +372,73 @@ describe('interrupted restore', () => {
     expect(lines).toEqual([]);
   });
 
-  it('a failing recovery is logged without a path and the database counts as missing', async () => {
+  it('a failing recovery is logged without a path and refuses the open with a fixed message', async () => {
     const { manager, backups, summary, missingDatabases, lines } = await closedWorkspace();
     missingDatabases.add(summary.id);
     backups.failures.set('recoverInterruptedRestore', new Error(`EBUSY rename '${ROOT}'`));
-    await expect(manager.open({ rootPath: ROOT })).rejects.toMatchObject({ code: 'workspace_database_missing' });
+    await expect(manager.open({ rootPath: ROOT })).rejects.toMatchObject({
+      code: 'restore_recovery_failed',
+      message: RESTORE_RECOVERY_FAILED_MESSAGE,
+    });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('Interrupted restore could not be undone');
     expect(lines[0]).not.toContain(ROOT);
+  });
+
+  it('a failing recovery refuses open and Start empty, creates no database and leaves the replaced set', async () => {
+    const { manager, backups, summary, missingDatabases, databaseOpens } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.interrupted.add(summary.id);
+    backups.failures.set('recoverInterruptedRestore', new Error('EBUSY'));
+    const opensBefore = databaseOpens();
+    for (const startEmpty of [false, true]) {
+      const error = await manager.open({ rootPath: ROOT, startEmpty }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(RestoreRecoveryFailedError);
+      expect((error as Error).message).toBe(RESTORE_RECOVERY_FAILED_MESSAGE);
+    }
+    expect(databaseOpens()).toBe(opensBefore);
+    expect(missingDatabases.has(summary.id)).toBe(true);
+    expect(backups.interrupted.has(summary.id)).toBe(true);
+    expect(manager.current()).toBeNull();
+  });
+
+  it('a later successful recovery opens the real database', async () => {
+    const { manager, backups, summary, missingDatabases, lines } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.interrupted.add(summary.id);
+    backups.failures.set('recoverInterruptedRestore', new Error('EBUSY'));
+    await expect(manager.open({ rootPath: ROOT, startEmpty: true })).rejects.toBeInstanceOf(RestoreRecoveryFailedError);
+    backups.failures.delete('recoverInterruptedRestore');
+    await expect(manager.open({ rootPath: ROOT })).resolves.toMatchObject({ id: summary.id });
+    expect(missingDatabases.has(summary.id)).toBe(false);
+    expect(lines.at(-1)).toBe(`Interrupted restore undone: workspace=${summary.id}`);
+  });
+
+  it('a failing recovery lists the database as existing', async () => {
+    const { manager, backups, summary, missingDatabases } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.interrupted.add(summary.id);
+    backups.failures.set('recoverInterruptedRestore', new Error('EBUSY'));
+    const listing = await manager.listBackups({ workspace: { id: summary.id }, extraDirectory: null });
+    expect(listing.databaseExists).toBe(true);
+    expect(listing.backups.every((backup) => !backup.sameLineage)).toBe(true);
+  });
+
+  it('a failing recovery leaves restore and remove going as before', async () => {
+    const { manager, backups, summary, missingDatabases } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.interrupted.add(summary.id);
+    backups.failures.set('recoverInterruptedRestore', new Error('EBUSY'));
+    backups.stagedFacts.set('good', facts({ workspaceId: summary.id }));
+    backups.onInstall = (workspaceId) => missingDatabases.delete(workspaceId);
+    await expect(manager.restore({ rootPath: ROOT, source: regular('good') })).resolves.toMatchObject({
+      id: summary.id,
+    });
+    await manager.close();
+    missingDatabases.add(summary.id);
+    const snapshots = backups.calls.filter((call) => call.method === 'snapshotClosed').length;
+    await manager.remove({ id: summary.id, trashFolder: false });
+    expect(backups.calls.filter((call) => call.method === 'snapshotClosed')).toHaveLength(snapshots);
   });
 
   it('the listing undoes it first and answers the database as existing', async () => {

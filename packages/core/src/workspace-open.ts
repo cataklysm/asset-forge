@@ -3,11 +3,12 @@ import { recoverFileMoves } from './file-move-recovery.js';
 import { ensureBuiltInAssetTypes } from './asset-types.js';
 import {
   StorageUnreachableError,
+  RestoreRecoveryFailedError,
   WorkspaceDatabaseMissingError,
   WorkspaceDuplicateError,
   WorkspaceMismatchError,
 } from './errors.js';
-import { localDatabaseExists } from './local-database.js';
+import { localDatabaseState } from './local-database.js';
 import { sweepTrash } from './trash-sweep.js';
 import type { Storage } from './ports/storage.js';
 import type { WorkspaceDatabase } from './ports/workspace-database.js';
@@ -78,6 +79,7 @@ export async function rejectCopy(host: WorkspaceHost, id: string, rootPath: stri
  *   restore a crash cut off is undone first either way, so its database is opened rather than a new one.
  * @returns the open workspace, already written to the registry
  * @throws `WorkspaceDatabaseMissingError` when the local database is missing and `startEmpty` is not set
+ * @throws `RestoreRecoveryFailedError` when a replaced database could not be moved back, with or without `startEmpty`
  */
 export async function openWorkspaceDatabase(
   host: WorkspaceHost,
@@ -86,8 +88,9 @@ export async function openWorkspaceDatabase(
   rootPath: string,
   options: { startEmpty: boolean },
 ): Promise<OpenWorkspace> {
-  const exists = await localDatabaseExists(host, manifest.id); // Also undoes a restore a crash cut off.
-  if (!options.startEmpty && !exists) throw new WorkspaceDatabaseMissingError();
+  const state = await localDatabaseState(host, manifest.id); // Also undoes a restore a crash cut off.
+  if (state === 'unrecovered') throw new RestoreRecoveryFailedError();
+  if (!options.startEmpty && state === 'missing') throw new WorkspaceDatabaseMissingError();
   const database = await host.openDatabase(manifest.id);
   try {
     return await prepareWorkspace(host, storage, database, manifest, rootPath);

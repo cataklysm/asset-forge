@@ -8,20 +8,29 @@ import type { WorkspaceHost } from './ports/workspace-host.js';
 // install or revert running at the same time.
 
 /**
- * Whether the local database of a workspace exists, after undoing a restore a crash cut off. A failed undo is logged
- * as one safe line and the database counts as it is on disk.
+ * The state of a workspace's local database: `present` and `missing` as on disk; `unrecovered` when a replaced
+ * database lies beside the live name but could not be moved back, which is never "missing".
+ */
+export type LocalDatabaseState = 'present' | 'missing' | 'unrecovered';
+
+/**
+ * The state of the local database of a workspace, after undoing a restore a crash cut off. A failed undo is logged as
+ * one safe line and answers `unrecovered` when the live database is still missing.
  *
  * @param host gives the backup port, the database check and the log
  * @param workspaceId the workspace
- * @returns true when the local database file exists
+ * @returns the state
  */
-export async function localDatabaseExists(host: WorkspaceHost, workspaceId: string): Promise<boolean> {
+export async function localDatabaseState(host: WorkspaceHost, workspaceId: string): Promise<LocalDatabaseState> {
+  let recovered = true;
   try {
     if (await host.backups.recoverInterruptedRestore(workspaceId)) {
       writeLine(host.log, logLine('Interrupted restore undone', { workspace: workspaceId }));
     }
   } catch (error) {
+    recovered = false;
     writeLine(host.log, errorLogLine('Interrupted restore could not be undone', { workspace: workspaceId }, error));
   }
-  return host.databaseExists(workspaceId);
+  if (await host.databaseExists(workspaceId)) return 'present';
+  return recovered ? 'missing' : 'unrecovered';
 }

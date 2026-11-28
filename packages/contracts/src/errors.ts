@@ -30,6 +30,7 @@ export const ErrorCodeSchema = z.enum([
   'backup_no_space',
   'backup_failed',
   'workspace_database_missing',
+  'restore_recovery_failed',
 ]);
 /** A code of `AssetForgeError`. */
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;

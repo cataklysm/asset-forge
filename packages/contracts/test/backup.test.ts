@@ -40,6 +40,7 @@ describe('backup contracts', () => {
   test('every backup failure code is in ErrorCodeSchema', () => {
     for (const code of BACKUP_FAILURE_CODES) expect(ErrorCodeSchema.safeParse(code).success, code).toBe(true);
     expect(ErrorCodeSchema.safeParse('workspace_database_missing').success).toBe(true);
+    expect(ErrorCodeSchema.safeParse('restore_recovery_failed').success).toBe(true);
     expect(Object.keys(BACKUP_MESSAGES).sort()).toEqual([...BACKUP_FAILURE_CODES].sort());
   });
 

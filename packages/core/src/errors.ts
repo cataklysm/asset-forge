@@ -2,6 +2,7 @@ import {
   BACKUP_MESSAGES,
   DATABASE_MISSING_MESSAGE,
   DATABASE_UPDATE_FAILED_MESSAGE,
+  RESTORE_RECOVERY_FAILED_MESSAGE,
   type BackupFailureCode,
   type ErrorCode,
 } from '@assetforge/contracts';
@@ -132,6 +133,17 @@ export class WorkspaceDatabaseMissingError extends AssetForgeError {
   /** @param options the cause, kept for logs only */
   constructor(options?: { cause?: unknown }) {
     super('workspace_database_missing', DATABASE_MISSING_MESSAGE, options);
+  }
+}
+
+/**
+ * A database replaced by an interrupted restore that lies beside the live name but could not be moved back; the
+ * workspace then neither opens nor starts empty.
+ */
+export class RestoreRecoveryFailedError extends AssetForgeError {
+  /** @param options the cause, kept for logs only */
+  constructor(options?: { cause?: unknown }) {
+    super('restore_recovery_failed', RESTORE_RECOVERY_FAILED_MESSAGE, options);
   }
 }
 

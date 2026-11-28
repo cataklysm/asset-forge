@@ -33,7 +33,7 @@ import { importSources, newImportProgress, requireTargetAsset, type ImportSource
 import type { Storage } from './ports/storage.js';
 import { holdsWorkspace, isSameRoot, newManifest, readManifest, writeManifest } from './workspace-manifest.js';
 import { commitQuietly, installStaged, revertQuietly, stageCheckedRestore } from './workspace-restore.js';
-import { localDatabaseExists } from './local-database.js';
+import { localDatabaseState } from './local-database.js';
 import { openWorkspaceDatabase, rejectCopy, requireReachable, type OpenWorkspace } from './workspace-open.js';
 
 /** What `listBackups` answers. */
@@ -417,7 +417,7 @@ export class WorkspaceManager {
     const { rootPath, source } = request;
     const signal = request.signal ?? new AbortController().signal;
     const { storage, manifest } = await this.restoreTarget(rootPath);
-    await localDatabaseExists(this.host, manifest.id); // A restore a crash cut off is undone before this one.
+    await localDatabaseState(this.host, manifest.id); // A restore a crash cut off is undone before this one.
     // Staged and checked while another workspace may still be open: a refused or aborted backup closes nothing.
     const staged = await stageCheckedRestore(this.host, manifest, source, signal);
     try {
@@ -529,7 +529,7 @@ export class WorkspaceManager {
     if (this.open_?.summary.id === input.id) {
       await this.doClose({ skip: true, backupDeadlineMs: BACKUP_QUIT_DEADLINE_MS });
     }
-    if (input.skipFinalBackup !== true && (await localDatabaseExists(this.host, input.id))) {
+    if (input.skipFinalBackup !== true && (await localDatabaseState(this.host, input.id)) === 'present') {
       await this.backups.finalBackup(entry, BACKUP_QUIT_DEADLINE_MS);
     }
 

@@ -19,7 +19,8 @@ import type { WorkspaceHost } from './ports/workspace-host.js';
  * @param host gives the backup port
  * @param manifest the manifest of the workspace being restored
  * @param source the backup
- * @param signal aborts the copy; a stage that resolves after the abort is discarded
+ * @param signal aborts the copy; a stage that resolves after the abort, or an abort that lands while the copy is
+ *   checked, discards the stage, and the caller closes nothing after this returns
  * @returns the staged copy, which belongs to the workspace and can be read by this app
  * @throws ValidationFailedError for a damaged copy, WorkspaceMismatchError for another workspace's,
  *   UnsupportedFormatVersionError for one from a newer app, BackupError `backup_failed` after an abort; the staged
@@ -33,9 +34,11 @@ export async function stageCheckedRestore(
 ): Promise<StagedRestore> {
   const staged = await host.backups.stageRestore(manifest.id, source, signal);
   const refusal = signal.aborted ? new BackupError('backup_failed') : refusalOf(staged, manifest);
-  if (refusal !== null) {
+  // Checked again last, right before the caller closes the open workspace: an abort during the check refuses too.
+  const failure = refusal ?? (signal.aborted ? new BackupError('backup_failed') : null);
+  if (failure !== null) {
     await staged.discard();
-    throw refusal;
+    throw failure;
   }
   return staged;
 }

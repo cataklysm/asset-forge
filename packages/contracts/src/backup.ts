@@ -34,6 +34,8 @@ export const BACKUP_STALE_MESSAGE = 'Load the backups again';
 export const DATABASE_UPDATE_FAILED_MESSAGE = 'The database update failed. Nothing was changed';
 /** `workspace_database_missing`: a workspace folder whose database is not on this machine. */
 export const DATABASE_MISSING_MESSAGE = 'This workspace has no database on this machine';
+/** `restore_recovery_failed`: a database replaced by an interrupted restore that could not be moved back. */
+export const RESTORE_RECOVERY_FAILED_MESSAGE = 'The database could not be put back after an interrupted restore';
 /** `workspace_mismatch`: a local database bound to another workspace than the folder's manifest. */
 export const DATABASE_FOREIGN_MESSAGE = 'The database belongs to another workspace';
 /** `validation_failed`: a backup that is not a readable database or fails its integrity check. */

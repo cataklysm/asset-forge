@@ -4,7 +4,7 @@ import { lineageShortId, parseBackupName } from './backup-names.js';
 import type { ListedBackup } from './backup-types.js';
 import type { BackupTarget } from './backup-write.js';
 import { WorkspaceNotFoundError } from './errors.js';
-import { localDatabaseExists } from './local-database.js';
+import { localDatabaseState, type LocalDatabaseState } from './local-database.js';
 import type { BackupFileInfo } from './ports/workspace-backups.js';
 import type { WorkspaceDatabase } from './ports/workspace-database.js';
 import type { WorkspaceHost } from './ports/workspace-host.js';
@@ -110,17 +110,20 @@ export interface LocalDatabaseFacts {
  *
  * @param host gives the backup port
  * @param workspaceId the workspace
- * @returns the facts; a failed check counts as an existing database of unknown lineage
+ * @returns the facts; a failed check, or a replaced database that could not be moved back, counts as an existing
+ *   database of unknown lineage
  */
 export async function closedDatabaseFacts(host: WorkspaceHost, workspaceId: string): Promise<LocalDatabaseFacts> {
-  let databaseExists: boolean;
+  let state: LocalDatabaseState;
   try {
-    databaseExists = await localDatabaseExists(host, workspaceId);
+    state = await localDatabaseState(host, workspaceId);
   } catch {
-    return { databaseExists: true, liveLineage: null }; // Unknown: a restore then asks before it replaces.
+    state = 'unrecovered';
   }
-  const liveLineage = databaseExists ? await liveLineageOf(host, workspaceId, null) : null;
-  return { databaseExists, liveLineage };
+  // Unknown or not moved back: a restore then asks before it replaces.
+  if (state === 'unrecovered') return { databaseExists: true, liveLineage: null };
+  if (state === 'missing') return { databaseExists: false, liveLineage: null };
+  return { databaseExists: true, liveLineage: await liveLineageOf(host, workspaceId, null) };
 }
 
 /**
