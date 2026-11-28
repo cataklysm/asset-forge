@@ -352,6 +352,16 @@ describe('provider store: save', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it('refuses a save that breaks the schema with validation_failed and writes nothing', () => {
+    const s = store();
+    const broken = { ...input(), timeoutSeconds: 'soon' } as unknown as SaveProvider;
+    expect(errorOf(() => s.save(broken))).toEqual({
+      code: 'validation_failed',
+      message: 'The provider settings are not valid',
+    });
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it('refuses a duplicate name regardless of case; the same name on the entry itself is fine', () => {
     const s = store();
     const a = s.save(input({ name: 'RunPod' }));
@@ -404,8 +414,8 @@ describe('provider store: save', () => {
 
   it('refuses values outside the contract and writes nothing', () => {
     const s = store();
-    expect(codeOf(() => s.save(input({ timeoutSeconds: 5 })))).toBe('invalid_operation');
-    expect(codeOf(() => s.save(input({ apiKey: '' })))).toBe('invalid_operation');
+    expect(codeOf(() => s.save(input({ timeoutSeconds: 5 })))).toBe('validation_failed');
+    expect(codeOf(() => s.save(input({ apiKey: '' })))).toBe('validation_failed');
     expect(readdirSync(dir)).toEqual([]);
   });
 
@@ -1297,7 +1307,7 @@ describe('provider store: version 4 and options', () => {
     const o = s.save(input());
     const before = readFileSync(settingsFile(), 'utf8');
     expect(codeOf(() => s.save(input({ id: o.id, options: { ...DEFAULT_PROVIDER_OPTIONS, parallelRequests } })))).toBe(
-      'invalid_operation',
+      'validation_failed',
     );
     expect(readFileSync(settingsFile(), 'utf8')).toBe(before);
     expect(s.get(o.id)?.options?.parallelRequests).toBe(1);

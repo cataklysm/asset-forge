@@ -320,7 +320,7 @@ class SettingsProviderStore {
   save(input: SaveProvider): ProviderView {
     if (this.fromEnvironment) throw new InvalidOperationError(FROM_ENVIRONMENT);
     const parsed = SaveProviderSchema.safeParse(input);
-    if (!parsed.success) throw new InvalidOperationError(INVALID_SETTINGS);
+    if (!parsed.success) throw new ValidationFailedError(INVALID_SETTINGS);
     const request = parsed.data;
     const current = this.load();
     const previous = previousEntry(current, request);
