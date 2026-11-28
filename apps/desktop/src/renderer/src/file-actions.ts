@@ -34,6 +34,16 @@ export function showsProposal(file: FileRecord): boolean {
   return file.hasProposal && file.deletedAt === null;
 }
 
+/**
+ * Whether a file shows the caption marker: only outside the trash, where Review caption is offered.
+ *
+ * @param file the file
+ * @returns true when the file has a caption proposal and is not in the trash
+ */
+export function showsCaptionProposal(file: FileRecord): boolean {
+  return file.hasCaptionProposal && file.deletedAt === null;
+}
+
 /** What the host of a file menu offers. */
 export interface FileActionContext {
   /** The file's cover state within its asset; null where there is no asset (the inbox). */

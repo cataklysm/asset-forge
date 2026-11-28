@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
-import { showsProposal } from '../file-actions';
+import { showsCaptionProposal, showsProposal } from '../file-actions';
 import { formatBytes, formatDateTime } from '../format';
 import { rowCount } from '../gallery';
 import { useElementSize, useVirtualRows, type VirtualRows } from '../hooks/useVirtualRows';
@@ -9,6 +9,7 @@ import { formatLabel } from '../media-url';
 import { retryIndex, slotAt } from '../paged-list';
 import { BORDER, BUTTON_INLINE, ITEM_HOVER, MUTED } from '../ui';
 import { fileItemHandlers, fileOrigin, ITEM_CONTROL, SelectBox, type FileViewProps } from './FileTile';
+import { CaptionMarker } from './CaptionMarker';
 import { Menu } from './Menu';
 import { PageFailureText } from './PageFailure';
 import { ProposalMarker } from './ProposalMarker';
@@ -201,6 +202,7 @@ function FileCells(props: FileViewProps & { file: FileRecord; index: number; isS
       <span role="gridcell" className="flex min-w-0 items-center gap-2">
         <span className="truncate font-medium">{file.originalName}</span>
         {showsProposal(file) && <ProposalMarker />}
+        {showsCaptionProposal(file) && <CaptionMarker />}
         {file.status !== 'complete' && (
           <span className={`shrink-0 ${file.status === 'failed' ? 'text-danger' : MUTED}`}>{label(file.status)}</span>
         )}

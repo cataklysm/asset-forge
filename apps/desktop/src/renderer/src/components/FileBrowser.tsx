@@ -22,6 +22,7 @@ import { failedFirstEntry } from '../paged-view';
 import { clickSelect, NO_SELECTION, toggleSelect, type FileSelection, type ItemAt } from '../selection';
 import { nextRows, reloadRestore, TOP, viewerPages, type BrowserLatest, type KeyedRows } from './file-browser-state';
 import { FileBrowserToolbar } from './FileBrowserToolbar';
+import { captionListRequest, captionTargetFilter, type CaptionFilterValue } from './CaptionFilter';
 import { FileListBody } from './FileListBody';
 import type { FileViewProps } from './FileTile';
 import type { MenuItem } from './Menu';
@@ -76,6 +77,8 @@ export interface FileBrowserProps {
   analysis?: {
     /** Starts the analysis for the shown filter. */
     onAnalyseAll(filter: FileListFilter): void;
+    /** Starts the captions for the shown filter; absent offers no "Caption all". */
+    onCaptionAll?(filter: FileListFilter): void;
     /** Why "Analyse all" is disabled; null when it is not. */
     blocked: string | null;
   };
@@ -125,10 +128,15 @@ export function FileBrowser(props: FileBrowserProps) {
   // Only files with a tag proposal; a list filter, never part of an analysis target.
   const [proposals, setProposals] = useState(false);
   const withProposals = props.analysis !== undefined && proposals;
-  const scopeText = JSON.stringify([scope, withProposals]);
+  // The Caption filter; like the proposal filter only where the host offers the analysis.
+  const [captionChoice, setCaptionChoice] = useState<CaptionFilterValue>('');
+  const caption = props.analysis !== undefined ? captionChoice : '';
+  const scopeText = JSON.stringify([scope, withProposals, caption]);
   const filterKey = listKey(effective, scopeText);
-  const key = listKey(effective, JSON.stringify([scope, withProposals, reloadToken]));
-  const filtered = hasFilters(effective) || withProposals;
+  const key = listKey(effective, JSON.stringify([scope, withProposals, caption, reloadToken]));
+  const filtered = hasFilters(effective) || withProposals || caption !== '';
+  // The target of "Analyse all" and "Caption all": the shown filter without the list-only proposal filters.
+  const target = () => ({ ...toFileQuery(scope, effective), ...captionTargetFilter(caption) });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const restore = useRef<ViewRestore>(props.restore ?? TOP);
@@ -136,7 +144,11 @@ export function FileBrowser(props: FileBrowserProps) {
   const [rows, setRows] = useState<KeyedRows | null>(null);
 
   // The list's request without paging; also the base of a read of chosen ids.
-  const listRequest = { ...toFileQuery(scope, effective), ...(withProposals ? { hasProposal: true } : {}) };
+  const listRequest = {
+    ...toFileQuery(scope, effective),
+    ...(withProposals ? { hasProposal: true } : {}),
+    ...captionListRequest(caption),
+  };
   const fetchPage = useCallback(
     (offset: number, limit: number) => call('files:list', { limit, offset, ...listRequest }),
     // `key` encodes the scope and every filter value used above.
@@ -244,9 +256,10 @@ export function FileBrowser(props: FileBrowserProps) {
           filters={filters}
           showRoleFilter={showRoleFilter}
           view={view}
-          canClear={hasFilters(showRoleFilter ? filters : { ...filters, role: '' }) || withProposals}
+          canClear={hasFilters(showRoleFilter ? filters : { ...filters, role: '' }) || withProposals || caption !== ''}
           onClear={() => {
             setProposals(false);
+            setCaptionChoice('');
             setFilter(NO_FILE_FILTERS);
           }}
           onFilter={setFilter}
@@ -260,8 +273,16 @@ export function FileBrowser(props: FileBrowserProps) {
                     restore.current = TOP;
                     setProposals((on) => !on);
                   },
+                  caption,
+                  onCaption: (value) => {
+                    restore.current = TOP;
+                    setCaptionChoice(value);
+                  },
                   blocked: props.analysis.blocked,
-                  onAnalyseAll: () => props.analysis?.onAnalyseAll(toFileQuery(scope, effective)),
+                  onAnalyseAll: () => props.analysis?.onAnalyseAll(target()),
+                  ...(props.analysis.onCaptionAll === undefined
+                    ? {}
+                    : { onCaptionAll: () => props.analysis?.onCaptionAll?.(target()) }),
                 }
           }
         />

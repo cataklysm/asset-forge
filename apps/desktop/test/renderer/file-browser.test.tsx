@@ -777,6 +777,14 @@ it('the trash table shows the deletion date and the origin', async () => {
   expect(cells('loose.png')[6]).toBe('Inbox');
 });
 
+it('a host without the analysis has no Caption filter and no Caption all', async () => {
+  install({ 'files:list': listOf(many(2)) });
+  render(<Harness />);
+  await screen.findByText('File 0.png');
+  expect(screen.queryByRole('combobox', { name: 'Caption' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Caption all' })).toBeNull();
+});
+
 it('the trash scope has no role filter, no Proposals toggle and no Analyse all', async () => {
   const api = install({ 'files:list': listOf(trashFiles()) });
   // Even a host that asks for the role filter does not get it in the trash.

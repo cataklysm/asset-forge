@@ -1,13 +1,14 @@
 import { Search } from 'lucide-react';
 import { useRef, type RefObject } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
-import { showsProposal } from '../file-actions';
+import { showsCaptionProposal, showsProposal } from '../file-actions';
 import { columnsForWidth, rowItems } from '../gallery';
 import { useElementSize, useVirtualRows } from '../hooks/useVirtualRows';
 import { retryIndex, slotAt, type PagedState } from '../paged-list';
 import { RETRY_LABEL } from '../labels';
 import { BUTTON, FOCUS, ICON_BUTTON, ITEM_HOVER, MUTED, TILE_TITLE } from '../ui';
 import { FileFrame, fileItemHandlers, fileMeta, ITEM_CONTROL, SelectBox, type FileViewProps } from './FileTile';
+import { CaptionMarker } from './CaptionMarker';
 import { Menu } from './Menu';
 import { PageFailureText } from './PageFailure';
 import { ProposalMarker } from './ProposalMarker';
@@ -206,6 +207,7 @@ function GridItem(props: GridItemProps) {
             <div className="flex min-w-0 items-center gap-1.5">
               <p className={`min-w-0 flex-1 leading-6 ${TILE_TITLE}`}>{file.originalName}</p>
               {showsProposal(file) && <ProposalMarker />}
+              {showsCaptionProposal(file) && <CaptionMarker />}
             </div>
             <p className={`truncate text-sm leading-5 ${MUTED}`}>{fileMeta(file, showRole, showOrigin)}</p>
             <div className="mt-2">

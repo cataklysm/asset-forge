@@ -12,6 +12,8 @@ import {
   ANALYSE_LABEL,
   ANALYSE_SELECTION_TITLE,
   ANALYSE_TITLE,
+  CAPTION_ALL_LABEL,
+  CAPTION_ALL_TITLE,
   IMAGE_TO_PROMPT_LABEL,
   IMAGE_TO_PROMPT_TITLE,
   REVIEW_TAGS_LABEL,
@@ -42,6 +44,20 @@ export function AnalyseAllButton({ blocked, title = ANALYSE_ALL_TITLE, onClick }
   return (
     <button type="button" className={BUTTON} disabled={blocked !== null} title={blocked ?? title} onClick={onClick}>
       {ANALYSE_ALL_LABEL}
+    </button>
+  );
+}
+
+/**
+ * "Caption all": disabled with `blocked` as tooltip. Used beside "Analyse all" by the file lists and the asset gallery.
+ *
+ * @param props the blocked reason, the tooltip and the click handler
+ * @returns the button
+ */
+export function CaptionAllButton({ blocked, title = CAPTION_ALL_TITLE, onClick }: AnalyseAllButtonProps) {
+  return (
+    <button type="button" className={BUTTON} disabled={blocked !== null} title={blocked ?? title} onClick={onClick}>
+      {CAPTION_ALL_LABEL}
     </button>
   );
 }
