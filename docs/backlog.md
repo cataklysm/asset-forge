@@ -12,15 +12,14 @@ Small findings in code that is being changed anyway are fixed in the same change
 
 Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each needs a design before a plan.
 
-- **Duplicate check by hash.** The content hash is used to avoid duplicates. Today an import only reports that a file with the same SHA-256 already exists (`duplicateOf`, counted in the inbox's import result) and imports it all the same. Decided by the owner: a duplicate is never skipped (files would be missing and the user would wonder why) but is clearly identifiable, on an import into an asset as well as into the inbox; the check is workspace-wide (the same content may already sit in another asset the owner did not think of searching for); there is a "Find duplicates" action for what already exists; files in the trash do not count. Open for the design: how a duplicate is marked and where the marker stays visible after the import (tile, table, detail dialog, filter), how the other copies are reached from it, what "Find duplicates" shows and which actions it offers, and whether a stored hash index is needed.
-- **Image captions for LoRA training** (asked for on 2026-11-27). One stored caption per image file, as flowing prose (not a tag list), editable by hand and producible by the vision provider (single and as batch jobs), with manual and AI origin kept apart so a re-analysis never overwrites a hand-written text. Not part of the search index, no trigger word. Image to prompt already produces such a text but does not store it. An export of images with a same-named `.txt` belongs to it. Needs its own design round.
+- **Duplicate check by hash.** The content hash is used to avoid duplicates. Today an import only reports that a file with the same SHA-256 already exists (`duplicateOf`, counted in the inbox's import result) and imports it all the same. Decided by the owner: a duplicate is never skipped (files would be missing and the user would wonder why) but is clearly identifiable, on an import into an asset as well as into the inbox; the check is workspace-wide (the same content may already sit in another asset the owner did not think of searching for); there is a "Find duplicates" action for what already exists; files in the trash do not count. Open for the design: how a duplicate is marked and where the marker stays visible after the import (tile, table, detail dialog, filter), how the other copies are reached from it, what "Find duplicates" shows and which actions it offers, and whether a stored hash index is needed. Order decided by the owner (2026-11-28): after the image captions.
+- **Image captions for LoRA training** (asked for on 2026-11-27). One stored caption per image file, as flowing prose (not a tag list), editable by hand and producible by the vision provider (single and as batch jobs), with manual and AI origin kept apart so a re-analysis never overwrites a hand-written text. Not part of the search index, no trigger word. Image to prompt already produces such a text but does not store it. An export of images with a same-named `.txt` belongs to it. Needs its own design round, which comes next (before the duplicate check).
 
 ## Correctness and robustness
 
 - Reads are not ordered against `close`.
-- File names are truncated by code points, so long non-ASCII names can exceed a 255-byte limit (ext4, Samba).
 - The same folder reached through a drive letter and a UNC path is reported as `workspace_duplicate`.
-- `EPERM` from a locked file is reported as `storage_access_denied`.
+- `EPERM` from a locked file is reported as `storage_access_denied` (Windows answers it for read-only files too, so only `EBUSY` is mapped to `storage_in_use`).
 - Migrations path for the packaged app.
 - Hashing moves off the main event loop once jobs exist.
 - A built-in template whose version row is missing is only repaired the next time the workspace is opened.
@@ -29,7 +28,6 @@ Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each ne
 - The derived-data rebuild still runs on the main process while a workspace opens (about 1.7 s at 10 000 assets); it yields to the event loop between batches of 500, but each batch blocks it. The step also runs on every new workspace.
 - `asset_search_map` rowids: once assets can be deleted, the FTS row and the map row must be deleted together; otherwise rowid reuse attaches a stale index row to a new asset.
 - `files:assignMany` holds the exclusive workspace queue for the whole batch.
-- Decoder byte limit of 256 MiB: an uncompressed 16-bit RGBA 8K TIFF (about 265 MB) gets neither dimensions nor a preview. Raising the limit is an owner decision.
 
 ## IPC and security
 
@@ -79,8 +77,7 @@ Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each ne
 
 Deferred by design:
 
-- No attempt history: a job keeps only its attempt counter and the error of its latest run (ReadMe §10). Needed at the latest for paid jobs in phase 5.
-- The file name on the Jobs screen is plain text, not a link to the file.
+- No attempt history: a job keeps only its attempt counter and the error of its latest run (ReadMe §10). Decided by the owner (2026-11-28): it comes with phase 6.
 - Job rows are only removed by "Clear finished"; there is no age-based cleanup of finished jobs.
 
 Found during the build:
@@ -104,17 +101,14 @@ Deferred by design:
 
 Provider adapter (`packages/providers/src/ollama-vision.ts`):
 
-- Models beyond the first 100 of `/api/tags` are dropped silently.
 
 Provider settings (`apps/desktop/src/main/provider-store.ts`):
 
-- A direct save that breaks the schema answers `invalid_operation` rather than `validation_failed`.
 
 ## File trash
 
 Deferred by design:
 
-- Nothing empties the trash automatically; there is no retention period (owner decision).
 - Assets and projects cannot be deleted.
 - The trash is in the app only, not the operating system's recycle bin.
 
@@ -141,7 +135,6 @@ Deferred by design:
 
 Found during the build — renderer:
 
-- Reset in the Prompts settings overwrites a saved text without confirmation, while Delete confirms (owner's call).
 
 ## Tag rename and merge
 
@@ -236,6 +229,7 @@ Found in the final review and not fixed:
 - Variables have no type, no list of allowed values and no nesting, and a template has no conditionals.
 - There is no list of the generations that used a prompt, and no link from a prompt to assets or projects.
 - The text of Image to prompt cannot be saved to the library directly; it has to be copied into a new prompt by hand.
+- Provider settings: the question before unsaved changes are dropped covers choosing another entry and `New` only; the main navigation and closing the window are not guarded.
 - Closing the window with unsaved prompt changes is not guarded; the guard covers choosing another prompt, `New` and the main navigation only.
 - There is no trash for prompts: `prompts:delete` removes the prompt and all its versions at once (generations keep the copies).
 - Prompts cannot be exported or imported, and not shared between workspaces.
@@ -277,7 +271,7 @@ Deferred by design:
 - No `mov`, `mkv`, `avi` or audio files; no conversion of a video the built-in player cannot decode (the stage offers `Open externally` instead).
 - No analysis, Image to prompt or generation studio for videos.
 - No choice of the frame, no preview on hover, no scrubbing over a tile, no chapters or subtitles, no loop or speed control of our own, no picture-in-picture.
-- Packaging: no packager exists yet. The ffmpeg binary must be shipped outside the archive (an executable cannot run from inside `app.asar`), with the GPL licence notice and the source offer of the build, before the app is distributed; the bundled build may also have to be replaced by an LGPL one. Concretely: unpack the binary from the asar (`asarUnpack`) and swap its path to `app.asar.unpacked` before it is hashed, because a process cannot be spawned from inside an asar.
+- Packaging: no packager exists yet. The ffmpeg binary must be shipped outside the archive (an executable cannot run from inside `app.asar`), with the GPL licence notice and the source offer of the build, before the app is distributed; the owner decided (2026-11-28) that the bundled build is replaced by a current LGPL one at that point, not earlier. Concretely: unpack the binary from the asar (`asarUnpack`) and swap its path to `app.asar.unpacked` before it is hashed, because a process cannot be spawned from inside an asar.
 - The first open of a video runs ffmpeg twice (poster frame and measurement); the measurement could be derived from the frame extraction.
 - The bundled ffmpeg is 6.1.1 (from `ffmpeg-static@5.3.0`, built in 2023) and should be replaced by a current build. Only `win32-x64` has a recorded checksum; on every other platform the tool stays disabled and videos have no picture.
 - A frame that failed is remembered as failed for the app session (the same `failed` memory as image previews): a video whose frame could not be made shows the placeholder until the app is restarted, even when the cause is gone.
@@ -298,7 +292,6 @@ Deferred by design:
 - `Crawl-delay` in a `robots.txt` is ignored; the gap between two pages is the fixed half second.
 - A session download (spec "Browser check") vets the host's addresses before every request but is not pinned to them: Electron resolves again, so DNS rebinding can reach a private address. Direction: the proxy named above.
 - A browser check that fails inside an Electron window stays unsolved; nothing solves a check automatically.
-- No public-suffix list: a profile for `co.uk` covers every host below it. Single-label sites are refused; Chromium's own cookie matching bounds what would be sent.
 - The crawl cannot tell an expired login from an empty gallery.
 - No streamed video (HLS/DASH), no scheduled runs, no proxies, no minimum resolution.
 
@@ -326,36 +319,26 @@ Not covered by any automated check: a real NAS/SMB share as the backup place, an
 
 ## Found while clearing the backlog (2026-11-28)
 
-- A ZIP entry whose declared size is wrong fails with the generic `Import failed`, not with the fixed `This archive could not be read to the end`; the size check fails while the entry is streamed, outside the mapping in `import-archive.ts`. `acceptance.test.ts` pins the current text.
 - Image viewer: the device pixel ratio listener (`useDevicePixelRatio`) is tested only with a fake `matchMedia`; whether Electron fires the resolution query on a monitor move needs a manual check.
 - Scheduler: a claimed row whose put-back failed is known as never launched only in memory. If the app ends before the next pass recovers it, the recovery at the next start ends an `onInterrupted: 'fail'` job as `provider_outcome_unknown`, although nothing was sent.
 - Scheduler: the leftover recovery gives the attempt back (`release`); a requeue job whose `finish` keeps failing while `release` succeeds reruns without limit.
 - File browser: Ctrl+A is ignored while a key change loads, and gives no feedback when the page that still fails is off-screen.
 - URL import: a purge between the origin insert of a duplicate download and its `setOutcome` is still a window; the origin row is removed with the file and the job's result then names a file that no longer exists.
-- `unboundOrigins` in `apps/desktop/src/main/provider-keys.ts` and the legacy marker comparison in `provider-settings-load.ts` still compare origins strictly; they do not use `isSameKeyOrigin`, so the trailing-dot equivalence does not reach them.
 - A tag name that only a waiting proposal holds has no tag row any more, so `tags:rename` answers `not_found` for it; the proposal is rewritten only when its tag exists somewhere.
-- Migrations that rebuild a table referenced by `ON DELETE CASCADE` must park and recreate the child tables (`PRAGMA foreign_keys=OFF` is a no-op inside the single migration transaction; see migration `0018`). This is not written down outside that migration.
-- Tag cleaning removes every format character, also ZWJ and ZWNJ: emoji joined by ZWJ fall apart and two tags that differ only in such a character were merged by the derived-data step of version 3.
 - Stop deadline: a requeued job abandoned at the deadline could run twice if the same workspace is reopened while the old handler still runs.
 - Site partitions: Chromium keeps the partition directory after `clearStorageData`, so an ownerless partition is cleared again on every start; deleting the directory itself is open.
 - Site partitions: the on-disk mapping `persist:site-<id>` to `Partitions/site-<id>` is assumed and not checked against a real Electron; needs a manual check.
-- Structured output: nothing detects a server that refuses `response_format`; every tagging job on it fails as `provider_rejected` until the owner turns the option off.
-- Provider settings: switching to another entry drops a pending key removal without asking.
 - `StorageReturnContext` changes only on the storage banner's Retry, which already remounts the page; a storage that comes back without Retry leaves `CoverImage` on the format tile.
 - An image that fails without a failing IPC call (a broken cached preview) raises no storage banner, so nothing signals its return.
-- `ProjectFilter`: a filter naming a project deleted meanwhile shows an empty chip (`projects:get` fails and the error is not shown); the chip can still be removed.
-- `SearchPicker` shows only the first 10 matches and has no hint that there are more.
 - Other places that put listeners on a `<dialog>` element should be checked for events passed on from a nested dialog (`Dialog` now compares `event.target` with `event.currentTarget`).
-- Generation studio: the per-source form draft is read only when the studio is mounted while the session still keeps the form; since a raise no longer remounts it is practically unused. Drop it or keep the form after a real close (needs a decision).
 - Generation studio: scroll positions inside the studio and the look of the re-show on a raise (`close()` then `showModal()`) are tested only in jsdom; needs a manual check.
-- `analysis:enqueue` without `force` still counts a file that is analysed and also queued as `alreadyAnalysed`, while the preview counts it as queued; making them agree needs `queued` on `AnalysisTargetEntry`.
 
 ## Found while building the data safety package (2026-11-28)
 
 - Database backup: there is no free-space check before the backup; on a nearly full disk the open is refused cleanly, but nothing tells the owner how much space is needed.
 - Database backup: a backup is reused when one with the same applied count exists; if an older app version wrote to the database between two failed opens, the reused backup is older than the data.
 - The immediate resolve after a failed move commit retries once without a wait; an error that lasts a moment (`SQLITE_BUSY` beyond the busy timeout) still leaves the row for the next open.
-- `relocateFile` does not resolve an open move row of the file before it begins a new one, unlike restore and purge; a row left by a commit and a resolve that both failed makes the next relocate fail with "already being moved" until the workspace is opened again.
+- Job handlers (download, generation) call `relocateFile` outside the workspace queue; a relocate, trash, restore or purge of the same file by the user at that moment can resolve the move row the job is still working on.
 
 ## Not covered by any automated check
 
