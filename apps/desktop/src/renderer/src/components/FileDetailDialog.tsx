@@ -5,6 +5,7 @@ import { call, describeError } from '../api';
 import { fileMenuItems, showsCaptionProposal, showsProposal, type FileActionContext } from '../file-actions';
 import { DISCARD_CAPTION_QUESTION, DISCARD_LABEL, label } from '../labels';
 import { useCaptionEditor, type CaptionEditor } from '../hooks/useCaptionEditor';
+import { useCaptionLeave, type CaptionLeaveQuestion } from '../hooks/useCaptionLeave';
 import { formatLabel } from '../media-url';
 import { BORDER, ICON_BUTTON, MUTED, SECTION_TITLE } from '../ui';
 import { exitFullscreen, useFullscreen } from '../hooks/useFullscreen';
@@ -51,6 +52,8 @@ interface Props {
   list: ViewerList | null;
   /** A counter; every change brings the open dialog to the top again, without a remount. */
   raise?: number;
+  /** Filled with the question before unsaved caption text is dropped, for a host that replaces the shown file. */
+  leaveQuestionRef?: { current: CaptionLeaveQuestion | null };
   /** Closes the dialog. */
   onClose(): void;
 }
@@ -107,6 +110,7 @@ export function FileDetailDialog({
   onOpenAsset,
   list,
   raise,
+  leaveQuestionRef,
   onClose,
 }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -127,13 +131,11 @@ export function FileDetailDialog({
   const playable = complete && file.kind === 'video';
   const staged = viewable || playable;
 
-  // Unsaved caption text: stepping to another file and closing ask first; deleting does not.
+  // Unsaved caption text: stepping to another file, closing, opening the asset and the main navigation ask first;
+  // deleting does not.
   const caption = useCaptionEditor(file);
-  const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const leave = (action: () => void) => {
-    if (caption.dirty) setLeaving(() => action);
-    else action();
-  };
+  const leaving = useCaptionLeave(caption, leaveQuestionRef);
+  const leave = leaving.leave;
   const steps = guardedList(list, leave);
   // The file whose caption proposal is being reviewed; the review of another file is left behind.
   const [reviewing, setReviewing] = useState<string | null>(null);
@@ -219,7 +221,7 @@ export function FileDetailDialog({
             error={error}
             items={items}
             onChangeTag={(channel, name) => changeFileTag(file.id, channel, name, onFileChange)}
-            onOpenAsset={onOpenAsset}
+            onOpenAsset={onOpenAsset && ((assetId) => leave(() => onOpenAsset(assetId)))}
             focusFallbackRef={stageFocus.areaRef}
             caption={{
               editor: caption,
@@ -296,17 +298,12 @@ export function FileDetailDialog({
       />
       {/* Outside the viewer keys' area: an arrow key in the question must not step on. */}
       <ConfirmDialog
-        open={leaving !== null}
+        open={leaving.asking}
         title={DISCARD_CAPTION_QUESTION}
         confirmLabel={DISCARD_LABEL}
         busy={false}
-        onConfirm={() => {
-          const action = leaving;
-          setLeaving(null);
-          caption.discard();
-          action?.();
-        }}
-        onCancel={() => setLeaving(null)}
+        onConfirm={leaving.confirm}
+        onCancel={leaving.cancel}
       />
     </Dialog>
   );

@@ -23,6 +23,7 @@ import {
   REVIEW_TAGS_LABEL,
   REVIEW_TAGS_TITLE,
 } from '../labels';
+import { useConfirmLeave } from '../leave-guard';
 import { useProviders } from '../provider-context';
 import type { FileSelection } from '../selection';
 import { BUTTON } from '../ui';
@@ -173,6 +174,22 @@ type Open =
   | { kind: 'result'; file: FileRecord }
   | { kind: 'prompt'; file: FileRecord };
 
+/**
+ * Asks the leave guard before the host closes its dialogs for the settings screen, so unsaved text in a dialog
+ * beneath (the caption of the file detail dialog) is asked about first; a declined question keeps everything open.
+ *
+ * @param confirmLeave the leave guard of the main navigation
+ * @param go closes the dialogs and opens the settings screen
+ * @returns resolves once done; never rejects
+ */
+async function leaveForSettings(confirmLeave: () => Promise<boolean>, go: () => void): Promise<void> {
+  try {
+    if (await confirmLeave()) go();
+  } catch {
+    // A guard that fails holds the navigation back like a declined one.
+  }
+}
+
 /** The options of `useAnalysisDialogs`. */
 interface Options {
   /** The counts of a started batch or caption run, for the host's result strip. */
@@ -219,6 +236,7 @@ export interface AnalysisDialogs {
 export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): AnalysisDialogs {
   const { list } = useProviders();
   const settingsRoute = useOpenSettings();
+  const confirmLeave = useConfirmLeave();
   const [open, setOpen] = useState<Open | null>(null);
 
   const blocked = list !== null && list.providers.length === 0 ? JOB_ERROR_MESSAGES.provider_not_configured : null;
@@ -226,9 +244,11 @@ export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): 
   // While the settings screen cannot be shown, nothing closes (the dialogs disable Settings).
   const toSettings = () => {
     if (settingsRoute.blocked !== null) return;
-    setOpen(null);
-    onLeave?.();
-    settingsRoute.open();
+    void leaveForSettings(confirmLeave, () => {
+      setOpen(null);
+      onLeave?.();
+      settingsRoute.open();
+    });
   };
 
   /**
