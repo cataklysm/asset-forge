@@ -642,8 +642,7 @@ describe('image captions acceptance', () => {
       ['file_caption', 'file_caption_proposal'].map((table) =>
         rawRows(h, workspaceId, `SELECT file_id FROM ${table} WHERE file_id = ?`, fileId),
       );
-    const jobOf = async (fileId: string) =>
-      (await h.ok('jobs:list', page)).items.find((job) => job.fileId === fileId);
+    const jobOf = async (fileId: string) => (await h.ok('jobs:list', page)).items.find((job) => job.fileId === fileId);
 
     // Through the trash: the running job is cancelled and its answer is dropped.
     await h.ok('captions:enqueue', { ...start, target: files([cancelled]) });
