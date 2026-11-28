@@ -125,16 +125,15 @@ export function FileBrowser(props: FileBrowserProps) {
   // Only the text is debounced, trimmed before it enters the key; the role is ignored while hidden.
   const query = useDebouncedValue(filters.query.trim(), SEARCH_DEBOUNCE_MS);
   const effective: FileFilters = { ...filters, query, role: showRoleFilter ? filters.role : '' };
-  // Only files with a tag proposal; a list filter, never part of an analysis target.
-  const [proposals, setProposals] = useState(false);
-  const withProposals = props.analysis !== undefined && proposals;
-  // The Caption filter; like the proposal filter only where the host offers the analysis.
-  const [captionChoice, setCaptionChoice] = useState<CaptionFilterValue>('');
-  const caption = props.analysis !== undefined ? captionChoice : '';
+  // The proposal and Caption filters apply only where the host offers the analysis; both are kept with the filters
+  // and enter the key below, never `toFileQuery`.
+  const withProposals = props.analysis !== undefined && filters.proposals === true;
+  const caption: CaptionFilterValue = props.analysis !== undefined ? (filters.caption ?? '') : '';
+  const { proposals: _proposals, caption: _caption, ...shared } = effective;
   const scopeText = JSON.stringify([scope, withProposals, caption]);
-  const filterKey = listKey(effective, scopeText);
-  const key = listKey(effective, JSON.stringify([scope, withProposals, caption, reloadToken]));
-  const filtered = hasFilters(effective) || withProposals || caption !== '';
+  const filterKey = listKey(shared, scopeText);
+  const key = listKey(shared, JSON.stringify([scope, withProposals, caption, reloadToken]));
+  const filtered = hasFilters(shared) || withProposals || caption !== '';
   // The target of "Analyse all" and "Caption all": the shown filter without the list-only proposal filters.
   const target = () => ({ ...toFileQuery(scope, effective), ...captionTargetFilter(caption) });
 
@@ -256,12 +255,8 @@ export function FileBrowser(props: FileBrowserProps) {
           filters={filters}
           showRoleFilter={showRoleFilter}
           view={view}
-          canClear={hasFilters(showRoleFilter ? filters : { ...filters, role: '' }) || withProposals || caption !== ''}
-          onClear={() => {
-            setProposals(false);
-            setCaptionChoice('');
-            setFilter(NO_FILE_FILTERS);
-          }}
+          canClear={hasFilters({ ...shared, query: filters.query }) || withProposals || caption !== ''}
+          onClear={() => setFilter({ ...NO_FILE_FILTERS, proposals: false, caption: '' })}
           onFilter={setFilter}
           onSwitchView={switchView}
           analysis={
@@ -269,15 +264,9 @@ export function FileBrowser(props: FileBrowserProps) {
               ? undefined
               : {
                   proposals: withProposals,
-                  onToggleProposals: () => {
-                    restore.current = TOP;
-                    setProposals((on) => !on);
-                  },
+                  onToggleProposals: () => setFilter({ proposals: !withProposals }),
                   caption,
-                  onCaption: (value) => {
-                    restore.current = TOP;
-                    setCaptionChoice(value);
-                  },
+                  onCaption: (value) => setFilter({ caption: value }),
                   blocked: props.analysis.blocked,
                   onAnalyseAll: () => props.analysis?.onAnalyseAll(target()),
                   ...(props.analysis.onCaptionAll === undefined

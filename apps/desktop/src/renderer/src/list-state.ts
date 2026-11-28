@@ -1,4 +1,5 @@
 import type { AssetStatus, FileKind, FileRole, FileScope, IpcRequest, ProjectStatus } from '@assetforge/contracts';
+import type { CaptionFilterValue } from './labels';
 import { renameInLabels, renameInNames, type TagLabels, type TagRename } from './tag-rename';
 
 // The list states the shell keeps across navigation: filters, scroll offsets and selections, their keys and
@@ -54,6 +55,10 @@ export interface FileFilters {
   tagNames: string[];
   /** The display names of `tagNames` as chosen; never part of the key or the query. */
   tagLabels?: TagLabels;
+  /** Only files with a tag proposal; a list filter, never part of the query or an analysis target. */
+  proposals?: boolean;
+  /** The Caption filter; '' or absent = all. Turned into the query by the file browser, never by `toFileQuery`. */
+  caption?: CaptionFilterValue;
 }
 
 /** The inbox's kept state. */
@@ -163,10 +168,11 @@ function restricting<F extends AnyFilters>(filters: F): Omit<F, 'tagLabels'> {
 /**
  * Whether a filter value restricts anything.
  *
- * @param value a text or a list
- * @returns true for a text that is not blank or a list that is not empty
+ * @param value a text, a switch or a list
+ * @returns true for a text that is not blank, a switch that is on or a list that is not empty
  */
-function isSet(value: string | readonly string[]): boolean {
+function isSet(value: string | boolean | readonly string[]): boolean {
+  if (typeof value === 'boolean') return value;
   return typeof value === 'string' ? value.trim() !== '' : value.length > 0;
 }
 
@@ -177,7 +183,7 @@ function isSet(value: string | readonly string[]): boolean {
  * @returns true when one value is set
  */
 export function hasFilters(filters: AnyFilters): boolean {
-  return Object.values(restricting(filters)).some((value: string | string[]) => isSet(value));
+  return Object.values(restricting(filters)).some((value: string | boolean | string[]) => isSet(value));
 }
 
 /**
@@ -188,7 +194,7 @@ export function hasFilters(filters: AnyFilters): boolean {
  */
 function setValues<T extends object>(values: T): Partial<{ [K in keyof T]: Exclude<T[K], ''> }> {
   const result: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(values) as [string, string | string[]][]) {
+  for (const [name, value] of Object.entries(values) as [string, string | boolean | string[]][]) {
     const clean = typeof value === 'string' ? value.trim() : value;
     if (isSet(clean)) result[name] = clean;
   }
@@ -206,7 +212,8 @@ export function toAssetQuery(filters: AssetFilters): Omit<IpcRequest<'assets:lis
 }
 
 /**
- * The `files:list` filter of a file list's filters.
+ * The `files:list` filter of a file list's filters, without the list-only proposal and caption choices (the file
+ * browser adds them to its list request and the caption choice to an analysis target itself).
  *
  * @param scope the list's scope
  * @param filters the filters
@@ -216,7 +223,8 @@ export function toFileQuery(
   scope: FileScope,
   filters: FileFilters,
 ): Omit<IpcRequest<'files:list'>, 'limit' | 'offset'> {
-  return { scope, ...setValues(restricting(filters)) };
+  const { proposals: _proposals, caption: _caption, ...shared } = restricting(filters);
+  return { scope, ...setValues(shared) };
 }
 
 /**

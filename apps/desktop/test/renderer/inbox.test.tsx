@@ -364,6 +364,33 @@ it('filters and scroll offset survive navigation; the selection does not', async
   expect(screen.queryByRole('complementary')).toBeNull();
 });
 
+it('the Caption filter and the Proposals filter survive navigation', async () => {
+  const user = userEvent.setup();
+  const onState = vi.fn();
+  const api = install([fileRecord({ originalName: 'a.png' })]);
+  const { unmount } = render(<Harness onState={onState} />);
+  await screen.findByText('a.png');
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Caption' }), 'Missing');
+  await user.click(screen.getByRole('button', { name: /Proposals/ }));
+  const expected = { limit: 60, offset: 0, scope: { kind: 'inbox' }, caption: 'missing', hasProposal: true };
+  await waitFor(() => expect(callsOf(api, 'files:list').at(-1)).toEqual(expected));
+  unmount();
+  const saved = onState.mock.lastCall![0] as InboxListState;
+
+  api.calls.length = 0;
+  render(<Harness initial={saved} />);
+  await waitFor(() => expect(callsOf(api, 'files:list')).toContainEqual(expected));
+  expect((screen.getByRole('combobox', { name: 'Caption' }) as HTMLSelectElement).value).toBe('missing');
+  expect(screen.getByRole('button', { name: /Proposals/ }).getAttribute('aria-pressed')).toBe('true');
+
+  // Clear filters drops both from the kept state too.
+  await user.click(screen.getByRole('button', { name: /Clear filters/ }));
+  await waitFor(() =>
+    expect(callsOf(api, 'files:list').at(-1)).toEqual({ limit: 60, offset: 0, scope: { kind: 'inbox' } }),
+  );
+});
+
 it('empty inbox and no-result states', async () => {
   const user = userEvent.setup();
   const api = install([], { 'dialog:pickFiles': () => [] });
