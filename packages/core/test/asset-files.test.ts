@@ -188,8 +188,8 @@ describe('relocateFile', () => {
     await expect(db.fileMoves.list()).resolves.toEqual([]);
   });
 
-  it('a second move for a file with an open move row is rejected', async () => {
-    const { session, db, asset, file } = await setup();
+  it('an open move row whose binary never moved is discarded before the new move', async () => {
+    const { session, db, storage, asset, file } = await setup();
     await db.fileMoves.begin({
       fileId: file.id,
       kind: 'relocate',
@@ -198,10 +198,31 @@ describe('relocateFile', () => {
       targetRole: 'reference',
       createdAt: TS,
     });
-    await expect(relocateFile(session, file.id, { assetId: asset.id, role: 'texture' })).rejects.toBeInstanceOf(
-      InvalidOperationError,
-    );
+
+    const placed = await relocateFile(session, file.id, { assetId: asset.id, role: 'texture' });
+
+    const target = assetFilePath(asset.id, 'texture', file.id, 'pump.png');
+    expect(placed).toMatchObject({ relativePath: target, role: 'texture' });
+    expect(storage.files.has(target)).toBe(true);
+    await expect(db.fileMoves.list()).resolves.toEqual([]);
+  });
+
+  it('an open move row that cannot be resolved refuses the new move and stays', async () => {
+    const { session, db, storage, asset, file } = await setup();
+    await db.fileMoves.begin({
+      fileId: file.id,
+      kind: 'relocate',
+      targetRelativePath: assetFilePath(asset.id, 'reference', file.id, 'pump.png'),
+      targetAssetId: asset.id,
+      targetRole: 'reference',
+      createdAt: TS,
+    });
+    storage.failNext('exists', new Error('EIO'));
+
+    await expect(relocateFile(session, file.id, { assetId: asset.id, role: 'texture' })).rejects.toThrow();
+
     expect(db.files.records.get(file.id)).toEqual(file);
+    await expect(db.fileMoves.list()).resolves.toHaveLength(1);
   });
 });
 

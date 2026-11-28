@@ -126,6 +126,24 @@ describe('a journaled move whose commit fails', () => {
     await expect(db.fileMoves.list()).resolves.toEqual([]);
   });
 
+  it('a row left by a commit and a resolve that both failed is resolved before the next relocate', async () => {
+    const { storage, db, session, asset, file } = await setup();
+    db.fileMoves.failCommits(2);
+    await expect(relocateFile(session, file.id, { assetId: asset.id, role: 'reference' })).rejects.toThrow(
+      'database is locked',
+    );
+    await expect(db.fileMoves.list()).resolves.toHaveLength(1);
+
+    const placed = await relocateFile(session, file.id, { assetId: asset.id, role: 'texture' });
+
+    const target = assetFilePath(asset.id, 'texture', file.id, 'pump.png');
+    expect(placed).toMatchObject({ relativePath: target, assetId: asset.id, role: 'texture' });
+    expect(db.files.records.get(file.id)).toEqual(placed);
+    expect(storage.files.has(target)).toBe(true);
+    expect(storage.files.has(assetFilePath(asset.id, 'reference', file.id, 'pump.png'))).toBe(false);
+    await expect(db.fileMoves.list()).resolves.toEqual([]);
+  });
+
   it('a commit refused for its kind moves the binary back, drops the row and reports the refusal', async () => {
     const { storage, db, session, asset, file } = await setup();
     const refusal = new InvalidOperationError('The file is in the trash');
