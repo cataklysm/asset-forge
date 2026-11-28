@@ -34,7 +34,14 @@ import {
   normalizeTagName,
   parseExtraParameters,
 } from '@assetforge/contracts';
-import { BUILT_IN_IMAGE_PROMPT_TEXT, BUILT_IN_TAGGING_TEXT, imagePrompt, nextId, taggingPrompt } from './fixtures';
+import {
+  BUILT_IN_CAPTION_TEXT,
+  BUILT_IN_IMAGE_PROMPT_TEXT,
+  BUILT_IN_TAGGING_TEXT,
+  imagePrompt,
+  nextId,
+  taggingPrompt,
+} from './fixtures';
 
 export type FakeHandlers = {
   [C in IpcChannel]?: (request: IpcRequest<C>) => IpcResponse<C> | Promise<IpcResponse<C>>;
@@ -129,6 +136,7 @@ export function fakeAnalysisPrompts(seed?: Partial<AnalysisPromptList>): {
       state.prompts = state.prompts.filter((p) => p.id !== id);
       if (state.lastUsed.tagging === id) state.lastUsed.tagging = null;
       if (state.lastUsed.imagePrompt === id) state.lastUsed.imagePrompt = null;
+      if (state.lastUsed.caption === id) state.lastUsed.caption = null;
       return {};
     },
     'analysisPrompts:reset': ({ id }) => {
@@ -136,7 +144,7 @@ export function fakeAnalysisPrompts(seed?: Partial<AnalysisPromptList>): {
       return replace(
         prompt.purpose === 'tagging'
           ? { ...prompt, text: BUILT_IN_TAGGING_TEXT, maxTags: 15 }
-          : { ...prompt, text: BUILT_IN_IMAGE_PROMPT_TEXT },
+          : { ...prompt, text: prompt.purpose === 'caption' ? BUILT_IN_CAPTION_TEXT : BUILT_IN_IMAGE_PROMPT_TEXT },
       );
     },
   };

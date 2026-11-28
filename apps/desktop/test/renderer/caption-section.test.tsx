@@ -260,6 +260,35 @@ it('Generate opens the caption start dialog for this one file; Review caption sh
   expect(within(screen.getByRole('heading', { level: 2 })).getByRole('img', { name: 'Caption proposal' })).toBeTruthy();
 });
 
+it('Review caption opens the review; Accept puts the proposal into the field', async () => {
+  const user = userEvent.setup();
+  const waiting = fileRecord({ hasCaptionProposal: true });
+  install({ [waiting.id]: { caption: manualCaption(), proposal: PROPOSAL } });
+  render(<Harness files={[waiting]} />);
+  await waitFor(() => expect(field().value).toBe('My own words'));
+  await user.click(within(section()).getByRole('button', { name: 'Review caption' }));
+  const review = await screen.findByRole('dialog', { name: 'Review caption' });
+  await user.click(within(review).getByRole('button', { name: 'Accept' }));
+  await waitFor(() => expect(field().value).toBe('A fox'));
+  expect(screen.queryByRole('dialog', { name: 'Review caption' })).toBeNull();
+  expect(within(section()).queryByRole('button', { name: 'Review caption' })).toBeNull();
+});
+
+it('Review caption with unsaved text asks first', async () => {
+  const user = userEvent.setup();
+  const waiting = fileRecord({ hasCaptionProposal: true });
+  install({ [waiting.id]: { caption: manualCaption(), proposal: PROPOSAL } });
+  render(<Harness files={[waiting]} />);
+  await waitFor(() => expect(field().value).toBe('My own words'));
+  await user.type(field(), ' and more');
+  await user.click(within(section()).getByRole('button', { name: 'Review caption' }));
+  const question = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  expect(screen.queryByRole('dialog', { name: 'Review caption' })).toBeNull();
+  await user.click(within(question).getByRole('button', { name: 'Discard' }));
+  expect(await screen.findByRole('dialog', { name: 'Review caption' })).toBeTruthy();
+  expect(field().value).toBe('My own words');
+});
+
 it('an in-place update never replaces unsaved text', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   let summary = IDLE;

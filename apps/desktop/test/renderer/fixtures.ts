@@ -153,3 +153,10 @@ export function taggingPrompt(p: Partial<Omit<TaggingPrompt, 'purpose'>> = {}): 
 export function imagePrompt(p: Partial<Omit<ImagePrompt, 'purpose'>> = {}): ImagePrompt {
   return { id: nextId(), purpose: 'image_prompt', name: 'Default', text: BUILT_IN_IMAGE_PROMPT_TEXT, ...p };
 }
+
+export const BUILT_IN_CAPTION_TEXT = 'Built-in caption text';
+type CaptionPrompt = Extract<AnalysisPrompt, { purpose: 'caption' }>;
+
+export function captionPrompt(p: Partial<Omit<CaptionPrompt, 'purpose'>> = {}): CaptionPrompt {
+  return { id: nextId(), purpose: 'caption', name: 'Default', text: BUILT_IN_CAPTION_TEXT, ...p };
+}

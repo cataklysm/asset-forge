@@ -3,6 +3,7 @@ import {
   JOB_ERROR_MESSAGES,
   type AnalysisTarget,
   type EnqueueAnalysisResult,
+  type EnqueueCaptionResult,
   type FileRecord,
 } from '@assetforge/contracts';
 import { analysableFiles, NONE_ANALYSABLE, singleAnalysable } from '../analysis';
@@ -24,6 +25,7 @@ import type { FileSelection } from '../selection';
 import { BUTTON } from '../ui';
 import { AnalysisResultDialog } from './AnalysisResultDialog';
 import { AnalysisStartDialog } from './AnalysisStartDialog';
+import { CaptionStartDialog } from './CaptionStartDialog';
 import { PromptDialog } from './PromptDialog';
 
 /** The props of `AnalyseAllButton`. */
@@ -152,13 +154,14 @@ export function useOpenSettings(): OpenSettings {
 /** The open analysis dialog and what it shows. */
 type Open =
   | { kind: 'start'; target: AnalysisTarget }
+  | { kind: 'caption'; target: AnalysisTarget }
   | { kind: 'result'; file: FileRecord }
   | { kind: 'prompt'; file: FileRecord };
 
 /** The options of `useAnalysisDialogs`. */
 interface Options {
-  /** The counts of a started batch, for the host's result strip. */
-  onStarted(result: EnqueueAnalysisResult): void;
+  /** The counts of a started batch or caption run, for the host's result strip. */
+  onStarted(result: EnqueueAnalysisResult | EnqueueCaptionResult): void;
   /** After the result dialog accepted or discarded a proposal: the host reloads its list. */
   onChanged(): void;
   /** Before the settings screen opens (e.g. the host closes its file detail dialog). */
@@ -179,6 +182,10 @@ export interface AnalysisDialogs {
   analyseFiles(files: readonly FileRecord[]): void;
   /** Opens the start dialog for `target`. */
   start(target: AnalysisTarget): void;
+  /** Opens the caption start dialog for `target`. */
+  captionStart(target: AnalysisTarget): void;
+  /** Opens the caption start dialog with a `files` target of `files` (it counts the ones that cannot carry one). */
+  captionFiles(files: readonly FileRecord[]): void;
   /** Opens the result dialog of `file` (its proposal). */
   review(file: FileRecord): void;
   /** Opens Image2Prompt for `file`. */
@@ -188,8 +195,8 @@ export interface AnalysisDialogs {
 }
 
 /**
- * The analysis dialogs of one screen: the start dialog (batches, apply), the result dialog (one
- * image, propose) and Image2Prompt. At most one is open; each chooses its model itself.
+ * The analysis dialogs of one screen: the start dialog (batches, apply), the caption start dialog, the result dialog
+ * (one image, propose) and Image2Prompt. At most one is open; each chooses its model itself.
  *
  * @param options the host's start, change and leave handlers
  * @returns the dialogs and the ways to open them
@@ -231,6 +238,14 @@ export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): 
         onOpenSettings={toSettings}
         settingsBlocked={settingsRoute.blocked}
       />
+      <CaptionStartDialog
+        open={open?.kind === 'caption'}
+        target={open?.kind === 'caption' ? open.target : null}
+        onClose={close}
+        onStarted={onStarted}
+        onOpenSettings={toSettings}
+        settingsBlocked={settingsRoute.blocked}
+      />
       <AnalysisResultDialog
         open={open?.kind === 'result'}
         file={open?.kind === 'result' ? open.file : null}
@@ -253,6 +268,11 @@ export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): 
     blocked,
     analyseFiles,
     start: (target) => setOpen({ kind: 'start', target }),
+    captionStart: (target) => setOpen({ kind: 'caption', target }),
+    captionFiles: (files) => {
+      if (files.length > 0)
+        setOpen({ kind: 'caption', target: { kind: 'files', fileIds: files.map((file) => file.id) } });
+    },
     review: (file) => setOpen({ kind: 'result', file }),
     prompt: (file) => setOpen({ kind: 'prompt', file }),
     dialogs,

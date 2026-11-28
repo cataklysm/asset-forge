@@ -56,6 +56,49 @@ export const REVIEW_CAPTION_TITLE = 'Compare the caption proposal with the capti
 /** The question before unsaved caption text is dropped. */
 export const DISCARD_CAPTION_QUESTION = 'Discard the unsaved changes?';
 
+/** The title of the caption start dialog. */
+export const CAPTION_START_TITLE = 'Caption';
+/** The checkbox of the start dialog that sends `force`. */
+export const CAPTION_FORCE_LABEL = 'Replace existing captions';
+/** Its tooltip. */
+export const CAPTION_FORCE_TITLE = 'Also replace AI captions; hand-written captions get a proposal instead';
+/** Why Start is disabled while a start would queue nothing. */
+export const CAPTION_NOTHING_TO_DO = 'Nothing to caption';
+/** The count lines of the caption start dialog, in their order. */
+export const CAPTION_COUNTS: readonly {
+  key: 'toCaption' | 'toReplace' | 'toPropose' | 'alreadyCaptioned' | 'alreadyQueued' | 'notAnalysable';
+  label: string;
+  title: string;
+}[] = [
+  { key: 'toCaption', label: 'To caption', title: 'Images without a caption that get one' },
+  { key: 'toReplace', label: 'To replace', title: 'Images whose AI caption is replaced' },
+  { key: 'toPropose', label: 'To propose', title: 'Images with a hand-written caption that get a proposal' },
+  { key: 'alreadyCaptioned', label: 'Already captioned', title: 'Images with a caption; skipped unless replaced' },
+  { key: 'alreadyQueued', label: 'Already queued', title: 'Images with a caption job that is queued or running' },
+  { key: 'notAnalysable', label: 'Not analysable', title: 'Files that are not complete images of a supported type' },
+];
+
+/** The heading of the stored caption in the review dialog. */
+export const REVIEW_CURRENT_HEADING = 'Current caption';
+/** The heading of the proposal in the review dialog. */
+export const REVIEW_PROPOSAL_HEADING = 'Proposal';
+/** Shown in place of the current caption when the file has none. */
+export const REVIEW_NO_CAPTION = 'No caption';
+/** The tooltip of Accept in the review dialog. */
+export const REVIEW_ACCEPT_TITLE = 'Replace the caption with the proposal';
+/** The tooltip of Discard in the review dialog. */
+export const REVIEW_DISCARD_TITLE = 'Drop the proposal and keep the caption';
+
+/**
+ * The record line of a proposal in the review dialog.
+ *
+ * @param proposal the model and prompt name of the proposal
+ * @returns e.g. "qwen-vl, prompt Default"
+ */
+export function proposalRecord(proposal: { model: string; promptName: string }): string {
+  return `${proposal.model}, prompt ${proposal.promptName}`;
+}
+
 /**
  * The tooltip of the AI mark: who wrote the caption.
  *

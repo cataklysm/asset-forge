@@ -151,7 +151,7 @@ interface PreviewFailureProps {
  *
  * @param props the message, whether a start runs and the retry
  */
-function PreviewFailure({ message, starting, onRetry }: PreviewFailureProps) {
+export function PreviewFailure({ message, starting, onRetry }: PreviewFailureProps) {
   return (
     <div className="flex items-start gap-2">
       <p role="alert" className={`min-w-0 flex-1 ${ALERT}`}>

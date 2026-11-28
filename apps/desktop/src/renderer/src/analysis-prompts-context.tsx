@@ -13,7 +13,7 @@ import type { AnalysisPrompt, AnalysisPromptPurpose, SaveAnalysisPrompt } from '
 import { ApiError, call, describeError } from './api';
 
 /** The prompt used last per purpose. */
-type LastUsed = { tagging: string | null; imagePrompt: string | null };
+type LastUsed = { tagging: string | null; imagePrompt: string | null; caption: string | null };
 
 /** What the analysis prompts context offers. */
 export interface AnalysisPromptsState {
@@ -36,7 +36,7 @@ export interface AnalysisPromptsState {
 }
 
 /** No prompt used last. */
-const NONE_USED: LastUsed = { tagging: null, imagePrompt: null };
+const NONE_USED: LastUsed = { tagging: null, imagePrompt: null, caption: null };
 
 /** The state outside a provider. */
 const EMPTY: AnalysisPromptsState = {
@@ -73,7 +73,14 @@ interface PromptsLoading {
  * @param purpose the purpose
  * @returns the key
  */
-const lastUsedKey = (purpose: AnalysisPromptPurpose) => (purpose === 'tagging' ? 'tagging' : 'imagePrompt');
+const lastUsedKey = (purpose: AnalysisPromptPurpose): keyof LastUsed => LAST_USED_KEYS[purpose];
+
+/** The key in `LastUsed` of every purpose. */
+const LAST_USED_KEYS: Record<AnalysisPromptPurpose, keyof LastUsed> = {
+  tagging: 'tagging',
+  image_prompt: 'imagePrompt',
+  caption: 'caption',
+};
 
 /**
  * Puts `prompt` in place of the one with its id, or appends it.
@@ -102,7 +109,8 @@ async function reloadPrompts(loading: PromptsLoading): Promise<void> {
     const list = await call('analysisPrompts:list', {});
     if (loading.disposed.current || request !== loading.request.current) return;
     loading.setPrompts(list.prompts);
-    loading.setLastUsed(list.lastUsed);
+    // A settings file written before the caption purpose has no caption key: nothing used last.
+    loading.setLastUsed({ ...list.lastUsed, caption: list.lastUsed.caption ?? null });
     loading.setFailed(false);
   } catch (error) {
     if (request !== loading.request.current) return;
@@ -182,6 +190,7 @@ export function AnalysisPromptsProvider({ children }: { children: ReactNode }) {
       setLastUsed((used) => ({
         tagging: used.tagging === id ? null : used.tagging,
         imagePrompt: used.imagePrompt === id ? null : used.imagePrompt,
+        caption: used.caption === id ? null : used.caption,
       }));
       relistIfLoading();
     },

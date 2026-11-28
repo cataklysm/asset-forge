@@ -12,6 +12,7 @@ import { useMeasuredFile, type Measured } from '../hooks/useMeasuredFile';
 import { useStageFocus } from '../hooks/useStageFocus';
 import { useViewerKeys } from '../hooks/useViewerKeys';
 import { CaptionMarker } from './CaptionMarker';
+import { CaptionReviewDialog } from './CaptionReviewDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { FileDetailsPanel, type DialogAsset } from './FileDetailsPanel';
@@ -135,7 +136,7 @@ export function FileDetailDialog({
   };
   const steps = guardedList(list, leave);
   // The file whose caption proposal is being reviewed; the review of another file is left behind.
-  const [, setReviewing] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
 
   // Fullscreen shows the toolbar and the stage.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -223,7 +224,8 @@ export function FileDetailDialog({
               editor: caption,
               onGenerate: actions.onCaption,
               generateBlocked: actions.analysisBlocked ?? null,
-              onReview: () => setReviewing(file.id),
+              // Accepting replaces the text, so unsaved text is asked about first.
+              onReview: () => leave(() => setReviewing(file.id)),
             }}
           />
           <div ref={stageBox} className="flex min-w-0 flex-1 flex-col bg-surface">
@@ -283,6 +285,14 @@ export function FileDetailDialog({
           </div>
         </div>
       </div>
+      <CaptionReviewDialog
+        open={reviewing === file.id && caption.proposal !== null}
+        fileId={file.id}
+        caption={caption.caption}
+        proposal={caption.proposal}
+        onClose={() => setReviewing(null)}
+        onDone={caption.applied}
+      />
       {/* Outside the viewer keys' area: an arrow key in the question must not step on. */}
       <ConfirmDialog
         open={leaving !== null}
