@@ -1,4 +1,4 @@
-import { ModelNameSchema, type VisionRequestOptions } from '@assetforge/contracts';
+import { MAX_LISTED_MODELS, ModelNameSchema, type VisionRequestOptions } from '@assetforge/contracts';
 import type { VisionProvider } from '@assetforge/core';
 import { createJsonRequester, type JsonRequest } from './json-request.js';
 import { listTimeoutOf } from './list-timeout.js';
@@ -13,9 +13,6 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 
 /** Keys of an OpenAI chat body whose objects `extra` merges into rather than replaces. */
 const OPENAI_DEEP_KEYS = ['chat_template_kwargs', 'extra_body'] as const;
-
-/** `listModels` keeps at most this many models, the same bound as the Ollama adapter. */
-const MAX_LISTED_MODELS = 100;
 
 /**
  * What `createOpenAiVision` is configured with: the options of the Ollama adapter and whether tagging asks for

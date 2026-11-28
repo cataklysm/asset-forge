@@ -218,11 +218,12 @@ describe('openai vision adapter', () => {
     expect(reports).toEqual([['invalid_response', 200]]);
   });
 
-  it('keeps at most 100 valid model ids', async () => {
-    const data = [{ id: '' }, { id: 7 }, ...Array.from({ length: 120 }, (_, index) => ({ id: `model-${index}` }))];
+  it('keeps at most 1000 valid model ids', async () => {
+    const data = [{ id: '' }, { id: 7 }, ...Array.from({ length: 1020 }, (_, index) => ({ id: `model-${index}` }))];
     const { adapter } = vision({ baseUrl: STUB_BASE, fetch: async () => json(200, { data }) });
     const models = await adapter.listModels(signal());
-    expect(models).toHaveLength(100);
+    expect(models).toHaveLength(1000);
+    expect(models[999]).toEqual({ name: 'model-999', vision: null });
     expect(models[0]).toEqual({ name: 'model-0', vision: null });
   });
 

@@ -7,9 +7,12 @@ export const VisionModelSchema = z.object({ name: ModelNameSchema, vision: z.boo
 /** A model of a vision entry. */
 export type VisionModel = z.infer<typeof VisionModelSchema>;
 
+/** At most this many models of a vision entry are listed; the bound protects against a hostile answer. */
+export const MAX_LISTED_MODELS = 1000;
+
 /** The models of a vision entry, or the code of the failure; a provider that cannot list them is a result. */
 export const ListModelsResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), models: z.array(VisionModelSchema).max(100) }),
+  z.object({ ok: z.literal(true), models: z.array(VisionModelSchema).max(MAX_LISTED_MODELS) }),
   z.object({ ok: z.literal(false), code: JobErrorCodeSchema }),
 ]);
 /** The answer of `providers:listModels`. */

@@ -5,6 +5,7 @@ import {
   ENVIRONMENT_PROVIDER_ID,
   ErrorCodeSchema,
   ListModelsResultSchema,
+  MAX_LISTED_MODELS,
   MAX_PROVIDERS,
   PROVIDER_NAME_MAX,
   ProviderListSchema,
@@ -201,8 +202,8 @@ describe('provider entries', () => {
     expect(ListModelsResultSchema.safeParse({ ok: false, code: 'provider_unauthorized' }).success).toBe(true);
     expect(ListModelsResultSchema.safeParse({ ok: false, code: 'busy' }).success).toBe(false);
     const models = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `m${i}`, vision: null }));
-    expect(ListModelsResultSchema.safeParse({ ok: true, models: models(100) }).success).toBe(true);
-    expect(ListModelsResultSchema.safeParse({ ok: true, models: models(101) }).success).toBe(false);
+    expect(ListModelsResultSchema.safeParse({ ok: true, models: models(MAX_LISTED_MODELS) }).success).toBe(true);
+    expect(ListModelsResultSchema.safeParse({ ok: true, models: models(MAX_LISTED_MODELS + 1) }).success).toBe(false);
   });
 
   test('provider channels replace the settings channels', () => {
