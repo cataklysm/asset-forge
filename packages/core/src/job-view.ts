@@ -5,6 +5,8 @@ import {
   SITE_CRAWL_JOB,
   analysisJobFields,
   analysisJobMode,
+  CAPTION_FILE_JOB,
+  captionJobFields,
   downloadJobFields,
   type JobResult,
   type JobView,
@@ -25,7 +27,7 @@ export interface JobViewDetails {
 
 /**
  * A job as a view: a download shows its address and host and no provider, a generation shows the provider and
- * model of its record, an extraction has no provider, and an analysis shows those of its payload.
+ * model of its record, an extraction has no provider, and an analysis or a caption job shows those of its payload.
  * Only an analysis job has a mode.
  *
  * @param job the job
@@ -68,5 +70,6 @@ function providerFieldsOf(job: Job, details: JobViewDetails): { providerName: st
     return { providerName: details.generation?.providerName ?? null, model: details.generation?.model ?? null };
   }
   if (job.type === FILE_DOWNLOAD_JOB) return { providerName: null, model: null };
+  if (job.type === CAPTION_FILE_JOB) return captionJobFields(job.payload);
   return analysisJobFields(job.payload);
 }

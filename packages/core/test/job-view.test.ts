@@ -1,5 +1,6 @@
 import {
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   JobViewSchema,
@@ -117,5 +118,35 @@ describe('jobViewOf', () => {
     expect(jobViewOf(jobOf(IMAGE_GENERATE_JOB, { v: 1, generationId: 'g' }, 'p1'), details).mode).toBeNull();
     const download = { v: 1, url: 'https://cdn.example.com/a.png', target: null, skipDuplicates: true };
     expect(jobViewOf(jobOf(FILE_DOWNLOAD_JOB, download, 'cdn'), details).mode).toBeNull();
+  });
+
+  it('jobViewOf shows provider and model of a caption job', () => {
+    const payload = {
+      v: 1,
+      providerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      providerName: 'Local',
+      model: 'mock-vision',
+      prompt: { name: 'Caption', text: 'Describe this image.' },
+      force: false,
+    };
+    const details = { fileName: 'x.png', generation, result: 'already_captioned' as const };
+    const job = {
+      ...jobOf(CAPTION_FILE_JOB, payload, payload.providerId),
+      fileId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    };
+    const view = jobViewOf(job, details);
+    expect(view).toMatchObject({
+      type: CAPTION_FILE_JOB,
+      providerId: payload.providerId,
+      providerName: 'Local',
+      model: 'mock-vision',
+      mode: null,
+      result: 'already_captioned',
+    });
+    expect(JobViewSchema.safeParse(view).success).toBe(true);
+    expect(jobViewOf(jobOf(CAPTION_FILE_JOB, { v: 9 }, 'p2'), details)).toMatchObject({
+      providerName: null,
+      model: null,
+    });
   });
 });
