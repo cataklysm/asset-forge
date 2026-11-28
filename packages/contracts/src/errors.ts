@@ -16,6 +16,7 @@ export const ErrorCodeSchema = z.enum([
   'checksum_mismatch',
   'storage_access_denied',
   'storage_full',
+  'storage_in_use',
   'not_found',
   'invalid_operation',
   'validation_failed',

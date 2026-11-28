@@ -78,6 +78,13 @@ export class ChecksumMismatchError extends define('checksum_mismatch') {}
 export class StorageAccessDeniedError extends define('storage_access_denied') {}
 /** `storage_full`: the storage has no space left. */
 export class StorageFullError extends define('storage_full') {}
+/** A file another program holds locked; the message is fixed and never names the path. */
+export class StorageInUseError extends AssetForgeError {
+  /** @param options the cause, kept for logs only */
+  constructor(options?: { cause?: unknown }) {
+    super('storage_in_use', 'This file is in use by another program', options);
+  }
+}
 /** `not_found`: an unknown record. */
 export class NotFoundError extends define('not_found') {}
 /** `invalid_operation`: the request is valid but not allowed in the current state. */
