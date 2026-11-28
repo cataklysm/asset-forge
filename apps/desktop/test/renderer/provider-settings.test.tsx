@@ -705,6 +705,8 @@ it('response_format is refused for an openai entry and accepted for an ollama en
   expect(screen.queryByRole('alert')).toBeNull();
   expect(button('Save').disabled).toBe(false);
   await user.click(within(list()).getByRole('button', { name: 'vLLM' }));
+  const discard = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(discard).getByRole('button', { name: 'Discard' }));
   await retype(user, 'Extra parameters', '{"response_format":{}}');
   expect(screen.getByRole('alert').textContent).toBe(RESPONSE_FORMAT);
   expect(field('Extra parameters').getAttribute('aria-invalid')).toBe('true');
@@ -796,4 +798,74 @@ it('a key typed after Remove key replaces the pending removal', async () => {
   await user.click(button('Save'));
   await waitFor(() => expect(callsOf(api, 'providers:save')).toHaveLength(1));
   expect((callsOf(api, 'providers:save')[0]!.request as SaveRequest).apiKey).toBe(TEST_KEY);
+});
+
+it('switching entries with nothing unsaved asks nothing', async () => {
+  const user = userEvent.setup();
+  install();
+  renderSection();
+  await loaded();
+  await user.click(within(list()).getByRole('button', { name: 'RunPod' }));
+  expect(field('Name').value).toBe('RunPod');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('switching entries with an edit asks first; Cancel keeps the edit', async () => {
+  const user = userEvent.setup();
+  install();
+  renderSection();
+  await loaded();
+  await retype(user, 'Name', 'Edited');
+  await user.click(within(list()).getByRole('button', { name: 'RunPod' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(field('Name').value).toBe('Edited');
+});
+
+it('Discard drops the edit and shows the chosen entry; New asks too', async () => {
+  const user = userEvent.setup();
+  install();
+  renderSection();
+  await loaded();
+  await retype(user, 'Name', 'Edited');
+  await user.click(button('New'));
+  const dialog = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
+  expect(field('Name').value).toBe('');
+  await user.click(within(list()).getByRole('button', { name: 'Local' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(field('Name').value).toBe('Local');
+});
+
+it('a pending key removal counts as unsaved; Undo makes the switch free again', async () => {
+  const user = userEvent.setup();
+  install();
+  renderSection();
+  await loaded();
+  await user.click(button('Remove key'));
+  await user.click(within(list()).getByRole('button', { name: 'RunPod' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByText('Removed on save')).toBeTruthy();
+  await user.click(button('Undo'));
+  await user.click(within(list()).getByRole('button', { name: 'RunPod' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(field('Name').value).toBe('RunPod');
+});
+
+it('after a save the entry counts as unchanged again', async () => {
+  const user = userEvent.setup();
+  const { api } = install();
+  renderSection();
+  await loaded();
+  await retype(user, 'Name', 'Edited');
+  await user.click(button('Save'));
+  await waitFor(() => expect(callsOf(api, 'providers:save')).toHaveLength(1));
+  await waitFor(() =>
+    expect((within(list()).getByRole('button', { name: 'Edited' }) as HTMLButtonElement).disabled).toBe(false),
+  );
+  await user.click(within(list()).getByRole('button', { name: 'RunPod' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(field('Name').value).toBe('RunPod');
 });

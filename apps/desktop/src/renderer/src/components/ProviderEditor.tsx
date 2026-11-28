@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   JOB_ERROR_MESSAGES,
   PROVIDER_NAME_MAX,
@@ -31,6 +31,7 @@ import {
   draftWithKind,
   extraMessageOf,
   invalidReason,
+  sameDraft,
   saveInputOf,
   timeoutOf,
   type ProviderDraft,
@@ -49,6 +50,8 @@ interface Props {
   /** Saves `input`; `done` gets the saved entry so the editor can take it. */
   onSave(input: SaveProvider, done: (view: ProviderView) => void): void;
   onDelete(): void;
+  /** Told whether the draft differs from the stored entry (or from an empty new one), on every change of that. */
+  onDirtyChange(dirty: boolean): void;
 }
 
 /**
@@ -73,11 +76,15 @@ function modelsFailure(
 /**
  * The in-place editor of one provider entry; mounted anew for every entry.
  *
- * @param props the entry, the list, the busy state and the save and delete handlers
+ * @param props the entry, the list, the busy state, the save and delete handlers and the dirty report
  */
-export function ProviderEditor({ entry, list, busy, onSave, onDelete }: Props) {
+export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyChange }: Props) {
   const providers = useProviders();
   const [draft, setDraft] = useState<ProviderDraft>(() => draftOf(entry));
+  // The values last stored: the entry as mounted, then the answer of every save.
+  const [stored, setStored] = useState<ProviderDraft>(() => draftOf(entry));
+  const dirty = !sameDraft(draft, stored);
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   const locked = list.fromEnvironment;
   const reason = invalidReason(draft);
   const update = (patch: Partial<ProviderDraft>) => setDraft((current) => ({ ...current, ...patch }));
@@ -93,7 +100,10 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete }: Props) {
     event.preventDefault();
     if (locked || busy || reason !== null) return;
     const sent = draft;
-    onSave(saveInputOf(sent, entry), (view) => setDraft((current) => draftAfterSave(current, sent, view)));
+    onSave(saveInputOf(sent, entry), (view) => {
+      setStored(draftOf(view));
+      setDraft((current) => draftAfterSave(current, sent, view));
+    });
   }
 
   return (

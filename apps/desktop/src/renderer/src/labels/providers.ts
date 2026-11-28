@@ -6,6 +6,7 @@ import {
   VISION_TIMEOUT_MAX_SECONDS,
   VISION_TIMEOUT_MIN_SECONDS,
 } from '@assetforge/contracts';
+import { UNSAVED_PROMPT_TITLE } from './prompts';
 
 /** The state of a provider entry, as the provider select and the settings show it. */
 export const PROVIDER_STATE_LABELS = {
@@ -115,3 +116,6 @@ export function deleteProviderTitle(name: string): string {
 export const SETTINGS_LOAD_FAILED = 'The provider settings could not be read';
 /** Shown above a held provider list whose reload failed. */
 export const PROVIDERS_RELOAD_FAILED = 'The provider list could not be reloaded';
+
+/** Asked before switching entries drops unsaved changes; the same question as the Prompts screen. */
+export const UNSAVED_PROVIDER_TITLE = UNSAVED_PROMPT_TITLE;

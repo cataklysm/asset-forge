@@ -242,3 +242,14 @@ export function draftWithKind(current: ProviderDraft, kind: ProviderKind): Provi
   const baseUrl = current.baseUrl.trim() === baseUrlOf(current.kind) ? baseUrlOf(kind) : current.baseUrl;
   return { ...current, kind, baseUrl };
 }
+
+/**
+ * Whether two drafts hold the same typed values; every field is a plain value.
+ *
+ * @param left one draft
+ * @param right the other draft
+ * @returns true when no field differs
+ */
+export function sameDraft(left: ProviderDraft, right: ProviderDraft): boolean {
+  return (Object.keys(left) as (keyof ProviderDraft)[]).every((key) => left[key] === right[key]);
+}

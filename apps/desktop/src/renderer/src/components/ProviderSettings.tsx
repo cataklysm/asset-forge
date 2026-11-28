@@ -3,6 +3,7 @@ import { MAX_PROVIDERS, type ProviderList, type ProviderView, type SaveProvider 
 import { messageOf } from '../api';
 import {
   DELETE_LABEL,
+  DISCARD_LABEL,
   FROM_ENVIRONMENT,
   FROM_ENVIRONMENT_TITLE,
   NEW_PROVIDER_LABEL,
@@ -12,6 +13,7 @@ import {
   PROVIDERS_RELOAD_FAILED,
   PROVIDERS_TITLE,
   SETTINGS_LOAD_FAILED,
+  UNSAVED_PROVIDER_TITLE,
   deleteProviderTitle,
 } from '../labels';
 import { useProviders } from '../provider-context';
@@ -118,6 +120,17 @@ function useFocusAfterDelete(
   }, [pending, busy, column, setPending]);
 }
 
+/**
+ * The key of the editor for a selection: `NEW` or the shown entry's id.
+ *
+ * @param selection the selection
+ * @returns the key; null when no editor is shown
+ */
+function shownKeyOf(selection: Selection | null): string | null {
+  if (selection === null) return null;
+  return selection.editingNew ? NEW : (selection.selected?.id ?? null);
+}
+
 /** The props of `EntryColumn`. */
 interface EntryColumnProps {
   list: ProviderList;
@@ -180,15 +193,35 @@ export function ProviderSettings() {
   const columnRef = useRef<HTMLDivElement>(null);
   const [focusPending, setFocusPending] = useState(false);
   useFocusAfterDelete(focusPending, busy, columnRef, setFocusPending);
+  // Whether the editor holds unsaved changes, and the entry a switch waits to show until they are discarded.
+  const [dirty, setDirty] = useState(false);
+  const [discardingFor, setDiscardingFor] = useState<string | null>(null);
+  const selection = list === null ? null : selectionOf(list, selectedId);
 
   /**
    * Shows the entry `id` (or `NEW`) in the editor and drops the last refusal.
    *
    * @param id the entry or `NEW`
    */
-  const select = (id: string) => {
+  const show = (id: string) => {
     setError(null);
     setSelectedId(id);
+  };
+
+  /**
+   * Shows the entry `id` (or `NEW`); asks first when that drops unsaved changes of the shown one.
+   *
+   * @param id the entry or `NEW`
+   */
+  const select = (id: string) => {
+    if (dirty && id !== shownKeyOf(selection)) setDiscardingFor(id);
+    else show(id);
+  };
+
+  /** Drops the unsaved changes and shows the entry the switch waited for. */
+  const confirmDiscard = () => {
+    if (discardingFor !== null) show(discardingFor);
+    setDiscardingFor(null);
   };
 
   /**
@@ -211,8 +244,6 @@ export function ProviderSettings() {
       ),
     );
   };
-
-  const selection = list === null ? null : selectionOf(list, selectedId);
 
   return (
     <section className="flex max-w-4xl flex-col gap-4">
@@ -254,6 +285,7 @@ export function ProviderSettings() {
                 busy={busy}
                 onSave={(input, done) => run(() => saveEntry(save, input, done, setSelectedId))}
                 onDelete={() => setConfirming(true)}
+                onDirtyChange={setDirty}
               />
             )}
           </div>
@@ -264,6 +296,14 @@ export function ProviderSettings() {
             busy={busy}
             onCancel={() => setConfirming(false)}
             onConfirm={() => confirmDelete(selection.selected)}
+          />
+          <ConfirmDialog
+            open={discardingFor !== null}
+            title={UNSAVED_PROVIDER_TITLE}
+            confirmLabel={DISCARD_LABEL}
+            busy={busy}
+            onCancel={() => setDiscardingFor(null)}
+            onConfirm={confirmDiscard}
           />
         </div>
       )}
