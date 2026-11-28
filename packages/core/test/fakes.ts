@@ -942,12 +942,32 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     mimeTypes: readonly string[];
   }): Promise<AnalysisTargetEntry[]> {
     const ids = [...new Set(await this.fileIdsOf(r.target))].sort();
+    const queued = this.queuedFileIds();
     return ids.map((fileId) => {
       const f = this.files.records.get(fileId)!;
       const analysable =
         f.status === 'complete' && f.deletedAt === null && r.mimeTypes.includes(f.mimeType) && f.sha256 !== null;
-      return { fileId, analysable, analysed: analysable && this.analyses.analysedWith(fileId, r.fingerprint) };
+      return {
+        fileId,
+        analysable,
+        analysed: analysable && this.analyses.analysedWith(fileId, r.fingerprint),
+        queued: queued.has(fileId),
+      };
     });
+  }
+
+  /** The files an active analysis job holds. */
+  private queuedFileIds(): Set<string | null> {
+    return new Set(
+      this.jobs.rows
+        .filter(
+          (j) =>
+            j.type === ANALYZE_FILE_JOB &&
+            j.fileId !== null &&
+            (ACTIVE_JOB_STATUSES as readonly string[]).includes(j.status),
+        )
+        .map((j) => j.fileId),
+    );
   }
 
   async page(r: {
@@ -968,19 +988,9 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     mimeTypes: readonly string[];
   }): Promise<AnalysisPreview> {
     const result: AnalysisPreview = { analysable: 0, alreadyAnalysed: 0, alreadyQueued: 0, notAnalysable: 0 };
-    const queued = new Set(
-      this.jobs.rows
-        .filter(
-          (j) =>
-            j.type === ANALYZE_FILE_JOB &&
-            j.fileId !== null &&
-            (ACTIVE_JOB_STATUSES as readonly string[]).includes(j.status),
-        )
-        .map((j) => j.fileId),
-    );
     for (const e of await this.entries(r)) {
       if (!e.analysable) result.notAnalysable++;
-      else if (queued.has(e.fileId)) result.alreadyQueued++;
+      else if (e.queued) result.alreadyQueued++;
       else if (e.analysed) result.alreadyAnalysed++;
       else result.analysable++;
     }

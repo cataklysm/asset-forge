@@ -151,6 +151,7 @@ async function targetPage(
           fileId: file.id,
           analysable: sql<number>`${analysableSql(request.mimeTypes)}`,
           analysed: sql<number>`${analysedSql(request.fingerprint)}`,
+          queued: sql<number>`${queuedSql}`,
         })
         .from(file)
         .where(and(target.where, request.afterId === null ? undefined : gt(file.id, request.afterId)))
@@ -161,6 +162,7 @@ async function targetPage(
         fileId: row.fileId,
         analysable: row.analysable === 1,
         analysed: row.analysed === 1,
+        queued: row.queued === 1,
       }));
     },
     { behavior: 'deferred' },

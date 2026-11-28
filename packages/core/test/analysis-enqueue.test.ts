@@ -313,6 +313,23 @@ describe('previewAnalysis', () => {
       skipped: { notFound: 0, notAnalysable: 0, alreadyQueued: 1, alreadyAnalysed: 0 },
     });
   });
+
+  it('an enqueue without force counts an analysed and queued file as queued, as the preview does', async () => {
+    const c = await setup();
+    const fresh = await c.importOne('fresh.png');
+    analysed(c, c.file.id);
+    await enqueueAnalysis(c.session, request({ kind: 'files', fileIds: [c.file.id] }, { force: true }));
+    const target: AnalysisTarget = { kind: 'files', fileIds: [c.file.id, fresh.id] };
+
+    expect(await previewAnalysis(c.session, { target, model: MODEL, provider: PROVIDER, entry: ENTRY })).toMatchObject({
+      alreadyAnalysed: 0,
+      alreadyQueued: 1,
+    });
+    expect(await enqueueAnalysis(c.session, request(target))).toEqual({
+      enqueued: 1,
+      skipped: { notFound: 0, notAnalysable: 0, alreadyQueued: 1, alreadyAnalysed: 0 },
+    });
+  });
 });
 
 describe('trashed files', () => {
