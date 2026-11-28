@@ -1,9 +1,9 @@
 import type { FileScope } from '@assetforge/contracts';
-import { foldSearchWord, searchWords, type FileQuery } from '@assetforge/core';
+import { foldSearchWord, PREVIEWABLE_MIME_TYPES, searchWords, type FileQuery } from '@assetforge/core';
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { qualified } from './qualified.js';
-import { file, fileAnalysisProposal, fileTag, tag } from './schema.js';
+import { file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
 import { filterTags } from './tag-lookup.js';
 
 // The statements of a file list: the condition of its filters, the page and the count.
@@ -51,7 +51,8 @@ function scopeMatches(scope: FileScope) {
 }
 
 /**
- * The WHERE of a file list: scope, role, kind, a waiting proposal or none, every tag on the file
+ * The WHERE of a file list: scope, role, kind, a waiting proposal or none, a caption or none, a waiting caption
+ * proposal or none, every tag on the file
  * itself, and every query word a substring of the folded file name or a word prefix of one of the
  * file's tags (Plan decision 2). Null when a requested tag does not exist, so nothing can match.
  * Written against the outer `file` row; also the file filter of analysis targets.
@@ -66,6 +67,8 @@ export function fileListWhere(reader: ListTransaction, filter: FileListFilter): 
   if (filter.kind !== undefined) conditions.push(eq(file.kind, filter.kind));
   if (filter.ids !== undefined) conditions.push(inArray(file.id, [...filter.ids]));
   if (filter.hasProposal !== undefined) conditions.push(proposalMatches(filter.hasProposal));
+  if (filter.caption !== undefined) conditions.push(captionMatches(filter.caption));
+  if (filter.hasCaptionProposal !== undefined) conditions.push(captionProposalMatches(filter.hasCaptionProposal));
   const tagConditions = tagsMatch(reader, filter.tagNames);
   if (tagConditions === null) return null;
   conditions.push(...tagConditions);
@@ -83,6 +86,35 @@ function proposalMatches(hasProposal: boolean): SQL {
   const fileId = qualified(file, file.id);
   const proposed = sql`exists (select 1 from ${fileAnalysisProposal} where ${qualified(fileAnalysisProposal, fileAnalysisProposal.fileId)} = ${fileId})`;
   return hasProposal ? proposed : sql`not ${proposed}`;
+}
+
+/**
+ * The files with a caption, or the files without one that could carry one: complete and of a previewable MIME type.
+ * The scope, not this filter, decides between the live files and the trash.
+ *
+ * @param caption `present` for the files with a caption, `missing` for the captionable ones without
+ * @returns the condition
+ */
+function captionMatches(caption: 'missing' | 'present'): SQL {
+  const fileId = qualified(file, file.id);
+  const captioned = sql`exists (select 1 from ${fileCaption} where ${qualified(fileCaption, fileCaption.fileId)} = ${fileId})`;
+  if (caption === 'present') return captioned;
+  return sql`(${qualified(file, file.status)} = 'complete' and ${qualified(file, file.mimeType)} in (${sql.join(
+    PREVIEWABLE_MIME_TYPES.map((mimeType) => sql`${mimeType}`),
+    sql`, `,
+  )}) and not ${captioned})`;
+}
+
+/**
+ * The files a caption proposal waits for, or the files without one.
+ *
+ * @param hasCaptionProposal true for the files with a caption proposal
+ * @returns the condition
+ */
+function captionProposalMatches(hasCaptionProposal: boolean): SQL {
+  const fileId = qualified(file, file.id);
+  const proposed = sql`exists (select 1 from ${fileCaptionProposal} where ${qualified(fileCaptionProposal, fileCaptionProposal.fileId)} = ${fileId})`;
+  return hasCaptionProposal ? proposed : sql`not ${proposed}`;
 }
 
 /**
