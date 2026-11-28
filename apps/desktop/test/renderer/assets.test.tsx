@@ -841,6 +841,37 @@ it('the project filter searches projects by the typed text, shows the pick as a 
   expect(screen.getByRole('combobox', { name: 'Project' })).toBeTruthy();
 });
 
+it('a project filter naming a deleted project shows a fallback name and stays removable', async () => {
+  const api = install({
+    'assets:list': listOf(many(2)),
+    'projects:list': () => pageOf([]),
+    'projects:get': () => {
+      throw fakeError('not_found', 'This project does not exist');
+    },
+  });
+  render(<Harness initial={{ ...INITIAL, filters: { ...NO_FILTERS, projectId: 'gone' } }} />);
+  const remove = await screen.findByRole('button', { name: 'Remove project Deleted project' });
+  expect(screen.getByText('Deleted project')).toBeTruthy();
+  await userEvent.setup().click(remove);
+  await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0 }));
+  expect(screen.getByRole('combobox', { name: 'Project' })).toBeTruthy();
+});
+
+it('a project filter whose project cannot be read shows a fallback name with the reason as tooltip', async () => {
+  install({
+    'assets:list': listOf(many(2)),
+    'projects:list': () => pageOf([]),
+    'projects:get': () => {
+      throw fakeError('storage_unreachable', 'unreachable');
+    },
+  });
+  render(<Harness initial={{ ...INITIAL, filters: { ...NO_FILTERS, projectId: 'unread' } }} />);
+  expect(await screen.findByRole('button', { name: 'Remove project Project not readable' })).toBeTruthy();
+  expect(screen.getByText('Project not readable').getAttribute('title')).toBe(
+    'The folder cannot be reached. Check that the drive or network share is available.',
+  );
+});
+
 it('a project filter from the list state shows the project name even when no page holds it', async () => {
   const forest = projectSummary({ name: 'Forest' });
   const api = install({
