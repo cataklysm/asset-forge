@@ -70,7 +70,9 @@ async function summaryOf(
   let status: SiteCrawlTaskSummary['status'];
   if (record.importedAt !== null) {
     if (downloads === null || downloads.queued + downloads.running + downloads.waiting > 0) status = 'imported';
-    else status = downloads.failed + downloads.cancelled > 0 ? 'import_failed' : 'completed';
+    else if (downloads.failed + downloads.cancelled > 0) status = 'import_failed';
+    else
+      status = downloads.total > 0 && downloads.alreadyPresent === downloads.total ? 'already_imported' : 'completed';
   } else if (job?.status === 'running') status = 'running';
   else if (job?.status === 'queued') status = 'queued';
   else if (job?.status === 'retry_wait' || job?.status === 'waiting_remote') status = 'waiting';
@@ -265,7 +267,10 @@ async function importDiscovery(
 ): Promise<IpcResponse<'sites:import'>> {
   const record = await requireCrawl(session, request.crawlId);
   const task = await summaryOf(session, record);
-  if (!['ready', 'cancelled', 'imported', 'completed', 'import_failed'].includes(task.status) || record.result === null)
+  if (
+    !['ready', 'cancelled', 'imported', 'completed', 'import_failed', 'already_imported'].includes(task.status) ||
+    record.result === null
+  )
     throw new InvalidOperationError(NOT_READY);
   if (dependencies.store.get(record.profile.id) === null) throw new NotFoundError(SITE_PROFILE_NOT_FOUND);
   if (record.target !== null) await requireAsset(session, record.target.assetId);

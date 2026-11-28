@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Download, LoaderCircle, Minus } from 'lucide-react';
+import { Check, CircleAlert, Download, Files, LoaderCircle, Minus } from 'lucide-react';
 import type { SiteCrawlTaskSummary } from '@assetforge/contracts';
 import { extractionStatus, processedDownloads } from './extraction-presentation';
 
@@ -7,6 +7,8 @@ function statusIcon(task: SiteCrawlTaskSummary) {
   switch (task.status) {
     case 'completed':
       return Check;
+    case 'already_imported':
+      return Files;
     case 'ready':
       return Download;
     case 'failed':
@@ -44,7 +46,8 @@ export function ExtractionStatus({ task }: { task: SiteCrawlTaskSummary }) {
  */
 export function ExtractionProgress({ task }: { task: SiteCrawlTaskSummary }) {
   const processed = processedDownloads(task);
-  if (processed === null || task.downloads == null || task.downloads.total === 0) return null;
+  if (processed === null || task.downloads == null || task.downloads.total === 0 || task.status === 'already_imported')
+    return null;
   return (
     <span
       role="progressbar"

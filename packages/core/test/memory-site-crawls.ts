@@ -129,11 +129,21 @@ export class InMemorySiteCrawlRepository implements SiteCrawlRepository {
   async downloadProgress(id: string): Promise<SiteCrawlDownloads | null> {
     const links = this.downloads.get(id);
     if (links === undefined || links.size === 0) return null;
-    const answer = { total: links.size, queued: 0, running: 0, waiting: 0, succeeded: 0, failed: 0, cancelled: 0 };
+    const answer = {
+      total: links.size,
+      queued: 0,
+      running: 0,
+      waiting: 0,
+      succeeded: 0,
+      failed: 0,
+      cancelled: 0,
+      alreadyPresent: 0,
+    };
     for (const link of links.values()) {
       link.status = this.jobs.rows.find((row) => row.id === link.jobId)?.status ?? link.status;
       const key = link.status === 'retry_wait' || link.status === 'waiting_remote' ? 'waiting' : link.status;
       answer[key]++;
+      if (link.jobId === null && link.status === 'succeeded') answer.alreadyPresent++;
     }
     return answer;
   }

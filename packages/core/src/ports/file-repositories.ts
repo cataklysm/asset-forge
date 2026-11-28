@@ -2,6 +2,7 @@ import type {
   FileKind,
   FileList,
   FileOrigin,
+  FileOriginLocation,
   FileRecord,
   FileRole,
   FileScope,
@@ -266,6 +267,8 @@ export interface FileOriginRepository {
    * @returns those carried by a complete file (trash included)
    */
   knownUrls(urls: readonly string[]): Promise<Set<string>>;
+  /** @param urls addresses to check @returns one existing file placement per known URL, oldest complete file first */
+  locationsForUrls(urls: readonly string[]): Promise<Map<string, FileOriginLocation>>;
   /**
    * Adds an origin to a file.
    *

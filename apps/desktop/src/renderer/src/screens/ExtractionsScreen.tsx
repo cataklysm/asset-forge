@@ -97,7 +97,10 @@ export function ExtractionsScreen({ onOpenJobs }: { onOpenJobs?(): void } = {}) 
       setOutcome((current) => (current?.crawlId === crawlId ? null : current));
     },
     cleared: (removed) => {
-      const completedId = selected.task?.status === 'completed' ? selected.task.crawlId : null;
+      const completedId =
+        selected.task != null && ['completed', 'already_imported'].includes(selected.task.status)
+          ? selected.task.crawlId
+          : null;
       if (removed > 0 && completedId !== null) {
         setSelectedId((current) => (current === completedId ? null : current));
         if (selection.current?.crawlId === completedId) selection.current = null;
@@ -124,7 +127,7 @@ export function ExtractionsScreen({ onOpenJobs }: { onOpenJobs?(): void } = {}) 
         onSelect: () => void restart(task.crawlId),
       },
       {
-        label: ['imported', 'completed', 'import_failed'].includes(task.status)
+        label: ['imported', 'completed', 'import_failed', 'already_imported'].includes(task.status)
           ? 'Clear entry'
           : SITE_REMOVE_EXTRACTION_LABEL,
         disabled: busy !== null || active,

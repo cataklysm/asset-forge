@@ -15,6 +15,7 @@ import type {
   FileKind,
   FileList,
   FileOrigin,
+  FileOriginLocation,
   FileRecord,
   ImportStatus,
   MatchedTag,
@@ -1686,6 +1687,7 @@ class InMemoryFileOrigins implements FileOriginRepository {
   readonly rows = new Map<string, FileOrigin & { fileId: string }>();
   /** Set by the database: the file records, for the status of the file carrying an origin. */
   records: Map<string, FileRecord> = new Map();
+  assetName: (id: string) => string | null = () => null;
 
   removeOfFile(fileId: string): void {
     for (const [id, row] of this.rows) if (row.fileId === fileId) this.rows.delete(id);
@@ -1725,6 +1727,21 @@ class InMemoryFileOrigins implements FileOriginRepository {
 
   async knownUrls(urls: readonly string[]): Promise<Set<string>> {
     return new Set(urls.filter((url) => this.completeFilesWith(url).length > 0));
+  }
+
+  async locationsForUrls(urls: readonly string[]): Promise<Map<string, FileOriginLocation>> {
+    const result = new Map<string, FileOriginLocation>();
+    for (const url of urls) {
+      const file = this.completeFilesWith(url)[0];
+      if (file !== undefined)
+        result.set(url, {
+          fileId: file.id,
+          assetId: file.assetId,
+          assetName: file.assetId === null ? null : this.assetName(file.assetId),
+          trashed: file.deletedAt !== null,
+        });
+    }
+    return result;
   }
 
   async insert(row: { id: string; fileId: string; url: string; createdAt: string }): Promise<boolean> {
@@ -1787,6 +1804,7 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     this.tags.files = this.files;
     this.tags.proposals = this.proposals;
     this.fileOrigins.records = this.files.records;
+    this.fileOrigins.assetName = (id) => this.assets.rows.get(id)?.name ?? null;
     this.files.assetName = (assetId) => this.assets.rows.get(assetId)?.name ?? null;
     this.assetWorkflows.assetExists = (assetId) => this.assets.rows.has(assetId);
     this.assetSources.touch = (assetId, updatedAt) => {

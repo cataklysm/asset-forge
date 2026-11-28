@@ -24,3 +24,13 @@ export type UrlImportResult = z.infer<typeof UrlImportResultSchema>;
 export const FileOriginSchema = z.object({ id: IdSchema, url: z.string(), createdAt: z.iso.datetime() });
 /** An address a file was downloaded from. */
 export type FileOrigin = z.infer<typeof FileOriginSchema>;
+
+/** Where a complete file already carrying an import URL is assigned; never includes a storage path. */
+export const FileOriginLocationSchema = z.object({
+  fileId: IdSchema,
+  assetId: IdSchema.nullable(),
+  assetName: z.string().nullable(),
+  trashed: z.boolean(),
+});
+/** Workspace placement of an already imported URL. */
+export type FileOriginLocation = z.infer<typeof FileOriginLocationSchema>;

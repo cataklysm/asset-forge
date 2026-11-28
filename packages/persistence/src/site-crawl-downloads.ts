@@ -86,10 +86,14 @@ export async function crawlDownloadProgress(
   id: string,
 ): Promise<SiteCrawlDownloads | null> {
   const rows = database
-    .select({ status: siteCrawlDownload.status, total: count() })
+    .select({
+      status: siteCrawlDownload.status,
+      noJob: sql<boolean>`${siteCrawlDownload.jobId} IS NULL`,
+      total: count(),
+    })
     .from(siteCrawlDownload)
     .where(eq(siteCrawlDownload.crawlId, id))
-    .groupBy(siteCrawlDownload.status)
+    .groupBy(siteCrawlDownload.status, sql`${siteCrawlDownload.jobId} IS NULL`)
     .all();
   if (rows.length === 0) return null;
   const answer: SiteCrawlDownloads = {
@@ -100,11 +104,13 @@ export async function crawlDownloadProgress(
     succeeded: 0,
     failed: 0,
     cancelled: 0,
+    alreadyPresent: 0,
   };
   for (const row of rows) {
     answer.total += row.total;
     const key = row.status === 'retry_wait' || row.status === 'waiting_remote' ? 'waiting' : row.status;
     answer[key] += row.total;
+    if (row.noJob && row.status === 'succeeded') answer.alreadyPresent = (answer.alreadyPresent ?? 0) + row.total;
   }
   return answer;
 }

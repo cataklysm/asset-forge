@@ -1,8 +1,8 @@
-import { MAX_FILE_ORIGINS } from '@assetforge/contracts';
+import { MAX_FILE_ORIGINS, type FileOriginLocation } from '@assetforge/contracts';
 import { NotFoundError, type FileOriginRepository } from '@assetforge/core';
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { file, fileOrigin } from './schema.js';
+import { asset, file, fileOrigin } from './schema.js';
 
 /** Bound parameters per `IN` list, well below SQLite's limit. */
 const CHUNK = 500;
@@ -19,6 +19,7 @@ export function createFileOriginRepository(database: BetterSQLite3Database): Fil
     get: (id) => getOrigin(database, id),
     findCompleteFileByUrl: (url) => findCompleteFileByUrl(database, url),
     knownUrls: (urls) => knownUrls(database, urls),
+    locationsForUrls: (urls) => locationsForUrls(database, urls),
     insert: (row) => insertOrigin(database, row),
   };
 }
@@ -92,6 +93,45 @@ async function knownUrls(database: BetterSQLite3Database, urls: readonly string[
     for (const row of rows) known.add(row.url);
   }
   return known;
+}
+
+/**
+ * Reads existing URL placements in bounded batches, without loading complete file rows or issuing a query per URL.
+ * @param database workspace connection
+ * @param urls candidate addresses
+ * @returns the oldest complete file's placement per known URL, including trash and Inbox
+ */
+async function locationsForUrls(
+  database: BetterSQLite3Database,
+  urls: readonly string[],
+): Promise<Map<string, FileOriginLocation>> {
+  const result = new Map<string, FileOriginLocation>();
+  const distinct = [...new Set(urls)];
+  for (let offset = 0; offset < distinct.length; offset += CHUNK) {
+    const rows = database
+      .select({
+        url: fileOrigin.url,
+        fileId: file.id,
+        assetId: file.assetId,
+        assetName: asset.name,
+        deletedAt: file.deletedAt,
+      })
+      .from(fileOrigin)
+      .innerJoin(file, eq(file.id, fileOrigin.fileId))
+      .leftJoin(asset, eq(asset.id, file.assetId))
+      .where(and(inArray(fileOrigin.url, distinct.slice(offset, offset + CHUNK)), eq(file.status, 'complete')))
+      .orderBy(asc(file.importedAt), asc(file.id))
+      .all();
+    for (const row of rows)
+      if (!result.has(row.url))
+        result.set(row.url, {
+          fileId: row.fileId,
+          assetId: row.assetId,
+          assetName: row.assetName,
+          trashed: row.deletedAt !== null,
+        });
+  }
+  return result;
 }
 
 /**

@@ -253,10 +253,41 @@ it('distinguishes globally existing files from completed downloads and names the
   await user.click(card(saved));
   expect(await screen.findByText('Already present in workspace')).toBeTruthy();
   expect(screen.queryByText('Import complete')).toBeNull();
+  expect(screen.queryByRole('progressbar', { name: 'Download progress' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open Jobs' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Review extracted files' }));
   expect(await screen.findByText('In Existing owner')).toBeTruthy();
   expect((screen.getByRole('checkbox', { name: 'Select a.png' }) as HTMLInputElement).disabled).toBe(true);
   expect(api.calls.some((call) => call.channel === 'sites:import')).toBe(false);
+});
+
+it('always excludes known URLs from the selection even with filename skipping disabled', async () => {
+  const saved = task('mixed');
+  const existing = saved.candidates[0]!;
+  existing.existingFile = { fileId: nextId(), assetId: nextId(), assetName: 'References', trashed: false };
+  const newUrl = 'https://example.com/new.png';
+  saved.candidates.push({
+    url: newUrl,
+    sourcePageUrl: saved.galleryUrl,
+    expectedName: 'new.png',
+    alreadyPresent: false,
+  });
+  const { user, api } = setup([saved]);
+  await waitFor(() => expect(card(saved)).toBeTruthy());
+  await user.click(card(saved));
+  await screen.findByText('1 of 2 selected');
+  await user.click(screen.getByRole('checkbox', { name: 'Skip filenames already in this asset' }));
+  await user.click(screen.getByRole('button', { name: 'Select all eligible files' }));
+  expect((screen.getByRole('checkbox', { name: 'Select a.png' }) as HTMLInputElement).checked).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'Import selected' }));
+  await waitFor(() =>
+    expect(api.calls.find((call) => call.channel === 'sites:import')?.request).toEqual({
+      crawlId: saved.crawlId,
+      selectedUrls: [newUrl],
+      skipExistingNames: false,
+      includeExistingUrls: [],
+    }),
+  );
 });
 
 it('opens creation separately and submits new galleries to the inbox', async () => {

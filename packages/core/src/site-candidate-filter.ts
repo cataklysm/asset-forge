@@ -1,4 +1,5 @@
 import type { FileTarget, SiteImportCandidate } from '@assetforge/contracts';
+import { normalizeDownloadUrl } from './download-url.js';
 import type { WorkspaceSession } from './session.js';
 
 /** Backend batch size, independent of the visible file browser's filters and page. */
@@ -40,7 +41,7 @@ const filenameKey = (name: string): string => name.normalize('NFC').toLowerCase(
  * @param urls raw discovered URLs; excluded candidates remain in the review result
  * @param target the captured asset/role, or the inbox
  * @param sourcePageUrl the source page when no more specific discovery provenance is supplied
- * @returns candidates with obvious names and current filename-match reasons
+ * @returns candidates with names, target filename matches and workspace-wide URL locations
  */
 export async function buildSiteCandidates(
   session: WorkspaceSession,
@@ -49,6 +50,14 @@ export async function buildSiteCandidates(
   sourcePageUrl: string,
 ): Promise<SiteImportCandidate[]> {
   const existing = new Set<string>();
+  const keys = urls.map((url) => {
+    try {
+      return normalizeDownloadUrl(url);
+    } catch {
+      return url;
+    }
+  });
+  const locations = await session.database.fileOrigins.locationsForUrls(keys);
   if (target !== null) {
     for (let offset = 0; ; offset += FILE_PAGE_SIZE) {
       const page = await session.database.files.list({
@@ -64,13 +73,14 @@ export async function buildSiteCandidates(
       if (page.items.length === 0 || offset + page.items.length >= page.total) break;
     }
   }
-  return urls.map((url) => {
+  return urls.map((url, index) => {
     const expectedName = obviousName(url);
     return {
       url,
       sourcePageUrl,
       expectedName,
       alreadyPresent: expectedName !== null && existing.has(filenameKey(expectedName)),
+      existingFile: locations.get(keys[index]!) ?? null,
     };
   });
 }

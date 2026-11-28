@@ -19,8 +19,9 @@ function fixture(rows: Array<Partial<FileRecord>>) {
     items: records.slice(offset, offset + limit),
     total: records.length,
   }));
-  const session = { database: { files: { list } } } as unknown as WorkspaceSession;
-  return { session, list };
+  const locationsForUrls = vi.fn(async (_urls: readonly string[]) => new Map());
+  const session = { database: { files: { list }, fileOrigins: { locationsForUrls } } } as unknown as WorkspaceSession;
+  return { session, list, locationsForUrls };
 }
 
 describe('asset-scoped site filename filtering', () => {
@@ -28,7 +29,9 @@ describe('asset-scoped site filename filtering', () => {
     const { session, list } = fixture([{ originalName: 'Photo One.JPG' }]);
     const url = 'https://cdn.example/Photo%20One.jpg?token=123';
     const answer = await core.buildSiteCandidates(session, [url], TARGET, SOURCE);
-    expect(answer).toEqual([{ url, sourcePageUrl: SOURCE, expectedName: 'Photo One.jpg', alreadyPresent: true }]);
+    expect(answer).toEqual([
+      { url, sourcePageUrl: SOURCE, expectedName: 'Photo One.jpg', alreadyPresent: true, existingFile: null },
+    ]);
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ scope: { kind: 'asset', assetId: TARGET.assetId } }));
   });
 
@@ -79,6 +82,16 @@ describe('asset-scoped site filename filtering', () => {
     const [candidate] = await core.buildSiteCandidates(session, ['https://cdn.example/photo.jpg'], null, SOURCE);
     expect(candidate?.alreadyPresent).toBe(false);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('shows global URL placement independently of the target filename match using normalized URL identity', async () => {
+    const { session, locationsForUrls } = fixture([]);
+    const url = 'https://cdn.example/photo.jpg#preview';
+    const existingFile = { fileId: 'existing', assetId: 'other', assetName: 'References', trashed: false };
+    locationsForUrls.mockResolvedValue(new Map([['https://cdn.example/photo.jpg', existingFile]]));
+    const [candidate] = await core.buildSiteCandidates(session, [url], TARGET, SOURCE);
+    expect(candidate).toMatchObject({ url, alreadyPresent: false, existingFile });
+    expect(locationsForUrls).toHaveBeenCalledExactlyOnceWith(['https://cdn.example/photo.jpg']);
   });
 
   it('retains unknown names and permits explicit per-candidate overrides', async () => {

@@ -91,9 +91,11 @@ export function SiteExtractionCard({ task, selected, items, onSelect }: Props) {
         <span id={`${menuId}-status`} className="flex w-full flex-wrap items-center justify-between gap-2">
           <ExtractionStatus task={task} />
           <span className={`text-[11px] tabular-nums ${MUTED}`}>
-            {task.downloads == null
-              ? `${task.progress.files} files`
-              : `${processedDownloads(task)} / ${task.downloads.total}`}
+            {task.status === 'already_imported'
+              ? `${task.downloads?.alreadyPresent ?? task.downloads?.total ?? 0} existing`
+              : task.downloads == null
+                ? `${task.progress.files} files`
+                : `${processedDownloads(task)} / ${task.downloads.total}`}
           </span>
         </span>
         <span className="w-full">

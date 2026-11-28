@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, Download, FileImage, LoaderCircle, Settings2, Trash2 } from 'lucide-react';
+import { CheckCircle2, CircleAlert, Download, FileImage, Files, LoaderCircle, Settings2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { SiteCrawlTask } from '@assetforge/contracts';
 import { shortUrl } from '../format';
@@ -6,7 +6,7 @@ import { SITE_EDIT_PROFILE_LABEL, SITE_IMPORT_SELECTED_LABEL, SITE_SKIP_NAMES_LA
 import { BORDER, BUTTON, FOCUS, MUTED } from '../ui';
 import { CrawlResultView } from './SiteCrawlPanel';
 import { ExtractionProgress, ExtractionStatus } from './ExtractionStatus';
-import { crawlTargetLabel, extractionTitle, processedDownloads } from './extraction-presentation';
+import { crawlTargetLabel, existingFileLocation, extractionTitle, processedDownloads } from './extraction-presentation';
 
 /** The primary action uses the existing accent token; secondary actions stay visually quiet. */
 export const EXTRACTION_PRIMARY = `inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-control bg-accent px-3.5 text-sm font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-40 ${FOCUS}`;
@@ -35,6 +35,36 @@ interface Props {
   onOpenJobs?(): void;
 }
 
+/** @param task import state @returns outcome copy that never describes skipped URLs as downloads */
+function importOutcomeCopy(task: SiteCrawlTask) {
+  switch (task.status) {
+    case 'already_imported':
+      return {
+        title: 'Already present in workspace',
+        description:
+          'All selected URLs already exist. No new download jobs were created, and existing asset assignments are unchanged.',
+      };
+    case 'completed':
+      return {
+        title: 'Import complete',
+        description: 'All downloads have finished. Clear this entry when you are done.',
+      };
+    case 'import_failed':
+      return {
+        title: 'Some downloads need attention',
+        description: 'Review failed or cancelled downloads in Jobs. Successful files are already available.',
+      };
+    default:
+      return task.downloads == null
+        ? {
+            title: 'Import submitted',
+            description:
+              'Detailed progress is unavailable for this older import. Its downloads remain available in Jobs.',
+          }
+        : { title: 'Import in progress', description: 'Downloads continue in the background. You can keep working.' };
+  }
+}
+
 /**
  * Gives importing and completed tasks a clear outcome and next action instead of leaving the result form on screen.
  * @param props saved task, action lock and cleanup/review callbacks
@@ -55,38 +85,34 @@ function ImportOutcome({
 }) {
   const downloads = task.downloads;
   const completed = task.status === 'completed';
+  const alreadyPresent = task.status === 'already_imported';
   const failed = task.status === 'import_failed';
   const legacy = downloads == null;
-  const Icon = completed ? CheckCircle2 : failed ? CircleAlert : LoaderCircle;
+  const Icon = alreadyPresent ? Files : completed ? CheckCircle2 : failed ? CircleAlert : LoaderCircle;
+  const copy = importOutcomeCopy(task);
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-3 py-8">
       <div className="flex w-full max-w-lg flex-col gap-6">
         <div
           className={`flex h-12 w-12 items-center justify-center rounded-2xl ${failed ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent'}`}
         >
-          <Icon size={24} aria-hidden className={!completed && !failed && !legacy ? 'animate-spin' : undefined} />
+          <Icon
+            size={24}
+            aria-hidden
+            className={!completed && !alreadyPresent && !failed && !legacy ? 'animate-spin' : undefined}
+          />
         </div>
         <div className="space-y-2">
-          <h3 className="text-xl font-semibold">
-            {completed
-              ? 'Import complete'
-              : failed
-                ? 'Some downloads need attention'
-                : legacy
-                  ? 'Import submitted'
-                  : 'Import in progress'}
-          </h3>
-          <p className={`text-sm leading-relaxed ${MUTED}`}>
-            {completed
-              ? 'All downloads have finished. Clear this entry when you are done.'
-              : failed
-                ? 'Review failed or cancelled downloads in Jobs. Successful files are already available.'
-                : legacy
-                  ? 'Detailed progress is unavailable for this older import. Its downloads remain available in Jobs.'
-                  : 'Downloads continue in the background. You can keep working.'}
-          </p>
+          <h3 className="text-xl font-semibold">{copy.title}</h3>
+          <p className={`text-sm leading-relaxed ${MUTED}`}>{copy.description}</p>
         </div>
-        {downloads != null && (
+        {alreadyPresent && (
+          <p className={`text-sm ${MUTED}`}>
+            {downloads?.alreadyPresent ?? downloads?.total ?? 0} files already present. Review extracted files to see
+            their locations.
+          </p>
+        )}
+        {downloads != null && !alreadyPresent && (
           <div className={`space-y-4 rounded-tile border bg-surface/50 p-4 ${BORDER}`}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-2xl font-semibold tabular-nums">
@@ -99,7 +125,9 @@ function ImportOutcome({
               <dl className="grid grid-cols-4 gap-2 text-xs">
                 <div>
                   <dt className={MUTED}>Completed</dt>
-                  <dd className="mt-1 text-base tabular-nums">{downloads.succeeded}</dd>
+                  <dd className="mt-1 text-base tabular-nums">
+                    {downloads.succeeded - (downloads.alreadyPresent ?? 0)}
+                  </dd>
                 </div>
                 <div>
                   <dt className={MUTED}>Active</dt>
@@ -117,15 +145,20 @@ function ImportOutcome({
                 </div>
               </dl>
             )}
+            {(downloads.alreadyPresent ?? 0) > 0 && (
+              <p className={`text-xs ${MUTED}`}>
+                {downloads.alreadyPresent} already present; skipped without a new download.
+              </p>
+            )}
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          {onOpenJobs !== undefined && !completed && (
+          {onOpenJobs !== undefined && !completed && !alreadyPresent && (
             <button type="button" className={failed ? EXTRACTION_PRIMARY : EXTRACTION_SECONDARY} onClick={onOpenJobs}>
               Open Jobs
             </button>
           )}
-          {(completed || failed || legacy) && (
+          {(completed || alreadyPresent || failed || legacy) && (
             <button
               type="button"
               className={failed ? EXTRACTION_SECONDARY : EXTRACTION_PRIMARY}
@@ -153,12 +186,13 @@ function ImportOutcome({
  */
 export function ExtractionDetail(props: Props) {
   const { task, busy, selected, skipExistingNames, page, pageSize, reviewable } = props;
-  const imported = ['imported', 'completed', 'import_failed'].includes(task.status);
+  const imported = ['imported', 'completed', 'import_failed', 'already_imported'].includes(task.status);
   const [showFiles, setShowFiles] = useState(!imported);
   useEffect(() => {
     setShowFiles(!imported);
   }, [imported]);
   const rows = task.candidates.slice(page * pageSize, (page + 1) * pageSize);
+  const knownCount = task.candidates.filter((candidate) => candidate.existingFile != null).length;
   const retryable = ['failed', 'cancelled', 'waiting'].includes(task.status);
   return (
     <section aria-label="Extraction details" className="flex h-full min-h-0 min-w-0 flex-col gap-5">
@@ -264,6 +298,11 @@ export function ExtractionDetail(props: Props) {
               Skip existing filenames
             </label>
           )}
+          {knownCount > 0 && (
+            <p className={`shrink-0 text-xs ${MUTED}`}>
+              {knownCount} URLs already exist in this workspace and will be skipped. Their locations are shown below.
+            </p>
+          )}
           {rows.length > 0 ? (
             <div
               role="region"
@@ -278,14 +317,14 @@ export function ExtractionDetail(props: Props) {
                       <span className="sr-only">Import</span>
                     </th>
                     <th className="px-2 py-2.5 font-normal">File</th>
-                    <th className="w-32 px-3 py-2.5 font-normal">Status</th>
+                    <th className="w-44 px-3 py-2.5 font-normal">Status / location</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((candidate) => (
                     <tr
                       key={candidate.url}
-                      className={`border-t border-line/50 hover:bg-surface/60 ${candidate.alreadyPresent && !selected.has(candidate.url) ? 'text-muted' : ''}`}
+                      className={`border-t border-line/50 hover:bg-surface/60 ${(candidate.existingFile != null || candidate.alreadyPresent) && !selected.has(candidate.url) ? 'text-muted' : ''}`}
                     >
                       <td className="px-3 py-3 align-top">
                         <input
@@ -293,7 +332,7 @@ export function ExtractionDetail(props: Props) {
                           className={`accent-accent ${FOCUS}`}
                           aria-label={`Select ${candidate.expectedName ?? candidate.url}`}
                           checked={selected.has(candidate.url)}
-                          disabled={busy || !reviewable}
+                          disabled={busy || !reviewable || candidate.existingFile != null}
                           onChange={(event) => props.onToggle(candidate.url, event.target.checked)}
                         />
                       </td>
@@ -308,13 +347,15 @@ export function ExtractionDetail(props: Props) {
                       </td>
                       <td className="px-3 py-3 align-top text-[11px]">
                         <span
-                          className={`inline-block rounded-full px-2 py-1 ${candidate.alreadyPresent ? 'bg-raised text-muted' : 'bg-accent-soft text-accent'}`}
+                          title={existingFileLocation(candidate) ?? undefined}
+                          className={`inline-block max-w-full truncate rounded-full px-2 py-1 ${candidate.existingFile != null || candidate.alreadyPresent ? 'bg-raised text-muted' : 'bg-accent-soft text-accent'}`}
                         >
-                          {candidate.alreadyPresent
-                            ? 'Existing file'
-                            : candidate.expectedName === null
-                              ? 'Name on download'
-                              : 'New file'}
+                          {existingFileLocation(candidate) ??
+                            (candidate.alreadyPresent
+                              ? 'Existing file'
+                              : candidate.expectedName === null
+                                ? 'Name on download'
+                                : 'New file')}
                         </span>
                       </td>
                     </tr>
@@ -366,7 +407,7 @@ export function ExtractionDetail(props: Props) {
             )}
             {imported && (
               <button type="button" className={`ml-auto ${EXTRACTION_SECONDARY}`} onClick={() => setShowFiles(false)}>
-                Back to import progress
+                Back to import status
               </button>
             )}
             {task.result !== null && (

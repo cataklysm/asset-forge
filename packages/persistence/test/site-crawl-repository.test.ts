@@ -82,6 +82,7 @@ describe('durable site crawl results', () => {
       succeeded: 1,
       failed: 0,
       cancelled: 0,
+      alreadyPresent: 1,
     });
     expect((await db.jobs.list({ limit: 10, offset: 0 })).total).toBe(0);
     expect(await db.siteCrawls.clearCompleted()).toBe(1);

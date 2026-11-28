@@ -119,12 +119,19 @@ describe('file origin repository', () => {
     expect(await db.fileOrigins.knownUrls([])).toEqual(new Set());
     expect(await db.fileOrigins.findCompleteFileByUrl(URL_A)).toBeNull();
     expect(await db.fileOrigins.findCompleteFileByUrl('https://example.org/t.png')).toBe(trashed);
+    expect(await db.fileOrigins.locationsForUrls([URL_A, URL_B, 'https://example.org/t.png'])).toEqual(
+      new Map([['https://example.org/t.png', { fileId: trashed, assetId: null, assetName: null, trashed: true }]]),
+    );
+    expect(await db.fileOrigins.locationsForUrls([])).toEqual(new Map());
 
     // The oldest complete file wins.
     await db.fileOrigins.insert(origin(104, trashed, URL_A, T1));
     await db.fileOrigins.insert(origin(105, older, URL_A, T3));
     expect(await db.fileOrigins.findCompleteFileByUrl(URL_A)).toBe(older);
     expect(await db.fileOrigins.knownUrls([URL_A])).toEqual(new Set([URL_A]));
+    expect(await db.fileOrigins.locationsForUrls([URL_A])).toEqual(
+      new Map([[URL_A, { fileId: older, assetId: null, assetName: null, trashed: false }]]),
+    );
   });
 
   test('trash and restore keep the origins; the purge removes them', async () => {

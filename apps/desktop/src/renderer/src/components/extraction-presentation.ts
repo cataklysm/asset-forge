@@ -1,4 +1,4 @@
-import type { SiteCrawlTaskSummary } from '@assetforge/contracts';
+import type { SiteCrawlTaskSummary, SiteImportCandidate } from '@assetforge/contracts';
 import { SITE_INBOX_TARGET_LABEL } from '../labels';
 
 /** @param task captured destination @returns its asset and role, or Inbox */
@@ -34,6 +34,8 @@ export function extractionStatus(task: SiteCrawlTaskSummary): string {
       return task.downloads == null ? 'Import submitted' : 'Importing';
     case 'completed':
       return 'Completed';
+    case 'already_imported':
+      return 'Already present';
     case 'import_failed':
       return 'Needs attention';
     case 'ready':
@@ -49,6 +51,15 @@ export function extractionStatus(task: SiteCrawlTaskSummary): string {
     case 'failed':
       return 'Extraction failed';
   }
+}
+
+/** @param candidate known URL placement @returns a short existing-location label, or null for an unknown URL */
+export function existingFileLocation(candidate: SiteImportCandidate): string | null {
+  const file = candidate.existingFile;
+  if (file == null) return null;
+  if (file.trashed) return 'In Trash';
+  if (file.assetId === null) return 'In Inbox';
+  return `In ${file.assetName ?? 'another asset'}`;
 }
 
 /**

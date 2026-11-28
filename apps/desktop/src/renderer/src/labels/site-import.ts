@@ -129,6 +129,7 @@ export const SITE_TASK_STATUS = {
   imported: 'Import queued',
   completed: 'Completed',
   import_failed: 'Needs attention',
+  already_imported: 'Already present',
 } as const;
 
 /**

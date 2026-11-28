@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { FileKindSchema, FileTargetSchema } from './files';
 import { JobErrorCodeSchema } from './job-errors';
 import { CountSchema, IdSchema } from './ipc-shared';
+import { FileOriginLocationSchema } from './url-import';
 
 /** At most this many site profiles at app level. */
 export const MAX_SITE_PROFILES = 50;
@@ -161,6 +162,8 @@ export const SiteImportCandidateSchema = z.object({
   sourcePageUrl: z.string().max(10_000),
   expectedName: z.string().nullable(),
   alreadyPresent: z.boolean(),
+  /** Exact URL provenance, distinct from the optional filename match in the target asset. */
+  existingFile: FileOriginLocationSchema.nullable().optional(),
 });
 /** A discovered URL, retained even when an optional review filter excludes it. */
 export type SiteImportCandidate = z.infer<typeof SiteImportCandidateSchema>;
@@ -174,6 +177,8 @@ export const SiteCrawlDownloadsSchema = z.object({
   succeeded: CountSchema,
   failed: CountSchema,
   cancelled: CountSchema,
+  /** Subset of succeeded: URLs skipped before creating a job because a complete file already carried them. */
+  alreadyPresent: CountSchema.optional(),
 });
 /** Download outcomes retained independently of the technical job history. */
 export type SiteCrawlDownloads = z.infer<typeof SiteCrawlDownloadsSchema>;
@@ -200,6 +205,7 @@ export const SiteCrawlTaskSchema = z.object({
     'imported',
     'completed',
     'import_failed',
+    'already_imported',
   ]),
   /** Null for pre-tracking imports and tasks that have not imported anything. */
   downloads: SiteCrawlDownloadsSchema.nullable().optional(),

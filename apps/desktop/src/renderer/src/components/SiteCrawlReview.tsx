@@ -27,7 +27,7 @@ import {
 import { ALERT, BORDER, BUTTON, FOCUS, MUTED, PANEL_TITLE } from '../ui';
 import { CrawlResultView } from './SiteCrawlPanel';
 import { ExtractionDetail } from './ExtractionDetail';
-import { crawlTargetLabel } from './extraction-presentation';
+import { crawlTargetLabel, existingFileLocation } from './extraction-presentation';
 export { crawlTargetLabel } from './extraction-presentation';
 
 /** Candidate rows rendered at once; selection spans the complete saved result. */
@@ -50,7 +50,7 @@ export interface SiteImportSelection {
 function eligibleUrls(task: SiteCrawlTask, skipExistingNames: boolean): Set<string> {
   return new Set(
     task.candidates
-      .filter((candidate) => !skipExistingNames || !candidate.alreadyPresent)
+      .filter((candidate) => candidate.existingFile == null && (!skipExistingNames || !candidate.alreadyPresent))
       .map((candidate) => candidate.url),
   );
 }
@@ -122,7 +122,7 @@ export function SiteCrawlReview({
   const selectionKey = JSON.stringify([
     task.crawlId,
     skipExistingNames,
-    task.candidates.map((candidate) => [candidate.url, candidate.alreadyPresent]),
+    task.candidates.map((candidate) => [candidate.url, candidate.alreadyPresent, candidate.existingFile?.fileId]),
   ]);
   const selectionRevision = useRef(selectionKey);
   useEffect(() => {
@@ -136,7 +136,8 @@ export function SiteCrawlReview({
   }, [task, skipExistingNames, selectionKey]);
   const active = task.status === 'queued' || task.status === 'running' || task.status === 'waiting';
   const reviewable =
-    task.result !== null && ['ready', 'cancelled', 'imported', 'completed', 'import_failed'].includes(task.status);
+    task.result !== null &&
+    ['ready', 'cancelled', 'imported', 'completed', 'import_failed', 'already_imported'].includes(task.status);
   const retryable = task.status === 'failed' || task.status === 'cancelled' || task.status === 'waiting';
   const first = page * CANDIDATE_PAGE_SIZE;
   const rows = task.candidates.slice(first, first + CANDIDATE_PAGE_SIZE);
@@ -297,7 +298,7 @@ export function SiteCrawlReview({
                         className={`accent-accent ${FOCUS}`}
                         aria-label={`Select ${candidate.expectedName ?? candidate.url}`}
                         checked={selected.has(candidate.url)}
-                        disabled={busy || !reviewable}
+                        disabled={busy || !reviewable || candidate.existingFile != null}
                         onChange={(event) => toggle(candidate.url, event.target.checked)}
                       />
                     </td>
@@ -310,11 +311,12 @@ export function SiteCrawlReview({
                       </p>
                     </td>
                     <td className={`p-2 align-top text-xs ${MUTED}`}>
-                      {candidate.alreadyPresent
-                        ? SITE_PRESENT_LABEL
-                        : candidate.expectedName === null
-                          ? SITE_UNKNOWN_NAME_LABEL
-                          : SITE_AVAILABLE_LABEL}
+                      {existingFileLocation(candidate) ??
+                        (candidate.alreadyPresent
+                          ? SITE_PRESENT_LABEL
+                          : candidate.expectedName === null
+                            ? SITE_UNKNOWN_NAME_LABEL
+                            : SITE_AVAILABLE_LABEL)}
                     </td>
                   </tr>
                 ))}
