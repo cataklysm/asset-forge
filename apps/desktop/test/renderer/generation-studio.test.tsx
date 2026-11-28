@@ -1210,6 +1210,7 @@ describe('GenerationStudio raised over the linked file dialog', () => {
   /** The real provider with buttons that open the studio and show the source in the linked dialog. */
   function setupRaise(options: Options = {}) {
     const file = fileRecord({ originalName: 'file.png' });
+    const otherFile = fileRecord({ originalName: 'other.png' });
     const state = { results: options.results ?? [], byFile: options.byFile ?? {}, summary: IDLE };
     const api = installFakeApi({
       ...studioHandlers(file, options, state),
@@ -1226,6 +1227,9 @@ describe('GenerationStudio raised over the linked file dialog', () => {
           </button>
           <button type="button" onClick={() => void studio.openFile(file.id)}>
             open linked
+          </button>
+          <button type="button" onClick={() => studio.open(otherFile)}>
+            open other studio
           </button>
         </>
       );
@@ -1409,13 +1413,66 @@ describe('GenerationStudio raised over the linked file dialog', () => {
     expect(combobox(EDIT_MODEL_LABEL).value).toBe('mock-edit-basic');
   });
 
-  it('starts from a fresh form after the studio was closed', async () => {
+  it('shows the form as it was left when the studio of the same source opens again after a close', async () => {
+    const other: ProviderView = { ...VENICE, id: nextId(), name: 'Venice B', editModel: 'mock-edit-basic' };
+    const s = setupRaise({ providers: [VENICE, other] });
+    await s.open();
+    await s.user.selectOptions(combobox('Provider'), other.id);
+    await waitFor(() => expect(combobox(EDIT_MODEL_LABEL).value).toBe('mock-edit-basic'));
+    await s.user.selectOptions(combobox(EDIT_MODEL_LABEL), 'mock-edit');
+    await s.user.selectOptions(combobox(ASPECT_LABEL), '16:9');
+    await s.user.selectOptions(combobox(RESOLUTION_LABEL), '2K');
+    await s.user.click(screen.getByRole('checkbox', { name: SAFE_MODE_LABEL }));
+    await s.user.type(promptBox(), 'make it blue');
+
+    await s.close();
+    await s.open();
+    await waitFor(() => expect(combobox('Provider').value).toBe(other.id));
+    await waitFor(() => expect(combobox(EDIT_MODEL_LABEL).value).toBe('mock-edit'));
+    expect(combobox(ASPECT_LABEL).value).toBe('16:9');
+    expect(combobox(RESOLUTION_LABEL).value).toBe('2K');
+    expect((screen.getByRole('checkbox', { name: SAFE_MODE_LABEL }) as HTMLInputElement).checked).toBe(false);
+    expect(promptBox().value).toBe('make it blue');
+  });
+
+  it('shows the attached library prompt with its values again after a close', async () => {
+    const s = setupRaise({ prompts: [hero()] });
+    await s.open();
+    await pickPrompt(s.user, 'Hero shot');
+    await s.user.type(textbox('who'), 'a hero');
+
+    await s.close();
+    await s.open();
+    expect(screen.getByText(attachedPromptLabel('Hero shot', 1))).toBeTruthy();
+    expect(textbox('view').value).toBe('front');
+    expect(textbox('who').value).toBe('a hero');
+  });
+
+  it('keeps one form per source file, also when the open studio moves to another file', async () => {
     const s = setupRaise();
+    const otherName = `${STUDIO_TITLE} other.png`;
     await s.open();
     await s.user.type(promptBox(), 'make it blue');
     await s.close();
-    await s.open();
+
+    await s.user.click(button('open other studio'));
+    await screen.findByRole('dialog', { name: otherName });
+    await modelsReady();
     expect(promptBox().value).toBe('');
+    await s.user.type(promptBox(), 'make it red');
+    await within(screen.getByRole('dialog', { name: otherName }))
+      .findByRole('button', { name: CLOSE_LABEL })
+      .then((close) => s.user.click(close));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: otherName })).toBeNull());
+
+    await s.open();
+    expect(promptBox().value).toBe('make it blue');
+    await s.user.click(button('open other studio'));
+    await screen.findByRole('dialog', { name: otherName });
+    await waitFor(() => expect(promptBox().value).toBe('make it red'));
+    await s.user.click(button('open studio'));
+    await screen.findByRole('dialog', { name: `${STUDIO_TITLE} ${s.file.originalName}` });
+    await waitFor(() => expect(promptBox().value).toBe('make it blue'));
   });
 });
 

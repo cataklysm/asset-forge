@@ -1,7 +1,6 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { Generation } from '@assetforge/contracts';
 import type { StudioSession } from '../studio-session';
-import { freshFields } from '../studio-fields';
 import type { StudioFieldsState } from './useStudioFields';
 
 /** The results, the selection, the messages and the busy flags of the studio. */
@@ -36,8 +35,8 @@ export interface StudioStatus {
 }
 
 /**
- * The state of the studio beside its form. Another source image starts from a fresh form and its
- * own results; safe mode stays as remembered.
+ * The state of the studio beside its form. Another source image shows the form the session keeps for
+ * it (else a fresh one, safe mode as remembered) and its own results.
  *
  * @param fileId the source file
  * @param session the studio session
@@ -61,14 +60,11 @@ export function useStudioStatus(fileId: string, session: StudioSession, form: St
   const [loadError, setLoadError] = useState<string | null>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
-  // Another source image starts from a fresh form and its own results; safe mode stays as remembered.
+  // Another source image shows its kept form (or a fresh one) and its own results.
   const [shownFileId, setShownFileId] = useState(fileId);
   if (shownFileId !== fileId) {
     setShownFileId(fileId);
-    form.setFields((current) => freshFields(current.safeMode));
-    form.setPicking(false);
-    form.setSaving(false);
-    form.setPendingModel(null);
+    form.showSource(fileId);
     setResults(null);
     setUpscales([]);
     setSelectedId(null);
