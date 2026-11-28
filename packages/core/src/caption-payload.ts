@@ -1,28 +1,34 @@
-import { CAPTION_NOT_SUPPORTED_MESSAGE, type CaptionFilePayload } from '@assetforge/contracts';
-import { InvalidOperationError } from './errors.js';
+import { CaptionFilePayloadSchema, type CaptionFilePayload } from '@assetforge/contracts';
+import { JobError } from './job-types.js';
 
 // The payload of a `vision.caption_file` job: read for a run, and rewritten when its jobs move to another provider.
-// Stubs so far: both are refused.
 
 /**
  * The payload of a caption job.
  *
- * @param _payload the stored payload
+ * @param payload the stored payload
  * @returns the parsed payload
- * @throws InvalidOperationError with `CAPTION_NOT_SUPPORTED_MESSAGE` (stub)
+ * @throws JobError with `internal_error` for a payload that does not parse (for example one of a newer app version)
  */
-export function parseCaptionPayload(_payload: unknown): CaptionFilePayload {
-  throw new InvalidOperationError(CAPTION_NOT_SUPPORTED_MESSAGE);
+export function parseCaptionPayload(payload: unknown): CaptionFilePayload {
+  const parsed = CaptionFilePayloadSchema.safeParse(payload);
+  if (!parsed.success) throw new JobError('internal_error');
+  return parsed.data;
 }
 
 /**
- * The payload of a caption job moved to another provider entry and model.
+ * The payload of a caption job moved to another provider entry and model: the entry's id and name and the model
+ * replace the stored ones; the prompt and `force` stay.
  *
- * @param _payload the stored payload
- * @param _to the target entry's name and the model
+ * @param payload the stored payload
+ * @param to the target entry's id and name and the model
  * @returns the rewritten payload
- * @throws InvalidOperationError with `CAPTION_NOT_SUPPORTED_MESSAGE` (stub)
+ * @throws JobError with `internal_error` for a payload that does not parse
  */
-export function rewriteCaptionForProvider(_payload: unknown, _to: { name: string; model: string }): CaptionFilePayload {
-  throw new InvalidOperationError(CAPTION_NOT_SUPPORTED_MESSAGE);
+export function rewriteCaptionForProvider(
+  payload: unknown,
+  to: { id: string; name: string; model: string },
+): CaptionFilePayload {
+  const stored = parseCaptionPayload(payload);
+  return { ...stored, providerId: to.id, providerName: to.name, model: to.model };
 }
