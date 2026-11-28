@@ -50,6 +50,8 @@ const toRecord = (
   durationMs: row.durationMs,
   tags,
   hasProposal,
+  captionOrigin: null, // not read from the caption tables yet
+  hasCaptionProposal: false, // not read from the caption tables yet
   deletedAt: row.deletedAt,
   trashedAssetId: row.trashedAssetId,
   trashedAssetName,

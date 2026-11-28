@@ -13,6 +13,8 @@ import { createAssetSourceRepository } from './asset-source-repository.js';
 import { createAssetTypeRepository } from './asset-type-repository.js';
 import { ensureDerivedData, type DerivedDataOptions } from './derived-data.js';
 import { createAnalysisTargetReader } from './analysis-target-reader.js';
+import { createCaptionRepository } from './caption-repository.js';
+import { createCaptionTargetReader } from './caption-target-reader.js';
 import { createFileAnalysisRepository } from './file-analysis-repository.js';
 import { createFileMoveRepository } from './file-move-repository.js';
 import { createFileOriginRepository } from './file-origin-repository.js';
@@ -134,6 +136,8 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
     siteCrawls: createSiteCrawlRepository(database),
     analyses: createFileAnalysisRepository(database),
     analysisTargets: createAnalysisTargetReader(database),
+    captions: createCaptionRepository(database),
+    captionTargets: createCaptionTargetReader(database),
     generations: createGenerationRepository(database),
     prompts: createPromptRepository(database),
     async ensureDerivedData() {

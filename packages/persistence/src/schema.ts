@@ -9,5 +9,6 @@ export * from './schema/tags.js';
 export * from './schema/prompts.js';
 export * from './schema/jobs.js';
 export * from './schema/analysis.js';
+export * from './schema/captions.js';
 export * from './schema/generations.js';
 export * from './schema/site-crawls.js';

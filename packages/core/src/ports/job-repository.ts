@@ -161,58 +161,58 @@ export interface JobRepository {
     ids?: readonly string[];
   }): Promise<{ items: JobView[]; total: number }>;
   /**
-   * Jobs of this type in `queued` or `retry_wait`, counted per lane, in one query; lanes without such a job are
+   * Jobs of these types in `queued` or `retry_wait`, counted per lane, in one query; lanes without such a job are
    * left out. Each lane carries the payload `latestPayloadOfLane` answers for it.
    *
-   * @param type the job type
-   * @returns the lane, its number of waiting jobs and the raw payload of its newest job of the type, per lane
+   * @param types the job types
+   * @returns the lane, its number of waiting jobs and the raw payload of its newest job of these types, per lane
    */
-  waitingByLane(type: string): Promise<{ lane: string | null; waiting: number; latestPayload: unknown }[]>;
+  waitingByLane(types: readonly string[]): Promise<{ lane: string | null; waiting: number; latestPayload: unknown }[]>;
   /**
-   * The payload of the newest job (created_at, then id) of this type and lane in any status.
+   * The payload of the newest job (created_at, then id) of these types and lane in any status.
    *
-   * @param type the job type
+   * @param types the job types
    * @param lane the lane; `null` is the jobs without one
    * @returns the raw payload; null when there is none
    */
-  latestPayloadOfLane(type: string, lane: string | null): Promise<unknown | null>;
+  latestPayloadOfLane(types: readonly string[], lane: string | null): Promise<unknown | null>;
   /**
-   * Jobs of this type and lane in `queued`, `retry_wait`, `running` or `waiting_remote`.
+   * Jobs of these types and lane in `queued`, `retry_wait`, `running` or `waiting_remote`.
    *
-   * @param type the job type
+   * @param types the job types
    * @param lane the lane
    * @returns how many there are
    */
-  countActiveInLane(type: string, lane: string): Promise<number>;
+  countActiveInLane(types: readonly string[], lane: string): Promise<number>;
   /**
-   * One transaction. Every job of this type and `fromLane` in `queued` or `retry_wait` gets `toLane`, the payload
+   * One transaction. Every job of these types and `fromLane` in `queued` or `retry_wait` gets `toLane`, the payload
    * `rewrite` answers, status `queued`, attempt 0, and run_after and the error cleared. Refused, changing nothing,
    * when both lanes are the same (InvalidOperationError `Jobs cannot be moved onto the same lane`) and when a rewrite
    * answers a value without a JSON form such as undefined (Error `A job payload must be JSON`).
    *
-   * @param reroute the job type, the source lane (`null` is the jobs without one), the target lane, the payload
-   *   rewrite and the time
+   * @param reroute the job types, the source lane (`null` is the jobs without one), the target lane, the payload
+   *   rewrite (given the payload and the job type) and the time
    * @returns how many jobs moved
    */
   rerouteWaiting(reroute: {
-    type: string;
+    types: readonly string[];
     fromLane: string | null;
     toLane: string;
-    rewrite: (payload: unknown) => unknown;
+    rewrite: (payload: unknown, type: string) => unknown;
     now: string;
   }): Promise<number>;
   /**
-   * One transaction. Every active job of this type without a lane gets `lane` and the payload `rewrite` answers;
+   * One transaction. Every active job of these types without a lane gets `lane` and the payload `rewrite` answers;
    * a row for which `rewrite` answers null, or a value without a JSON form such as undefined, is left as it is.
    * Status and attempt stay.
    *
-   * @param assignment the job type, the lane, the payload rewrite and the time
+   * @param assignment the job types, the lane, the payload rewrite (given the payload and the job type) and the time
    * @returns how many jobs changed
    */
   assignLane(assignment: {
-    type: string;
+    types: readonly string[];
     lane: string;
-    rewrite: (payload: unknown) => unknown | null;
+    rewrite: (payload: unknown, type: string) => unknown | null;
     now: string;
   }): Promise<number>;
   /**

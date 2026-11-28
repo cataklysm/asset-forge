@@ -94,7 +94,7 @@ describe('InMemoryJobRepository lanes', () => {
     setStatus(repo, 'c', 'cancelled');
 
     const moved = await repo.rerouteWaiting({
-      type: T,
+      types: [T],
       fromLane: 'a',
       toLane: 'b',
       rewrite: (p) => ({ ...(p as object), moved: true }),
@@ -119,12 +119,16 @@ describe('InMemoryJobRepository lanes', () => {
     expect(row(repo, 'c')).toMatchObject({ lane: 'a', status: 'cancelled' });
     expect(row(repo, 'other').lane).toBe('c');
     expect(row(repo, 'otherType').lane).toBe('a');
-    expect(await repo.rerouteWaiting({ type: T, fromLane: 'a', toLane: 'b', rewrite: (p) => p, now: LATER })).toBe(0);
+    expect(await repo.rerouteWaiting({ types: [T], fromLane: 'a', toLane: 'b', rewrite: (p) => p, now: LATER })).toBe(
+      0,
+    );
   });
 
   it('rerouteWaiting from null moves the jobs without lane', async () => {
     const repo = await repoWith([job('n1', null), job('a1', 'a')]);
-    expect(await repo.rerouteWaiting({ type: T, fromLane: null, toLane: 'b', rewrite: (p) => p, now: LATER })).toBe(1);
+    expect(await repo.rerouteWaiting({ types: [T], fromLane: null, toLane: 'b', rewrite: (p) => p, now: LATER })).toBe(
+      1,
+    );
     expect(row(repo, 'n1').lane).toBe('b');
     expect(row(repo, 'a1').lane).toBe('a');
   });
@@ -141,7 +145,7 @@ describe('InMemoryJobRepository lanes', () => {
     setStatus(repo, 'done', 'succeeded');
 
     const changed = await repo.assignLane({
-      type: T,
+      types: [T],
       lane: 'b',
       rewrite: (p) => ((p as { keep: boolean }).keep ? null : { ...(p as object), laned: true }),
       now: LATER,
@@ -178,7 +182,7 @@ describe('InMemoryJobRepository lanes', () => {
     setStatus(repo, 'a2', 'retry_wait', LATER);
     setStatus(repo, 'a3', 'running');
     setStatus(repo, 'b1', 'failed');
-    const waiting = await repo.waitingByLane(T);
+    const waiting = await repo.waitingByLane([T]);
     expect(waiting).toHaveLength(2);
     expect(waiting).toEqual(
       expect.arrayContaining([
@@ -191,7 +195,7 @@ describe('InMemoryJobRepository lanes', () => {
   it('waitingByLane carries the payload of the newest job of the lane in any status', async () => {
     const repo = await repoWith([job('a1', 'a', { n: 1 }), job('a2', 'a', { n: 2 }), job('n1', null, { n: 3 })]);
     setStatus(repo, 'a2', 'failed');
-    expect(await repo.waitingByLane(T)).toEqual(
+    expect(await repo.waitingByLane([T])).toEqual(
       expect.arrayContaining([
         { lane: 'a', waiting: 1, latestPayload: { n: 2 } },
         { lane: null, waiting: 1, latestPayload: { n: 3 } },
@@ -211,9 +215,23 @@ describe('InMemoryJobRepository lanes', () => {
     setStatus(repo, 'a2', 'running');
     setStatus(repo, 'a3', 'waiting_remote');
     setStatus(repo, 'a4', 'cancelled');
-    expect(await repo.countActiveInLane(T, 'a')).toBe(3);
-    expect(await repo.countActiveInLane(T, 'b')).toBe(1);
-    expect(await repo.countActiveInLane(T, 'c')).toBe(0);
+    expect(await repo.countActiveInLane([T], 'a')).toBe(3);
+    expect(await repo.countActiveInLane([T], 'b')).toBe(1);
+    expect(await repo.countActiveInLane([T], 'c')).toBe(0);
+  });
+
+  it('the lane reads and the reroute cover several types', async () => {
+    const repo = await repoWith([job('a1', 'a', { n: 1 }), job('x', 'a', { n: 2 }, 'other.type')]);
+    const types = [T, 'other.type'];
+    expect(await repo.waitingByLane(types)).toEqual([{ lane: 'a', waiting: 2, latestPayload: { n: 2 } }]);
+    expect(await repo.countActiveInLane(types, 'a')).toBe(2);
+    const seen: string[] = [];
+    const rewrite = (payload: unknown, type: string) => {
+      seen.push(type);
+      return payload;
+    };
+    expect(await repo.rerouteWaiting({ types, fromLane: 'a', toLane: 'b', rewrite, now: LATER })).toBe(2);
+    expect(seen.sort()).toEqual(['other.type', T].sort());
   });
 
   it('latestPayloadOfLane answers the payload of the newest job of the lane in any status', async () => {
@@ -224,10 +242,10 @@ describe('InMemoryJobRepository lanes', () => {
       job('n1', null, { n: 4 }),
     ]);
     setStatus(repo, 'a2', 'failed');
-    expect(await repo.latestPayloadOfLane(T, 'a')).toEqual({ n: 2 });
-    expect(await repo.latestPayloadOfLane(T, null)).toEqual({ n: 4 });
-    expect(await repo.latestPayloadOfLane(T, 'c')).toBeNull();
-    expect(await repo.latestPayloadOfLane('other.type', 'a')).toBeNull();
+    expect(await repo.latestPayloadOfLane([T], 'a')).toEqual({ n: 2 });
+    expect(await repo.latestPayloadOfLane([T], null)).toEqual({ n: 4 });
+    expect(await repo.latestPayloadOfLane([T], 'c')).toBeNull();
+    expect(await repo.latestPayloadOfLane(['other.type'], 'a')).toBeNull();
   });
 
   it('list filters by lane and carries provider id, provider name and model', async () => {
@@ -282,18 +300,18 @@ describe('InMemoryJobRepository as the SQLite repository behaves', () => {
   it('a rewrite answering undefined refuses rerouteWaiting and is skipped by assignLane', async () => {
     const repo = await repoWith([job('a1', 'a', { n: 1 }), job('a2', 'a', { n: 3 }), job('n1', null, { n: 2 })]);
     const rewrite = (payload: unknown) => ((payload as { n: number }).n === 3 ? undefined : payload);
-    await expect(repo.rerouteWaiting({ type: T, fromLane: 'a', toLane: 'b', rewrite, now: LATER })).rejects.toThrow(
+    await expect(repo.rerouteWaiting({ types: [T], fromLane: 'a', toLane: 'b', rewrite, now: LATER })).rejects.toThrow(
       'A job payload must be JSON',
     );
     expect(row(repo, 'a1')).toMatchObject({ lane: 'a', payload: { n: 1 } });
-    expect(await repo.assignLane({ type: T, lane: 'c', rewrite: () => undefined, now: LATER })).toBe(0);
+    expect(await repo.assignLane({ types: [T], lane: 'c', rewrite: () => undefined, now: LATER })).toBe(0);
     expect(row(repo, 'n1')).toMatchObject({ lane: null, payload: { n: 2 } });
   });
 
   it('rerouteWaiting refuses the same lane', async () => {
     const repo = await repoWith([job('a1', 'a')]);
     await expect(
-      repo.rerouteWaiting({ type: T, fromLane: 'a', toLane: 'a', rewrite: (p) => p, now: LATER }),
+      repo.rerouteWaiting({ types: [T], fromLane: 'a', toLane: 'a', rewrite: (p) => p, now: LATER }),
     ).rejects.toThrow(new InvalidOperationError('Jobs cannot be moved onto the same lane'));
   });
 

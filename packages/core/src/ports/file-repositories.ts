@@ -167,6 +167,10 @@ export interface FileQuery extends Page {
   kind?: FileKind;
   /** Only files with (true) or without (false) a waiting tag proposal. */
   hasProposal?: boolean;
+  /** Only files without (`missing`) or with (`present`) a caption. */
+  caption?: 'missing' | 'present';
+  /** Only files with (true) or without (false) a waiting caption proposal. */
+  hasCaptionProposal?: boolean;
   /** Only these files, within the scope and every other filter. */
   ids?: readonly string[];
 }

@@ -113,9 +113,9 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     clearFinished: () => clearFinished(database),
     counts: () => counts(database),
     list: (filter) => listJobs(database, filter),
-    waitingByLane: (type) => waitingByLane(database, type),
-    latestPayloadOfLane: (type, lane) => latestPayloadOfLane(database, type, lane),
-    countActiveInLane: (type, lane) => countActiveInLane(database, type, lane),
+    waitingByLane: (types) => waitingByLane(database, types),
+    latestPayloadOfLane: (types, lane) => latestPayloadOfLane(database, types, lane),
+    countActiveInLane: (types, lane) => countActiveInLane(database, types, lane),
     rerouteWaiting: (input) => rerouteWaiting(database, input),
     assignLane: (input) => assignLane(database, input),
   };
@@ -546,56 +546,59 @@ async function counts(database: BetterSQLite3Database): Promise<Record<JobStatus
 }
 
 /**
- * The number of waiting jobs of a type per lane, with the payload of the lane's newest job of the type, in one
- * query.
+ * The number of waiting jobs of these types per lane, with the payload of the lane's newest job of these types, in
+ * one query.
  *
  * @param database the workspace database
- * @param type the job type
+ * @param types the job types
  * @returns one entry per lane with waiting jobs
  */
 async function waitingByLane(
   database: BetterSQLite3Database,
-  type: string,
+  types: readonly string[],
 ): Promise<{ lane: string | null; waiting: number; latestPayload: unknown }[]> {
   const rows = database
-    .select({ lane: job.providerId, waiting: count(), latestPayload: newestPayloadOfLane(type) })
+    .select({ lane: job.providerId, waiting: count(), latestPayload: newestPayloadOfLane(types) })
     .from(job)
-    .where(and(eq(job.type, type), isWaiting))
+    .where(and(inArray(job.type, [...types]), isWaiting))
     .groupBy(job.providerId)
     .all();
   return rows.map((row) => ({ ...row, latestPayload: JSON.parse(row.latestPayload) as unknown }));
 }
 
 /**
- * The correlated subquery of `waitingByLane`: the payload of the newest job of the type (created_at, then id, as
+ * The correlated subquery of `waitingByLane`: the payload of the newest job of these types (created_at, then id, as
  * `latestPayloadOfLane`) in the outer row's lane. `is` makes a null lane match the jobs without one.
  *
- * @param type the job type
+ * @param types the job types
  * @returns the subquery
  */
-function newestPayloadOfLane(type: string): SQL<string> {
+function newestPayloadOfLane(types: readonly string[]): SQL<string> {
   const newest = sql.identifier('newest');
   const column = (name: string) => sql`${newest}.${sql.identifier(name)}`;
-  return sql<string>`(select ${column(job.payload.name)} from ${job} as ${newest} where ${column(job.type.name)} = ${type} and ${column(job.providerId.name)} is ${qualified(job, job.providerId)} order by ${column(job.createdAt.name)} desc, ${column(job.id.name)} desc limit 1)`;
+  return sql<string>`(select ${column(job.payload.name)} from ${job} as ${newest} where ${column(job.type.name)} in (${sql.join(
+    types.map((type) => sql`${type}`),
+    sql`, `,
+  )}) and ${column(job.providerId.name)} is ${qualified(job, job.providerId)} order by ${column(job.createdAt.name)} desc, ${column(job.id.name)} desc limit 1)`;
 }
 
 /**
- * The payload of the newest job of a type in a lane.
+ * The payload of the newest job of these types in a lane.
  *
  * @param database the workspace database
- * @param type the job type
+ * @param types the job types
  * @param lane the lane; null for the jobs without one
  * @returns the parsed payload; null when the lane has no such job
  */
 async function latestPayloadOfLane(
   database: BetterSQLite3Database,
-  type: string,
+  types: readonly string[],
   lane: string | null,
 ): Promise<unknown | null> {
   const row = database
     .select({ payload: job.payload })
     .from(job)
-    .where(and(eq(job.type, type), inLane(lane)))
+    .where(and(inArray(job.type, [...types]), inLane(lane)))
     .orderBy(desc(job.createdAt), desc(job.id))
     .limit(1)
     .get();
@@ -603,19 +606,23 @@ async function latestPayloadOfLane(
 }
 
 /**
- * The number of active jobs of a type in a lane.
+ * The number of active jobs of these types in a lane.
  *
  * @param database the workspace database
- * @param type the job type
+ * @param types the job types
  * @param lane the lane
  * @returns the count
  */
-async function countActiveInLane(database: BetterSQLite3Database, type: string, lane: string): Promise<number> {
+async function countActiveInLane(
+  database: BetterSQLite3Database,
+  types: readonly string[],
+  lane: string,
+): Promise<number> {
   return (
     database
       .select({ n: count() })
       .from(job)
-      .where(and(eq(job.type, type), eq(job.providerId, lane), isActive))
+      .where(and(inArray(job.type, [...types]), eq(job.providerId, lane), isActive))
       .get()?.n ?? 0
   );
 }
@@ -631,31 +638,31 @@ function payloadText(payload: unknown): string | undefined {
 }
 
 /**
- * Moves the waiting jobs of a type from one lane to another, rewriting each payload, as fresh queued jobs.
+ * Moves the waiting jobs of these types from one lane to another, rewriting each payload, as fresh queued jobs.
  *
  * @param database the workspace database
- * @param input the job type, both lanes, the payload rewrite and the time
+ * @param input the job types, both lanes, the payload rewrite and the time
  * @returns the number of jobs moved
  * @throws InvalidOperationError when both lanes are the same; an Error when a rewrite answers no JSON value, and then
  *   no row changes
  */
 async function rerouteWaiting(
   database: BetterSQLite3Database,
-  { type, fromLane, toLane, rewrite, now }: Parameters<JobRepository['rerouteWaiting']>[0],
+  { types, fromLane, toLane, rewrite, now }: Parameters<JobRepository['rerouteWaiting']>[0],
 ): Promise<number> {
   // A move onto its own lane would only reset the attempts of its retry_wait jobs.
   if (fromLane === toLane) throw new InvalidOperationError('Jobs cannot be moved onto the same lane');
   // `rewrite` runs inside the transaction, so a throw rolls every row back.
   return database.transaction((transaction) => {
     const rows = transaction
-      .select({ id: job.id, payload: job.payload })
+      .select({ id: job.id, type: job.type, payload: job.payload })
       .from(job)
-      .where(and(eq(job.type, type), inLane(fromLane), isWaiting))
+      .where(and(inArray(job.type, [...types]), inLane(fromLane), isWaiting))
       .orderBy(asc(job.createdAt), asc(job.id))
       .all();
     let moved = 0;
     for (const row of rows) {
-      const payload = payloadText(rewrite(JSON.parse(row.payload) as unknown));
+      const payload = payloadText(rewrite(JSON.parse(row.payload) as unknown, row.type));
       // An undefined payload would leave the old one in place under the new lane; refuse it and roll back.
       if (payload === undefined) throw new Error('A job payload must be JSON');
       moved += transaction
@@ -677,27 +684,27 @@ async function rerouteWaiting(
 }
 
 /**
- * Gives the active jobs of a type without a lane this lane, rewriting each payload; a job whose rewrite answers null,
+ * Gives the active jobs of these types without a lane this lane, rewriting each payload; a job whose rewrite answers null,
  * or a value without a JSON form such as undefined, stays without one.
  *
  * @param database the workspace database
- * @param input the job type, the lane, the payload rewrite and the time
+ * @param input the job types, the lane, the payload rewrite and the time
  * @returns the number of jobs assigned
  */
 async function assignLane(
   database: BetterSQLite3Database,
-  { type, lane, rewrite, now }: Parameters<JobRepository['assignLane']>[0],
+  { types, lane, rewrite, now }: Parameters<JobRepository['assignLane']>[0],
 ): Promise<number> {
   return database.transaction((transaction) => {
     const rows = transaction
-      .select({ id: job.id, payload: job.payload })
+      .select({ id: job.id, type: job.type, payload: job.payload })
       .from(job)
-      .where(and(eq(job.type, type), isNull(job.providerId), isActive))
+      .where(and(inArray(job.type, [...types]), isNull(job.providerId), isActive))
       .orderBy(asc(job.createdAt), asc(job.id))
       .all();
     let changed = 0;
     for (const row of rows) {
-      const answer = rewrite(JSON.parse(row.payload) as unknown);
+      const answer = rewrite(JSON.parse(row.payload) as unknown, row.type);
       const payload = answer === null ? undefined : payloadText(answer);
       if (payload === undefined) continue;
       changed += transaction

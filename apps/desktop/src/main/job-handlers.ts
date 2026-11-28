@@ -141,7 +141,7 @@ function isImageLane(providers: ProviderStore, lane: string | null): boolean {
  */
 async function generationLaneName(session: WorkspaceSession, lane: string | null): Promise<string | null> {
   const parsed = ImageGeneratePayloadSchema.safeParse(
-    await session.database.jobs.latestPayloadOfLane(IMAGE_GENERATE_JOB, lane),
+    await session.database.jobs.latestPayloadOfLane([IMAGE_GENERATE_JOB], lane),
   );
   if (!parsed.success) return null;
   return (await session.database.generations.get(parsed.data.generationId))?.providerName ?? null;

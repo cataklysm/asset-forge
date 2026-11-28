@@ -105,6 +105,7 @@ import type {
 import type { WorkspaceHost, WorkspaceRegistry } from '../src/ports/workspace-host.js';
 import type { DatabaseSnapshot } from '../src/ports/workspace-backups.js';
 import { FakeWorkspaceBackups } from './memory-backups.js';
+import { InMemoryCaptionTargets, InMemoryCaptions } from './memory-captions.js';
 
 export { FAKE_LINEAGE_ID, FakeWorkspaceBackups, type BackupCall } from './memory-backups.js';
 import { InMemoryGenerationRepository } from './memory-generations.js';
@@ -536,6 +537,8 @@ class InMemoryFiles implements FileRepository {
       openable: rec.deletedAt === null && rec.openable,
       tags: this.tags.forFile(rec.id),
       hasProposal: this.proposals.has(rec.id),
+      captionOrigin: null,
+      hasCaptionProposal: false,
       trashedAssetName: rec.trashedAssetId === null ? null : this.assetName(rec.trashedAssetId),
     };
   }
@@ -614,6 +617,8 @@ class InMemoryFiles implements FileRepository {
       durationMs: null,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: null,
       trashedAssetId: null,
       trashedAssetName: null,
@@ -1787,6 +1792,8 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly analyses = new InMemoryAnalyses(this.files, this.tags, this.proposals);
   readonly siteCrawls = new InMemorySiteCrawlRepository(this.jobs);
   readonly analysisTargets = new InMemoryAnalysisTargets(this.files, this.assets, this.analyses, this.jobs);
+  readonly captions = new InMemoryCaptions();
+  readonly captionTargets = new InMemoryCaptionTargets();
   readonly prompts = new InMemoryPromptRepository(this.tags);
   readonly generations = new InMemoryGenerationRepository(
     this.jobs,
@@ -1811,12 +1818,13 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     this.files.hasMove = (fileId) => this.fileMoves.rows.has(fileId);
     this.files.hasRunningGeneration = (fileId) =>
       this.jobs.rows.some((j) => j.fileId === fileId && j.type === IMAGE_GENERATE_JOB && j.status === 'running');
-    // The purge transaction: tags, analysis, proposal and jobs of the file go with it.
+    // The purge transaction: tags, analysis, proposal, caption, caption proposal and jobs of the file go with it.
     this.files.onPurge = (fileId) => {
       const tags = this.tags.fileAssignments;
       tags.splice(0, tags.length, ...tags.filter((a) => a.fileId !== fileId));
       this.analyses.rows.delete(fileId);
       this.proposals.delete(fileId);
+      this.captions.purge(fileId);
       const jobs = this.jobs.rows;
       jobs.splice(0, jobs.length, ...jobs.filter((j) => j.fileId !== fileId));
       // `asset.cover_file_id` is `set null` in SQLite.

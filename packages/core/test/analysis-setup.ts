@@ -45,6 +45,8 @@ export async function setup() {
       durationMs: null,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: null,
       trashedAssetId: null,
       trashedAssetName: null,

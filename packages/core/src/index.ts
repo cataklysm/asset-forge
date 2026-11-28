@@ -50,6 +50,7 @@ export * from './browser-check-failures.js';
 export * from './relations.js';
 export * from './require-asset.js';
 export * from './ports/analysis-repositories.js';
+export * from './ports/caption-repositories.js';
 export * from './ports/asset-repositories.js';
 export * from './ports/file-repositories.js';
 export * from './ports/generation-repository.js';

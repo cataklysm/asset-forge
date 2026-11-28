@@ -31,7 +31,7 @@ export async function rerouteJobs(
     throw new InvalidOperationError('Jobs cannot be moved onto the same provider');
   const to = { name: request.to.name, model: request.model };
   const moved = await session.database.jobs.rerouteWaiting({
-    type: ANALYZE_FILE_JOB,
+    types: [ANALYZE_FILE_JOB],
     fromLane: request.fromLane,
     toLane: request.to.id,
     rewrite: (payload) => rewriteForProvider(payload, to),
@@ -53,7 +53,7 @@ export function assignUnroutedJobs(
   entry: { id: string; name: string; taggingModel: string | null },
 ): Promise<number> {
   return session.database.jobs.assignLane({
-    type: ANALYZE_FILE_JOB,
+    types: [ANALYZE_FILE_JOB],
     lane: entry.id,
     rewrite: (payload) => adoptForProvider(payload, entry),
     now: session.now().toISOString(),
@@ -68,7 +68,7 @@ export function assignUnroutedJobs(
  * @returns the name; null when there is none or it predates payload v4
  */
 export async function laneName(session: WorkspaceSession, lane: string | null): Promise<string | null> {
-  return providerNameOf(await session.database.jobs.latestPayloadOfLane(ANALYZE_FILE_JOB, lane));
+  return providerNameOf(await session.database.jobs.latestPayloadOfLane([ANALYZE_FILE_JOB], lane));
 }
 
 /**
@@ -88,7 +88,7 @@ function providerNameOf(payload: unknown): string | null {
  * @returns one entry per lane with waiting jobs
  */
 export async function listWaitingLanes(session: WorkspaceSession): Promise<WaitingLane[]> {
-  const lanes = await session.database.jobs.waitingByLane(ANALYZE_FILE_JOB);
+  const lanes = await session.database.jobs.waitingByLane([ANALYZE_FILE_JOB]);
   return lanes.map(({ lane, waiting, latestPayload }) => ({
     lane,
     payloadName: providerNameOf(latestPayload),
@@ -104,5 +104,5 @@ export async function listWaitingLanes(session: WorkspaceSession): Promise<Waiti
  * @returns how many
  */
 export function countActiveAnalysisJobs(session: WorkspaceSession, lane: string): Promise<number> {
-  return session.database.jobs.countActiveInLane(ANALYZE_FILE_JOB, lane);
+  return session.database.jobs.countActiveInLane([ANALYZE_FILE_JOB], lane);
 }

@@ -95,6 +95,8 @@ describe('workspace database', () => {
       openable: true,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: null,
       trashedAssetId: null,
       trashedAssetName: null,

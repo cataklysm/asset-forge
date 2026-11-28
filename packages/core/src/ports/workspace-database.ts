@@ -5,6 +5,7 @@ import type {
   AssetSourceRepository,
   AssetTypeRepository,
 } from './asset-repositories.js';
+import type { CaptionRepository, CaptionTargetReader } from './caption-repositories.js';
 import type { FileMoveRepository, FileOriginRepository, FileRepository } from './file-repositories.js';
 import type { GenerationRepository } from './generation-repository.js';
 import type { JobRepository } from './job-repository.js';
@@ -112,6 +113,10 @@ export interface WorkspaceDatabase {
   analyses: FileAnalysisRepository;
   /** The enumeration of analysis targets. */
   analysisTargets: AnalysisTargetReader;
+  /** The image captions and caption proposals. */
+  captions: CaptionRepository;
+  /** The enumeration of caption targets. */
+  captionTargets: CaptionTargetReader;
   /** The generations. */
   generations: GenerationRepository;
   /** The prompt library. */
