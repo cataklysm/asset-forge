@@ -252,6 +252,50 @@ describe('workspace backup service', () => {
     expect(offline.writes()).toEqual([]);
   });
 
+  it('a changed place without a backup of the lineage gets one on a close without changes', async () => {
+    const { manager, backups, summary, writes } = await reopened();
+    const moved = '/elsewhere/backups';
+    backups.locations.set(summary.id, { kind: 'chosen', directory: moved, chosenPath: '/elsewhere' });
+    manager.backupPlaceChanged();
+    await settle();
+    await manager.close();
+    const written = backups.calls.filter((call) => call.method === 'write');
+    expect(writes()).toHaveLength(1);
+    expect((written[0]!.args[1] as { directory: string }).directory).toBe(moved);
+  });
+
+  it('a changed place that already holds a backup of the lineage gets none on a close without changes', async () => {
+    const { manager, backups, summary, lineageId, writes } = await reopened();
+    const moved = '/elsewhere/backups';
+    backups.addFile(moved, backupFileName(lineageId, NOW, 0));
+    backups.locations.set(summary.id, { kind: 'chosen', directory: moved, chosenPath: '/elsewhere' });
+    manager.backupPlaceChanged();
+    await settle();
+    await manager.close();
+    expect(writes()).toEqual([]);
+  });
+
+  it('a backup into the old place that ends after the change does not count for the new place', async () => {
+    const { manager, backups, summary, writes } = await reopened();
+    const hold = gate();
+    backups.writeDelay = hold.promise;
+    const running = manager.backupNow();
+    await settle();
+    backups.locations.set(summary.id, { kind: 'chosen', directory: '/elsewhere/backups', chosenPath: '/elsewhere' });
+    manager.backupPlaceChanged();
+    backups.writeDelay = null;
+    hold.open();
+    await running;
+    await manager.close();
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('a place change without an open workspace does nothing', () => {
+    const { manager, backups } = setup();
+    manager.backupPlaceChanged();
+    expect(backups.calls).toEqual([]);
+  });
+
   it('backupNow without an open workspace is refused', async () => {
     const { manager } = setup();
     await expect(manager.backupNow()).rejects.toBeInstanceOf(NoWorkspaceOpenError);

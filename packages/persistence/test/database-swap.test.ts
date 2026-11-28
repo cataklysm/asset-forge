@@ -5,7 +5,14 @@ import { BackupError } from '@assetforge/core';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { isPreMigrationBackupName } from '../src/database-backup.js';
 import { LOCAL_TEMPORARY_PATTERN } from '../src/database-snapshot.js';
-import { installDatabase, replacedName, revertInstall, type SwapFileSystem } from '../src/database-swap.js';
+import {
+  installDatabase,
+  pruneReplaced,
+  recoverReplacedDatabase,
+  replacedName,
+  revertInstall,
+  type SwapFileSystem,
+} from '../src/database-swap.js';
 
 const NOW = new Date('2026-11-28T09:05:03.456Z');
 const STAMP = 'assetforge.sqlite.replaced-20261128T090503Z';
@@ -110,12 +117,14 @@ describe('installDatabase', () => {
     expect(await readFile(join(dir, `${STAMP}-2`), 'utf8')).toBe('staged');
   });
 
-  test('only the newest 2 replaced sets are kept', async () => {
+  test('install never prunes; pruneReplaced keeps the newest 2 replaced sets', async () => {
     for (const minute of [1, 2, 3, 4]) {
       await writeLive();
       await writeFile(staged, `copy ${minute}`);
       await installDatabase(live, staged, new Date(`2026-11-28T09:0${minute}:00Z`));
     }
+    expect((await names()).filter((name) => !name.endsWith('-shm') && !name.endsWith('-wal'))).toHaveLength(5);
+    await pruneReplaced(live, 'assetforge.sqlite.replaced-20261128T090400Z');
     expect(await names()).toEqual([
       'assetforge.sqlite',
       'assetforge.sqlite.replaced-20261128T090300Z',
@@ -149,7 +158,7 @@ describe('installDatabase', () => {
       await writeFile(join(dir, `${name}-wal`), 'future wal');
     }
     await writeLive();
-    await installDatabase(live, staged, NOW);
+    await pruneReplaced(live, await installDatabase(live, staged, NOW));
     expect(await names()).toEqual([
       'assetforge.sqlite',
       STAMP,
@@ -191,11 +200,112 @@ describe('installDatabase', () => {
     await expect(revertInstall(live, `${STAMP}-9`)).resolves.toBeUndefined();
   });
 
+  test('revertInstall puts the side files back before the main file', async () => {
+    await writeLive();
+    const created = await installDatabase(live, staged, NOW);
+    const order: string[] = [];
+    const recording: SwapFileSystem = {
+      rename: async (from, to) => {
+        order.push(to.slice(live.length));
+        await rename(from, to);
+      },
+    };
+    await revertInstall(live, created, recording);
+    expect(order.at(-1)).toBe('');
+    expect(await readFile(`${live}-wal`, 'utf8')).toBe('wal');
+  });
+
   test('replaced files are never matched by the pre-migration or temp patterns', () => {
     for (const suffix of ['', '-2', '-wal', '-2-shm', '-journal']) {
       const name = STAMP + suffix;
       expect(isPreMigrationBackupName('assetforge.sqlite', name)).toBe(false);
       expect(LOCAL_TEMPORARY_PATTERN.test(name)).toBe(false);
     }
+  });
+});
+
+describe('recoverReplacedDatabase', () => {
+  const OLDER = 'assetforge.sqlite.replaced-20261127T080000Z';
+
+  /**
+   * A swap that dies at the rename of the staged copy: that rename and every later one throw, as when the process
+   * ends between the two renames, so the move back never happens.
+   *
+   * @returns the file system
+   */
+  function crashing(): SwapFileSystem {
+    let crashed = false;
+    return {
+      rename: async (from, to) => {
+        if (from === staged) crashed = true;
+        if (crashed) throw new Error('crash');
+        await rename(from, to);
+      },
+    };
+  }
+
+  test('a swap whose final rename throws and that never moved back is undone after a restart', async () => {
+    await writeLive();
+    await writeFile(join(dir, OLDER), 'older');
+    await expect(installDatabase(live, staged, NOW, crashing())).rejects.toBeInstanceOf(BackupError);
+    expect(await names()).not.toContain('assetforge.sqlite');
+    expect(await recoverReplacedDatabase(live)).toBe(true);
+    expect(await readFile(live, 'utf8')).toBe('live');
+    expect(await readFile(`${live}-wal`, 'utf8')).toBe('wal');
+    expect(await readFile(`${live}-shm`, 'utf8')).toBe('shm');
+    expect((await names()).filter((name) => name.includes('.replaced-'))).toEqual([OLDER]);
+  });
+
+  test('the newest set comes back, not an older one', async () => {
+    await writeFile(join(dir, OLDER), 'older');
+    await writeFile(join(dir, STAMP), 'newest');
+    await writeFile(join(dir, `${STAMP}-wal`), 'newest wal');
+    expect(await recoverReplacedDatabase(live)).toBe(true);
+    expect(await readFile(live, 'utf8')).toBe('newest');
+    expect(await readFile(`${live}-wal`, 'utf8')).toBe('newest wal');
+    expect(await readFile(join(dir, OLDER), 'utf8')).toBe('older');
+  });
+
+  test('a side file already moved back stays with its main file', async () => {
+    await writeFile(join(dir, STAMP), 'live');
+    await writeFile(`${live}-wal`, 'wal moved back before the crash');
+    expect(await recoverReplacedDatabase(live)).toBe(true);
+    expect(await readFile(live, 'utf8')).toBe('live');
+    expect(await readFile(`${live}-wal`, 'utf8')).toBe('wal moved back before the crash');
+  });
+
+  test('without a replaced set the database stays missing', async () => {
+    await rm(staged);
+    expect(await recoverReplacedDatabase(live)).toBe(false);
+    expect(await names()).toEqual([]);
+  });
+
+  test('a set without its main file is not taken', async () => {
+    await writeFile(join(dir, `${STAMP}-wal`), 'wal only');
+    expect(await recoverReplacedDatabase(live)).toBe(false);
+    expect(await names()).not.toContain('assetforge.sqlite');
+  });
+
+  test('a live database present is never touched', async () => {
+    await writeFile(live, 'live');
+    await writeFile(join(dir, STAMP), 'replaced');
+    expect(await recoverReplacedDatabase(live)).toBe(false);
+    expect(await readFile(live, 'utf8')).toBe('live');
+    expect(await readFile(join(dir, STAMP), 'utf8')).toBe('replaced');
+  });
+
+  test('a failing move puts the moved files back to the replaced name', async () => {
+    await writeFile(join(dir, STAMP), 'live');
+    await writeFile(join(dir, `${STAMP}-wal`), 'wal');
+    const failing: SwapFileSystem = {
+      rename: async (from, to) => {
+        if (to === live) throw new Error('locked');
+        await rename(from, to);
+      },
+    };
+    await expect(recoverReplacedDatabase(live, failing)).rejects.toBeInstanceOf(BackupError);
+    expect(await readFile(join(dir, STAMP), 'utf8')).toBe('live');
+    expect(await readFile(join(dir, `${STAMP}-wal`), 'utf8')).toBe('wal');
+    expect(await names()).not.toContain('assetforge.sqlite-wal');
   });
 });

@@ -65,6 +65,12 @@ export class FakeWorkspaceBackups implements WorkspaceBackups {
   onRevert: (workspaceId: string) => void = () => undefined;
   /** While set, every `snapshotClosed` waits for it after it started; an aborted one then still resolves. */
   snapshotDelay: Promise<void> | null = null;
+  /** The workspaces whose install was committed, in order. */
+  readonly committed: string[] = [];
+  /** Workspaces with a restore a crash cut off; `recoverInterruptedRestore` moves the replaced database back once. */
+  readonly interrupted = new Set<string>();
+  /** Runs when a recovery moved a database back; the fake host makes the database exist. */
+  onRecover: (workspaceId: string) => void = () => undefined;
 
   async snapshotClosed(workspaceId: string, signal: AbortSignal): Promise<DatabaseSnapshot> {
     this.enter('snapshotClosed', [workspaceId], signal);
@@ -104,10 +110,20 @@ export class FakeWorkspaceBackups implements WorkspaceBackups {
         this.reverted.push(workspaceId);
         this.onRevert(workspaceId);
       },
+      commit: async () => {
+        this.committed.push(workspaceId);
+      },
       discard: async () => {
         this.discarded++;
       },
     };
+  }
+
+  async recoverInterruptedRestore(workspaceId: string): Promise<boolean> {
+    this.enter('recoverInterruptedRestore', [workspaceId]);
+    if (!this.interrupted.delete(workspaceId)) return false;
+    this.onRecover(workspaceId);
+    return true;
   }
 
   async locationOf(workspace: { id: string; name: string; rootPath: string }): Promise<BackupLocation> {

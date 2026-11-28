@@ -14,15 +14,16 @@ import type { WorkspaceHost } from './ports/workspace-host.js';
 // another workspace and one from a newer app are refused before anything replaces the database.
 
 /**
- * Stages a backup and checks what it holds.
+ * Stages a backup and checks what it holds; nothing is closed or replaced yet.
  *
  * @param host gives the backup port
  * @param manifest the manifest of the workspace being restored
  * @param source the backup
- * @param signal aborts the copy
+ * @param signal aborts the copy; a stage that resolves after the abort is discarded
  * @returns the staged copy, which belongs to the workspace and can be read by this app
  * @throws ValidationFailedError for a damaged copy, WorkspaceMismatchError for another workspace's,
- *   UnsupportedFormatVersionError for one from a newer app; the staged copy is discarded first
+ *   UnsupportedFormatVersionError for one from a newer app, BackupError `backup_failed` after an abort; the staged
+ *   copy is discarded first
  */
 export async function stageCheckedRestore(
   host: WorkspaceHost,
@@ -31,7 +32,7 @@ export async function stageCheckedRestore(
   signal: AbortSignal,
 ): Promise<StagedRestore> {
   const staged = await host.backups.stageRestore(manifest.id, source, signal);
-  const refusal = refusalOf(staged, manifest);
+  const refusal = signal.aborted ? new BackupError('backup_failed') : refusalOf(staged, manifest);
   if (refusal !== null) {
     await staged.discard();
     throw refusal;
@@ -40,30 +41,35 @@ export async function stageCheckedRestore(
 }
 
 /**
- * Replaces the local database of a closed workspace by a checked backup.
+ * Puts a checked copy in place of the closed local database.
  *
- * @param host gives the backup port
- * @param manifest the manifest of the workspace
- * @param source the backup
- * @param signal aborts the copy; a stage that resolves after the abort is discarded and never installed
- * @returns the installed copy, whose `revert()` undoes the install
- * @throws what the check, the stage or the swap threw (BackupError `backup_failed` after an abort); the staged copy
- *   is discarded then
+ * @param staged the checked copy
+ * @param signal an abort that fired by now refuses the install
+ * @returns resolves once the copy is the live database; its `revert()` undoes that
+ * @throws what the swap threw, or BackupError `backup_failed` after an abort; the staged copy is discarded then
  */
-export async function installBackup(
-  host: WorkspaceHost,
-  manifest: WorkspaceManifest,
-  source: BackupSource,
-  signal: AbortSignal,
-): Promise<StagedRestore> {
-  const staged = await stageCheckedRestore(host, manifest, source, signal);
+export async function installStaged(staged: StagedRestore, signal: AbortSignal): Promise<void> {
   try {
     if (signal.aborted) throw new BackupError('backup_failed');
     await staged.install();
-    return staged;
   } catch (error) {
     await staged.discard();
     throw error;
+  }
+}
+
+/**
+ * Ends an install whose database opened, pruning older replaced databases; a failure is swallowed, since the
+ * restore itself succeeded and the next restore prunes again.
+ *
+ * @param installed the installed copy
+ * @returns resolves once the commit ended either way
+ */
+export async function commitQuietly(installed: StagedRestore): Promise<void> {
+  try {
+    await installed.commit();
+  } catch {
+    // Best effort: leftover replaced databases only take space.
   }
 }
 

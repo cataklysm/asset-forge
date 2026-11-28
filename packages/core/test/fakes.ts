@@ -2105,6 +2105,7 @@ export function createFakeHost(): {
   backups.onRevert = (workspaceId) => {
     if (missingBeforeInstall.delete(workspaceId)) missingDatabases.add(workspaceId);
   };
+  backups.onRecover = (workspaceId) => missingDatabases.delete(workspaceId);
   const host: WorkspaceHost = {
     registry: new InMemoryRegistry(),
     sources,

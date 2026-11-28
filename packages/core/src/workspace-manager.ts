@@ -18,7 +18,7 @@ import { DirectoryNotEmptyError, InvalidOperationError, NoWorkspaceOpenError, Tr
 import { listFiles } from './file-list.js';
 import { planMeasurement, probeMeasurement, storeMeasurement } from './measure-file.js';
 import type { FileQuery } from './ports/file-repositories.js';
-import type { BackupSource } from './ports/workspace-backups.js';
+import type { BackupSource, StagedRestore } from './ports/workspace-backups.js';
 import type { WorkspaceHost } from './ports/workspace-host.js';
 import { SerialQueue } from './serial-queue.js';
 import { WorkspaceBackupService } from './workspace-backup.js';
@@ -26,8 +26,21 @@ import type { WorkspaceSession } from './session.js';
 import { importSources, newImportProgress, requireTargetAsset, type ImportSourcesOptions } from './workspace-import.js';
 import type { Storage } from './ports/storage.js';
 import { holdsWorkspace, isSameRoot, newManifest, readManifest, writeManifest } from './workspace-manifest.js';
-import { installBackup, revertQuietly } from './workspace-restore.js';
+import { commitQuietly, installStaged, revertQuietly, stageCheckedRestore } from './workspace-restore.js';
+import { localDatabaseExists } from './local-database.js';
 import { openWorkspaceDatabase, rejectCopy, requireReachable, type OpenWorkspace } from './workspace-open.js';
+
+/** What `listBackups` answers. */
+export interface BackupListingOfWorkspace {
+  /** The workspace the backups belong to. */
+  workspaceId: string;
+  /** Whether its local database file exists (after a restore a crash cut off was undone). */
+  databaseExists: boolean;
+  /** Its backups, newest first. */
+  backups: ListedBackup[];
+  /** Whether its backup place could not be listed. */
+  unreachable: boolean;
+}
 
 /**
  * Lifecycle and mutating operations (`create`, `open`, `close`, `remove`, `importFiles`,
@@ -115,19 +128,24 @@ export class WorkspaceManager {
   /**
    * The backups a workspace can be restored from: the copies before pending migrations and the regular backups.
    *
+   * The local database is looked at once earlier queued operations settled; the places are listed outside the queue.
+   *
    * @param request the workspace by id or folder, and a further directory the user picked
-   * @returns the id of the workspace, its backups, newest first, and whether the backup place could not be listed
+   * @returns the id of the workspace, whether its local database exists, its backups, newest first, and whether the
+   *   backup place could not be listed
    */
   listBackups(request: {
     workspace: { id: string } | { rootPath: string };
     extraDirectory: string | null;
-  }): Promise<{ workspaceId: string; backups: ListedBackup[]; unreachable: boolean }> {
+  }): Promise<BackupListingOfWorkspace> {
     return this.listBackupsOf(request.workspace, request.extraDirectory);
   }
 
   /**
    * Replaces the local database of a closed workspace by a backup and opens it; another open workspace is closed
-   * first. A damaged, foreign or newer backup is refused and the database stays as it was.
+   * once the backup was copied and checked. A damaged, foreign or newer backup and an abort during the copy are
+   * refused, leaving the database as it was and another open workspace open; an abort during that close still
+   * refuses the install.
    *
    * @param request the workspace folder, the backup, and a signal that aborts the copy of the backup
    * @returns the opened workspace
@@ -152,6 +170,14 @@ export class WorkspaceManager {
    */
   backupState(): BackupState {
     return this.backups.state();
+  }
+
+  /**
+   * Tells the backups of the open workspace that its backup place changed, so whether the new place holds a backup
+   * of its lineage is looked up again; no-op when none is open. Does not queue.
+   */
+  backupPlaceChanged(): void {
+    this.backups.placeChanged();
   }
 
   /**
@@ -349,12 +375,32 @@ export class WorkspaceManager {
   private async listBackupsOf(
     workspace: { id: string } | { rootPath: string },
     extraDirectory: string | null,
-  ): Promise<{ workspaceId: string; backups: ListedBackup[]; unreachable: boolean }> {
+  ): Promise<BackupListingOfWorkspace> {
     const target = await resolveBackupTarget(this.host, workspace);
-    const open = this.open_?.summary.id === target.id ? this.open_.database : null;
-    const liveLineage = await liveLineageOf(this.host, target.id, open);
-    const listing = await listWorkspaceBackups(this.host, target, extraDirectory, liveLineage);
-    return { workspaceId: target.id, ...listing };
+    // The local database is read in the queue, so it never meets a restore swapping it; the places are listed after.
+    const local = await this.queue.run(() => this.localDatabaseFacts(target.id));
+    const listing = await listWorkspaceBackups(this.host, target, extraDirectory, local.liveLineage);
+    return { workspaceId: target.id, databaseExists: local.databaseExists, ...listing };
+  }
+
+  /**
+   * Whether the local database of a workspace exists, and its lineage; a restore a crash cut off is undone first.
+   * Runs inside the queue.
+   *
+   * @param workspaceId the workspace
+   * @returns the facts; a failed check counts as an existing database of unknown lineage
+   */
+  private async localDatabaseFacts(workspaceId: string): Promise<{ databaseExists: boolean; liveLineage: string | null }> {
+    const open = this.open_?.summary.id === workspaceId ? this.open_.database : null;
+    if (open !== null) return { databaseExists: true, liveLineage: await liveLineageOf(this.host, workspaceId, open) };
+    let databaseExists: boolean;
+    try {
+      databaseExists = await localDatabaseExists(this.host, workspaceId);
+    } catch {
+      return { databaseExists: true, liveLineage: null }; // Unknown: a restore then asks before it replaces.
+    }
+    const liveLineage = databaseExists ? await liveLineageOf(this.host, workspaceId, null) : null;
+    return { databaseExists, liveLineage };
   }
 
   /**
@@ -370,22 +416,67 @@ export class WorkspaceManager {
     signal?: AbortSignal;
   }): Promise<WorkspaceSummary> {
     const { rootPath, source } = request;
+    const signal = request.signal ?? new AbortController().signal;
+    const { storage, manifest } = await this.restoreTarget(rootPath);
+    await localDatabaseExists(this.host, manifest.id); // A restore a crash cut off is undone before this one.
+    // Staged and checked while another workspace may still be open: a refused or aborted backup closes nothing.
+    const staged = await stageCheckedRestore(this.host, manifest, source, signal);
+    try {
+      await this.doClose({ backupDeadlineMs: BACKUP_QUIT_DEADLINE_MS });
+    } catch (error) {
+      await staged.discard();
+      throw error;
+    }
+    await installStaged(staged, signal);
+    return this.openRestored(storage, manifest, rootPath, staged);
+  }
+
+  /**
+   * The checked folder of a restore: reachable, holding a workspace that is not the open one and not a copy.
+   *
+   * @param rootPath the workspace folder
+   * @returns its storage and manifest
+   * @throws InvalidOperationError for the open workspace; what the reachability, manifest and copy checks threw
+   */
+  private async restoreTarget(rootPath: string): Promise<{ storage: Storage; manifest: WorkspaceManifest }> {
     this.refuseRestoreOfOpen(rootPath, null);
     const storage = this.host.createStorage(rootPath);
     await requireReachable(storage);
     const manifest = await readManifest(storage);
     this.refuseRestoreOfOpen(rootPath, manifest.id);
     await rejectCopy(this.host, manifest.id, rootPath);
-    await this.doClose({ backupDeadlineMs: BACKUP_QUIT_DEADLINE_MS });
-    const signal = request.signal ?? new AbortController().signal;
-    const installed = await installBackup(this.host, manifest, source, signal);
+    return { storage, manifest };
+  }
+
+  /**
+   * Opens a workspace whose database a restore just installed. A failed open undoes the install; a successful one
+   * commits it, which prunes older replaced databases.
+   *
+   * @param storage the storage of the folder
+   * @param manifest the checked manifest
+   * @param rootPath the folder
+   * @param installed the installed copy
+   * @returns the opened workspace
+   * @throws what the open threw, after the revert
+   */
+  private async openRestored(
+    storage: Storage,
+    manifest: WorkspaceManifest,
+    rootPath: string,
+    installed: StagedRestore,
+  ): Promise<WorkspaceSummary> {
+    // A backup with a lineage came from a copy of that lineage, so it is not copied again until it changes; one from
+    // before the lineage existed gets a new lineage on open, of which no backup exists yet.
+    const hasSameLineageBackup = installed.facts !== null && installed.facts.lineageId !== null;
+    let summary: WorkspaceSummary;
     try {
-      // The restored state came from a backup, so it is not copied again until it changes.
-      return await this.startOpen(storage, manifest, rootPath, { startEmpty: false, hasSameLineageBackup: true });
+      summary = await this.startOpen(storage, manifest, rootPath, { startEmpty: false, hasSameLineageBackup });
     } catch (error) {
       await revertQuietly(this.host, manifest.id, installed);
       throw error;
     }
+    await commitQuietly(installed);
+    return summary;
   }
 
   /**
@@ -439,7 +530,7 @@ export class WorkspaceManager {
     if (this.open_?.summary.id === input.id) {
       await this.doClose({ skip: true, backupDeadlineMs: BACKUP_QUIT_DEADLINE_MS });
     }
-    if (input.skipFinalBackup !== true && (await this.host.databaseExists(input.id))) {
+    if (input.skipFinalBackup !== true && (await localDatabaseExists(this.host, input.id))) {
       await this.backups.finalBackup(entry, BACKUP_QUIT_DEADLINE_MS);
     }
 

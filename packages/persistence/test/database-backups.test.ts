@@ -306,6 +306,67 @@ describe('revert of an installed restore', () => {
     await staged.discard();
     expect(await temporaryFiles()).toEqual([]);
   });
+
+  test('an open that fails after the install keeps every older replaced set after the revert', async () => {
+    await createWorkspaceDatabase(databaseDirectory);
+    const olderSets = ['assetforge.sqlite.replaced-20261126T080000Z', OLDER_SET];
+    for (const name of olderSets) await writeFile(join(databaseDirectory, name), 'older');
+    const staged = await stageGood();
+    await staged.install();
+    await staged.revert();
+    expect((await readdir(databaseDirectory)).sort()).toEqual(['assetforge.sqlite', ...olderSets]);
+  });
+
+  test('commit prunes the replaced sets to the newest two, keeping the one the install made', async () => {
+    await createWorkspaceDatabase(databaseDirectory);
+    const oldest = 'assetforge.sqlite.replaced-20261126T080000Z';
+    for (const name of [oldest, OLDER_SET]) await writeFile(join(databaseDirectory, name), 'older');
+    const staged = await stageGood();
+    await staged.install();
+    expect(await readdir(databaseDirectory)).toHaveLength(4);
+    await staged.commit();
+    expect((await readdir(databaseDirectory)).sort()).toEqual([
+      'assetforge.sqlite',
+      OLDER_SET,
+      'assetforge.sqlite.replaced-20261128T090503Z',
+    ]);
+    await staged.revert();
+    expect(await readdir(databaseDirectory)).toHaveLength(3);
+  });
+
+  test('commit before an install prunes nothing', async () => {
+    await createWorkspaceDatabase(databaseDirectory);
+    for (const name of ['assetforge.sqlite.replaced-20261125T080000Z', 'assetforge.sqlite.replaced-20261126T080000Z']) {
+      await writeFile(join(databaseDirectory, name), 'older');
+    }
+    await writeFile(join(databaseDirectory, OLDER_SET), 'older');
+    const staged = await stageGood();
+    await staged.commit();
+    await staged.discard();
+    expect(await readdir(databaseDirectory)).toHaveLength(4);
+  });
+});
+
+describe('recoverInterruptedRestore', () => {
+  test('moves the newest replaced database back when the live file is missing', async () => {
+    const { lineageId } = await createWorkspaceDatabase(databaseDirectory);
+    await copyFile(live, join(databaseDirectory, 'assetforge.sqlite.replaced-20261128T090503Z'));
+    await rm(live);
+    expect(await backups().recoverInterruptedRestore(WORKSPACE_ID)).toBe(true);
+    expect(await backups().localLineage(WORKSPACE_ID)).toBe(lineageId);
+    expect(await readdir(databaseDirectory)).toEqual(['assetforge.sqlite']);
+  });
+
+  test('answers false without a replaced database or with the live file present', async () => {
+    expect(await backups().recoverInterruptedRestore(WORKSPACE_ID)).toBe(false);
+    await createWorkspaceDatabase(databaseDirectory);
+    await writeFile(join(databaseDirectory, 'assetforge.sqlite.replaced-20261128T090503Z'), 'older');
+    expect(await backups().recoverInterruptedRestore(WORKSPACE_ID)).toBe(false);
+    expect((await readdir(databaseDirectory)).sort()).toEqual([
+      'assetforge.sqlite',
+      'assetforge.sqlite.replaced-20261128T090503Z',
+    ]);
+  });
 });
 
 describe('local database', () => {

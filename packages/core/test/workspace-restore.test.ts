@@ -257,6 +257,120 @@ describe('restore', () => {
     expect(databases.get(other.id)!.closed).toBe(true);
     expect(manager.current()?.id).toBe(summary.id);
   });
+
+  it('stages and checks before closing another workspace: a refused backup leaves it open', async () => {
+    const { manager, backups, summary, databases } = await closedWorkspace();
+    const other = await manager.create({ name: 'Other', rootPath: OTHER_ROOT });
+    backups.stagedFacts.set('foreign', facts({ workspaceId: crypto.randomUUID() }));
+    const writesBefore = backups.calls.filter((call) => call.method === 'write').length;
+    for (const name of ['damaged', 'foreign']) {
+      await expect(manager.restore({ rootPath: ROOT, source: regular(name) })).rejects.toThrow();
+      expect(manager.current()?.id).toBe(other.id);
+      expect(databases.get(other.id)!.closed).toBe(false);
+    }
+    expect(backups.calls.filter((call) => call.method === 'write')).toHaveLength(writesBefore);
+    expect(backups.installed).toEqual([]);
+    expect(manager.current()?.id).not.toBe(summary.id);
+  });
+
+  it('an abort during the copy leaves another open workspace open and installs nothing', async () => {
+    const { manager, backups, summary, databases } = await closedWorkspace();
+    const other = await manager.create({ name: 'Other', rootPath: OTHER_ROOT });
+    backups.stagedFacts.set('good', facts({ workspaceId: summary.id }));
+    const controller = new AbortController();
+    const stageRestore = backups.stageRestore.bind(backups);
+    backups.stageRestore = async (workspaceId, source, signal) => {
+      const staged = await stageRestore(workspaceId, source, signal);
+      controller.abort();
+      return staged;
+    };
+    const discarded = backups.discarded;
+    await expect(
+      manager.restore({ rootPath: ROOT, source: regular('good'), signal: controller.signal }),
+    ).rejects.toMatchObject({ code: 'backup_failed' });
+    expect(backups.discarded).toBe(discarded + 1);
+    expect(manager.current()?.id).toBe(other.id);
+    expect(databases.get(other.id)!.closed).toBe(false);
+  });
+
+  it('a restore commits its install once the open succeeded, and never after a failed open', async () => {
+    const { manager, backups, summary, missingDatabases } = await closedWorkspace();
+    backups.stagedFacts.set('good', facts({ workspaceId: summary.id }));
+    backups.onInstall = (workspaceId) => missingDatabases.add(workspaceId);
+    backups.onRevert = (workspaceId) => missingDatabases.delete(workspaceId);
+    await expect(manager.restore({ rootPath: ROOT, source: regular('good') })).rejects.toThrow();
+    expect(backups.committed).toEqual([]);
+    expect(backups.reverted).toEqual([summary.id]);
+
+    backups.onInstall = () => undefined;
+    await manager.restore({ rootPath: ROOT, source: regular('good') });
+    expect(backups.committed).toEqual([summary.id]);
+  });
+
+  it('a restored backup without a lineage is backed up on the first close even without changes', async () => {
+    const { manager, backups, summary, lineageId } = await closedWorkspace();
+    backups.stagedFacts.set('old', facts({ workspaceId: summary.id, lineageId: null }));
+    backups.stagedFacts.set('good', facts({ workspaceId: summary.id, lineageId }));
+    const writes = () => backups.calls.filter((call) => call.method === 'write').length;
+
+    const beforeWithLineage = writes();
+    await manager.restore({ rootPath: ROOT, source: regular('good') });
+    await manager.close();
+    expect(writes()).toBe(beforeWithLineage);
+
+    const beforeWithout = writes();
+    await manager.restore({ rootPath: ROOT, source: regular('old') });
+    await manager.close();
+    expect(writes()).toBe(beforeWithout + 1);
+  });
+});
+
+describe('interrupted restore', () => {
+  it('an open moves the replaced database back, logs one safe line and opens it', async () => {
+    const { manager, backups, summary, missingDatabases, lines } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.interrupted.add(summary.id);
+    await expect(manager.open({ rootPath: ROOT })).resolves.toMatchObject({ id: summary.id });
+    expect(lines).toEqual([`Interrupted restore undone: workspace=${summary.id}`]);
+  });
+
+  it('without a replaced database the open still answers the missing database', async () => {
+    const { manager, backups, summary, missingDatabases, lines } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    await expect(manager.open({ rootPath: ROOT })).rejects.toMatchObject({ code: 'workspace_database_missing' });
+    expect(backups.calls.some((call) => call.method === 'recoverInterruptedRestore')).toBe(true);
+    expect(lines).toEqual([]);
+  });
+
+  it('a failing recovery is logged without a path and the database counts as missing', async () => {
+    const { manager, backups, summary, missingDatabases, lines } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.failures.set('recoverInterruptedRestore', new Error(`EBUSY rename '${ROOT}'`));
+    await expect(manager.open({ rootPath: ROOT })).rejects.toMatchObject({ code: 'workspace_database_missing' });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('Interrupted restore could not be undone');
+    expect(lines[0]).not.toContain(ROOT);
+  });
+
+  it('the listing undoes it first and answers the database as existing', async () => {
+    const { manager, backups, summary, missingDatabases } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    expect((await manager.listBackups({ workspace: { id: summary.id }, extraDirectory: null })).databaseExists).toBe(
+      false,
+    );
+    backups.interrupted.add(summary.id);
+    const listing = await manager.listBackups({ workspace: { id: summary.id }, extraDirectory: null });
+    expect(listing.databaseExists).toBe(true);
+    expect(listing.backups[0]!.sameLineage).toBe(true);
+  });
+
+  it('a remove undoes it first and makes the final backup', async () => {
+    const { manager, backups, summary, missingDatabases } = await closedWorkspace();
+    missingDatabases.add(summary.id);
+    backups.interrupted.add(summary.id);
+    await manager.remove({ id: summary.id, trashFolder: false });
+    expect(backups.calls.some((call) => call.method === 'snapshotClosed')).toBe(true);
+  });
 });
 
 describe('listBackups', () => {
@@ -354,6 +468,53 @@ describe('listBackups', () => {
     backups.directories.set(`${DIRECTORY}/`, backups.directories.get(DIRECTORY)!);
     const listing = await manager.listBackups({ workspace: { id: summary.id }, extraDirectory: `${DIRECTORY}/` });
     expect(listing.backups).toHaveLength(1);
+  });
+
+  it('answers whether the local database exists, open, closed or missing', async () => {
+    const { manager, summary, missingDatabases } = await closedWorkspace();
+    const list = () => manager.listBackups({ workspace: { id: summary.id }, extraDirectory: null });
+    expect((await list()).databaseExists).toBe(true);
+    missingDatabases.add(summary.id);
+    expect((await list()).databaseExists).toBe(false);
+    await manager.open({ rootPath: ROOT, startEmpty: true });
+    expect((await list()).databaseExists).toBe(true);
+  });
+
+  it('a failing database check counts as an existing database', async () => {
+    const { manager, host, summary } = await closedWorkspace();
+    host.databaseExists = async () => {
+      throw new Error('EPERM');
+    };
+    const listing = await manager.listBackups({ workspace: { id: summary.id }, extraDirectory: null });
+    expect(listing.databaseExists).toBe(true);
+  });
+
+  it('a listing asked while a restore is queued reads the database after it', async () => {
+    const { manager, backups, summary, lineageId } = await closedWorkspace();
+    backups.stagedFacts.set('good', facts({ workspaceId: summary.id, lineageId }));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const stageRestore = backups.stageRestore.bind(backups);
+    backups.stageRestore = async (workspaceId, source, signal) => {
+      await held;
+      return stageRestore(workspaceId, source, signal);
+    };
+    const order: string[] = [];
+    const restore = manager.restore({ rootPath: ROOT, source: regular('good') }).then(() => order.push('restore'));
+    const listing = manager
+      .listBackups({ workspace: { id: summary.id }, extraDirectory: null })
+      .then((answer) => {
+        order.push('listing');
+        return answer;
+      });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(order).toEqual([]);
+    expect(backups.calls.some((call) => call.method === 'recoverInterruptedRestore')).toBe(true);
+    release();
+    await restore;
+    expect((await listing).databaseExists).toBe(true);
+    expect(order).toEqual(['restore', 'listing']);
+    expect(manager.current()?.id).toBe(summary.id);
   });
 
   it('an unknown id is refused', async () => {

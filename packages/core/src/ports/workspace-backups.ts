@@ -94,6 +94,13 @@ export interface StagedRestore {
    */
   revert(): Promise<void>;
   /**
+   * Ends a resolved `install()` whose database opened: the databases earlier restores replaced are pruned to the
+   * newest few, always keeping the one this install replaced. `revert()` does nothing afterwards.
+   *
+   * @returns resolves once pruned; best effort, never rejects
+   */
+  commit(): Promise<void>;
+  /**
    * Removes the copy; never rejects.
    *
    * @returns resolves once it is gone
@@ -137,6 +144,16 @@ export interface WorkspaceBackups {
    * @throws InvalidOperationError with `BACKUP_UNREADABLE_MESSAGE` when the copy fails
    */
   stageRestore(workspaceId: string, source: BackupSource, signal: AbortSignal): Promise<StagedRestore>;
+  /**
+   * Undoes a restore that a crash cut off between moving the database aside and putting the copy in place: when the
+   * local database file is missing and a database replaced by a restore is beside it, the newest such one is moved
+   * back with its side files. Must never run while an install or revert of the workspace runs.
+   *
+   * @param workspaceId the workspace
+   * @returns true when a replaced database was moved back
+   * @throws BackupError `backup_failed` when the move failed; nothing was moved then
+   */
+  recoverInterruptedRestore(workspaceId: string): Promise<boolean>;
   /**
    * The place the regular backups of a workspace go to.
    *

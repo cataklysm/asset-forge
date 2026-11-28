@@ -7,7 +7,10 @@ import { SIDE_FILE_SUFFIXES } from './database-snapshot.js';
 /**
  * Puts a staged copy in place of a workspace database. The current database is moved aside with its side files as
  * `<database file name>.replaced-<yyyymmddThhmmssZ>` (plus `-2`, `-3`, ... when that stamp is taken) and the same
- * suffix, so it is never lost; the newest `REPLACED_KEEP_COUNT` sets are kept.
+ * suffix, so it is never lost; once the restored database opened, the newest `REPLACED_KEEP_COUNT` sets are kept.
+ * Every move puts the side files first and the main file last, so a main file at the live name always has its side
+ * files beside it; a swap cut off by a crash leaves the live name empty, and `recoverReplacedDatabase` moves the
+ * newest set back.
  */
 
 /** The file operation the swap uses; tests inject a failing one. */
@@ -79,8 +82,8 @@ export function replacedPattern(databaseFileName: string): RegExp {
  * @param stagedPath the checked copy in the same directory
  * @param now the time of the replacement
  * @param fileSystem the rename to use; the real one by default
- * @returns the name of the replaced set this install created, once the copy is the live database and old replaced sets
- *   were pruned; null when there was nothing to move aside
+ * @returns the name of the replaced set this install created, once the copy is the live database; null when there was
+ *   nothing to move aside. Old sets are not pruned here: `pruneReplaced` runs once the restored database opened.
  * @throws BackupError `backup_failed` when a rename failed
  */
 export async function installDatabase(
@@ -98,22 +101,25 @@ export async function installDatabase(
     await moveBack(databaseFilePath, target, moved, fileSystem);
     throw new BackupError('backup_failed', { cause: error });
   }
-  const created = moved.length > 0 ? targetName : null;
-  await pruneReplaced(databaseFilePath, created);
-  return created;
+  return moved.length > 0 ? targetName : null;
 }
 
 /**
  * Undoes an install: removes the installed database with its side files and renames the set the install moved aside
- * back to the live names. No connection may be open on the database. A missing file is not an error, so a second call
- * does nothing; no other replaced set is touched.
+ * back to the live names, side files first and the main file last. No connection may be open on the database. A
+ * missing file is not an error, so a second call does nothing; no other replaced set is touched.
  *
  * @param databaseFilePath the live database file
  * @param replacedSetName the name of the set the install created; null when it replaced nothing
+ * @param fileSystem the rename to use; the real one by default
  * @returns resolves once the original database is back, or no database is left when there was none
  * @throws BackupError `backup_failed` when a file could not be removed or renamed for another reason than being gone
  */
-export async function revertInstall(databaseFilePath: string, replacedSetName: string | null): Promise<void> {
+export async function revertInstall(
+  databaseFilePath: string,
+  replacedSetName: string | null,
+  fileSystem: SwapFileSystem = { rename },
+): Promise<void> {
   let failure: unknown = null;
   for (const suffix of MOVE_ORDER) {
     try {
@@ -124,15 +130,40 @@ export async function revertInstall(databaseFilePath: string, replacedSetName: s
   }
   if (replacedSetName !== null) {
     const target = join(dirname(databaseFilePath), replacedSetName);
-    for (const suffix of [...MOVE_ORDER].reverse()) {
+    for (const suffix of MOVE_ORDER) {
       try {
-        await rename(target + suffix, databaseFilePath + suffix);
+        await fileSystem.rename(target + suffix, databaseFilePath + suffix);
       } catch (error) {
         if (!isMissing(error)) failure ??= error;
       }
     }
   }
   if (failure !== null) throw new BackupError('backup_failed', { cause: failure });
+}
+
+/**
+ * Undoes a swap that a crash cut off: when the live database file is missing and a replaced set with its main file
+ * exists, the newest such set is moved back to the live names, side files first and the main file last; a side file
+ * already at the live name is replaced only by one of the set. All or nothing: a failed rename moves the moved files
+ * back to the set. No install may run at the same time; the caller serialises it with every install and revert.
+ *
+ * @param databaseFilePath the live database file
+ * @param fileSystem the rename to use; the real one by default
+ * @returns true when a set was moved back; false when the live file exists or no set has a main file
+ * @throws BackupError `backup_failed` when a rename failed; the set keeps its name then
+ */
+export async function recoverReplacedDatabase(
+  databaseFilePath: string,
+  fileSystem: SwapFileSystem = { rename },
+): Promise<boolean> {
+  const directory = dirname(databaseFilePath);
+  const names = await namesIn(directory);
+  const databaseFileName = basename(databaseFilePath);
+  if (names.includes(databaseFileName)) return false;
+  const newest = replacedSets(databaseFileName, names).find((set) => names.includes(set.name));
+  if (newest === undefined) return false;
+  await moveAside(join(directory, newest.name), databaseFilePath, fileSystem);
+  return true;
 }
 
 /**
@@ -146,24 +177,25 @@ function isMissing(error: unknown): boolean {
 }
 
 /**
- * Moves the existing files of the database aside, side files first. A failure moves the moved ones back.
+ * Moves the existing files of one database name to another in the same directory, side files first and the main file
+ * last: the live database aside, or a replaced set back. A failure moves the moved ones back.
  *
- * @param databaseFilePath the live database file
- * @param target the replaced name (main file) in the same directory
+ * @param sourcePath the main file of the names to move
+ * @param targetPath the main file of the names to move to
  * @param fileSystem the rename to use
  * @returns the suffixes that were moved
  * @throws BackupError `backup_failed` when a rename failed; nothing is moved then
  */
-async function moveAside(databaseFilePath: string, target: string, fileSystem: SwapFileSystem): Promise<string[]> {
-  const present = new Set(await namesIn(dirname(databaseFilePath)));
+async function moveAside(sourcePath: string, targetPath: string, fileSystem: SwapFileSystem): Promise<string[]> {
+  const present = new Set(await namesIn(dirname(sourcePath)));
   const moved: string[] = [];
   for (const suffix of MOVE_ORDER) {
-    if (!present.has(basename(databaseFilePath) + suffix)) continue;
+    if (!present.has(basename(sourcePath) + suffix)) continue;
     try {
-      await fileSystem.rename(databaseFilePath + suffix, target + suffix);
+      await fileSystem.rename(sourcePath + suffix, targetPath + suffix);
       moved.push(suffix);
     } catch (error) {
-      await moveBack(databaseFilePath, target, moved, fileSystem);
+      await moveBack(sourcePath, targetPath, moved, fileSystem);
       throw new BackupError('backup_failed', { cause: error });
     }
   }
@@ -171,25 +203,25 @@ async function moveAside(databaseFilePath: string, target: string, fileSystem: S
 }
 
 /**
- * Moves replaced files back to the live name, in the reverse order; a failure is swallowed so the others still go.
+ * Moves moved files back to their source name, in the reverse order; a failure is swallowed so the others still go.
  *
- * @param databaseFilePath the live database file
- * @param target the replaced name (main file)
+ * @param sourcePath the main file of the names they came from
+ * @param targetPath the main file of the names they were moved to
  * @param moved the suffixes that were moved
  * @param fileSystem the rename to use
  * @returns resolves once every move back was tried
  */
 async function moveBack(
-  databaseFilePath: string,
-  target: string,
+  sourcePath: string,
+  targetPath: string,
   moved: string[],
   fileSystem: SwapFileSystem,
 ): Promise<void> {
   for (const suffix of [...moved].reverse()) {
     try {
-      await fileSystem.rename(target + suffix, databaseFilePath + suffix);
+      await fileSystem.rename(targetPath + suffix, sourcePath + suffix);
     } catch {
-      // The file keeps its replaced name and is still beside the database; nothing is deleted.
+      // The file keeps the name it was moved to and is still beside the database; nothing is deleted.
     }
   }
 }

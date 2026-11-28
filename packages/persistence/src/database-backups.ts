@@ -19,7 +19,7 @@ import {
   restoreTemporaryName,
   snapshotClosedDatabase,
 } from './database-snapshot.js';
-import { installDatabase, revertInstall } from './database-swap.js';
+import { installDatabase, pruneReplaced, recoverReplacedDatabase, revertInstall } from './database-swap.js';
 
 /** The options of `createDatabaseBackups`. */
 export interface DatabaseBackupsOptions {
@@ -50,7 +50,10 @@ export interface DatabaseBackupsOptions {
 }
 
 /** The database side of the workspace backup. */
-export type DatabaseBackups = Pick<WorkspaceBackups, 'snapshotClosed' | 'localLineage' | 'listLocal'> & {
+export type DatabaseBackups = Pick<
+  WorkspaceBackups,
+  'snapshotClosed' | 'localLineage' | 'listLocal' | 'recoverInterruptedRestore'
+> & {
   /**
    * Copies a backup into the local database directory of a workspace and checks it there.
    *
@@ -76,6 +79,7 @@ export function createDatabaseBackups(options: DatabaseBackupsOptions): Database
     localLineage: async (workspaceId) => readLineage(options.databaseFilePathOf(workspaceId)),
     listLocal: (workspaceId) => listPreMigrationBackups(options.databaseFilePathOf(workspaceId)),
     stageRestore: (workspaceId, source, signal) => stageRestore(options, workspaceId, source, signal),
+    recoverInterruptedRestore: (workspaceId) => recoverReplacedDatabase(options.databaseFilePathOf(workspaceId)),
   };
 }
 
@@ -199,7 +203,22 @@ function stagedRestore(
     install: () => installChecked(databaseFilePath, stagedPath, facts, now(), state),
     discard: () => removeAfterCheck(stagedPath),
     revert: () => revertOnce(databaseFilePath, state),
+    commit: () => commitOnce(databaseFilePath, state),
   };
+}
+
+/**
+ * Ends a resolved install once its database opened: prunes the replaced sets, keeping the one it created; a later
+ * revert does nothing. Does nothing before a resolved install.
+ *
+ * @param databaseFilePath the live database file
+ * @param state the install state
+ * @returns resolves once pruned; never rejects
+ */
+async function commitOnce(databaseFilePath: string, state: InstallState): Promise<void> {
+  if (!state.installed) return;
+  state.installed = false;
+  await pruneReplaced(databaseFilePath, state.replacedSetName);
 }
 
 /**

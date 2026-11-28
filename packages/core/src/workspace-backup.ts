@@ -22,6 +22,8 @@ interface BackupSession {
   hasBackup: boolean;
   /** Settles once `hasBackup` was looked up in the place; never rejects. */
   lineageCheck: Promise<void>;
+  /** Counts the changes of the place; a lookup or backup that began before the last change sets no `hasBackup`. */
+  placeGeneration: number;
   /** Set once the session is being ended; no new attempt starts then. */
   ending: boolean;
   /** The handle of the hourly timer; null while none is armed. */
@@ -87,12 +89,26 @@ export class WorkspaceBackupService {
       baseline: input.database.changeCount(),
       hasBackup: input.hasSameLineageBackup ?? false,
       lineageCheck: Promise.resolve(),
+      placeGeneration: 0,
       ending: false,
       timer: null,
     };
     if (input.hasSameLineageBackup === undefined) session.lineageCheck = checkLineage(this.host, session);
     this.session = session;
     this.arm(session);
+  }
+
+  /**
+   * Tells the open session that its backup place changed: whether the new place holds a backup of the lineage is
+   * looked up again in the background, and until it is known the closing backup waits for it. A backup still
+   * running into the old place no longer counts for the new one.
+   */
+  placeChanged(): void {
+    const session = this.session;
+    if (session === null || session.ending) return;
+    session.placeGeneration++;
+    session.hasBackup = false;
+    session.lineageCheck = checkLineage(this.host, session);
   }
 
   /**
@@ -234,10 +250,11 @@ export class WorkspaceBackupService {
       snapshotPhase: Promise.resolve(),
     } as RunningAttempt;
     const { controller } = attempt;
+    const generation = session.placeGeneration;
     const takeSnapshot = (signal: AbortSignal) => session.database.snapshot({ signal });
     const onSnapshotPhase = (settled: Promise<void>) => (attempt.snapshotPhase = settled);
     attempt.result = writeBackup(this.host, session.summary, takeSnapshot, controller.signal, onSnapshotPhase).then(
-      (changeCount) => this.settle(session, attempt, () => this.succeeded(session, changeCount)),
+      (changeCount) => this.settle(session, attempt, () => this.succeeded(session, changeCount, generation)),
       (error: unknown) => this.settle(session, attempt, () => failedAttempt(this.host, session.summary.id, error)),
     );
     this.running = attempt;
@@ -262,15 +279,19 @@ export class WorkspaceBackupService {
   }
 
   /**
-   * The record of a successful backup; the session counts from its change count on.
+   * The record of a successful backup; the session counts from its change count on. A backup written into a place
+   * that changed meanwhile moves neither the baseline nor `hasBackup`, so the new place still gets one.
    *
    * @param session the session
    * @param changeCount the change count the snapshot was taken at
+   * @param generation the place generation when the backup started
    * @returns the attempt
    */
-  private succeeded(session: BackupSession, changeCount: number): BackupAttempt {
-    session.baseline = changeCount;
-    session.hasBackup = true;
+  private succeeded(session: BackupSession, changeCount: number, generation: number): BackupAttempt {
+    if (session.placeGeneration === generation) {
+      session.baseline = changeCount;
+      session.hasBackup = true;
+    }
     return succeededAttempt(this.host);
   }
 
@@ -379,17 +400,26 @@ export class WorkspaceBackupService {
  * @returns resolves once looked up; never rejects
  */
 async function checkLineage(host: WorkspaceHost, session: BackupSession): Promise<void> {
+  const generation = session.placeGeneration;
+  if (await placeHoldsLineage(host, session) && session.placeGeneration === generation) session.hasBackup = true;
+}
+
+/**
+ * Whether the place of a session holds a backup of its database's lineage. Any failure counts as yes.
+ *
+ * @param host gives the backup port
+ * @param session the session
+ * @returns true when it holds one, the database has no lineage, or the lookup failed; never rejects
+ */
+async function placeHoldsLineage(host: WorkspaceHost, session: BackupSession): Promise<boolean> {
   try {
     const lineageId = (await session.database.meta.get())?.lineageId ?? '';
-    if (lineageId === '') {
-      session.hasBackup = true; // Without a lineage there is nothing to look for.
-      return;
-    }
+    if (lineageId === '') return true; // Without a lineage there is nothing to look for.
     const location = await host.backups.locationOf(session.summary);
     const shortId = lineageShortId(lineageId);
     const names = (await host.backups.list(location.directory)).map((file) => parseBackupName(file.name));
-    if (names.some((parsed) => parsed?.lineageShortId === shortId)) session.hasBackup = true;
+    return names.some((parsed) => parsed?.lineageShortId === shortId);
   } catch {
-    session.hasBackup = true;
+    return true;
   }
 }

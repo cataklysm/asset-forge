@@ -7,7 +7,14 @@ export {
   type DatabaseBackupsOptions,
   type RevertibleStagedRestore,
 } from './database-backups.js';
-export { installDatabase, pruneReplaced, replacedName, revertInstall, type SwapFileSystem } from './database-swap.js';
+export {
+  installDatabase,
+  pruneReplaced,
+  recoverReplacedDatabase,
+  replacedName,
+  revertInstall,
+  type SwapFileSystem,
+} from './database-swap.js';
 export { type BackupOptions } from './migrate-with-backup.js';
 export {
   BACKUP_CHECK_TIMEOUT_MS,

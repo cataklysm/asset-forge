@@ -7,6 +7,7 @@ import {
   WorkspaceDuplicateError,
   WorkspaceMismatchError,
 } from './errors.js';
+import { localDatabaseExists } from './local-database.js';
 import { sweepTrash } from './trash-sweep.js';
 import type { Storage } from './ports/storage.js';
 import type { WorkspaceDatabase } from './ports/workspace-database.js';
@@ -73,7 +74,8 @@ export async function rejectCopy(host: WorkspaceHost, id: string, rootPath: stri
  * @param storage the storage of the workspace folder
  * @param manifest the checked manifest
  * @param rootPath the folder
- * @param options `startEmpty` lets the open create a missing database; without it a missing one is refused
+ * @param options `startEmpty` lets the open create a missing database; without it a missing one is refused. A
+ *   restore a crash cut off is undone first either way, so its database is opened rather than a new one.
  * @returns the open workspace, already written to the registry
  * @throws `WorkspaceDatabaseMissingError` when the local database is missing and `startEmpty` is not set
  */
@@ -84,7 +86,8 @@ export async function openWorkspaceDatabase(
   rootPath: string,
   options: { startEmpty: boolean },
 ): Promise<OpenWorkspace> {
-  if (!options.startEmpty && !(await host.databaseExists(manifest.id))) throw new WorkspaceDatabaseMissingError();
+  const exists = await localDatabaseExists(host, manifest.id); // Also undoes a restore a crash cut off.
+  if (!options.startEmpty && !exists) throw new WorkspaceDatabaseMissingError();
   const database = await host.openDatabase(manifest.id);
   try {
     return await prepareWorkspace(host, storage, database, manifest, rootPath);
