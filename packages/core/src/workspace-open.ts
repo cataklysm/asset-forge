@@ -1,4 +1,4 @@
-import type { WorkspaceManifest, WorkspaceSummary } from '@assetforge/contracts';
+import { DATABASE_FOREIGN_MESSAGE, type WorkspaceManifest, type WorkspaceSummary } from '@assetforge/contracts';
 import { recoverFileMoves } from './file-move-recovery.js';
 import { ensureBuiltInAssetTypes } from './asset-types.js';
 import {
@@ -152,7 +152,7 @@ async function claimDatabase(database: WorkspaceDatabase, manifest: WorkspaceMan
     return;
   }
   if (meta.id !== manifest.id) {
-    throw new WorkspaceMismatchError(`Database belongs to workspace ${meta.id}, but the manifest says ${manifest.id}`);
+    throw new WorkspaceMismatchError(DATABASE_FOREIGN_MESSAGE);
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkspaceManifestSchema } from '@assetforge/contracts';
+import { DATABASE_FOREIGN_MESSAGE, WorkspaceManifestSchema } from '@assetforge/contracts';
 import {
   DirectoryNotEmptyError,
   InvalidManifestError,
@@ -255,7 +255,10 @@ describe('WorkspaceManager lifecycle', () => {
       lineageId: '',
     };
     db.closed = false;
-    await expect(manager.open({ rootPath: ROOT })).rejects.toBeInstanceOf(WorkspaceMismatchError);
+    const failure = await manager.open({ rootPath: ROOT }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WorkspaceMismatchError);
+    expect((failure as Error).message).toBe(DATABASE_FOREIGN_MESSAGE);
+    expect((failure as Error).message).not.toContain(created.id);
     expect(manager.current()).toBeNull();
     expect(db.closed).toBe(true);
     expect(await host.registry.list()).toHaveLength(1);
