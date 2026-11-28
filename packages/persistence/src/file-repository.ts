@@ -11,7 +11,18 @@ import { and, asc, count, desc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { countQuery, fileListWhere, live, pageQuery, trashed } from './file-list.js';
 import { clearCoverOutside, toRecordWithTags, toRecords } from './file-records.js';
-import { file, fileAnalysis, fileAnalysisProposal, fileMove, fileOrigin, filePurge, fileTag, job } from './schema.js';
+import {
+  file,
+  fileAnalysis,
+  fileAnalysisProposal,
+  fileCaption,
+  fileCaptionProposal,
+  fileMove,
+  fileOrigin,
+  filePurge,
+  fileTag,
+  job,
+} from './schema.js';
 import { assetOfFile, reindexAssets } from './search-index.js';
 import { dropUnusedTags } from './tag-links.js';
 
@@ -305,7 +316,7 @@ async function listFiles(database: BetterSQLite3Database, query: FileQuery): Pro
 }
 
 /**
- * Deletes a trashed or failed file with its tags, analysis, proposal and jobs, and leaves a tombstone for a trashed
+ * Deletes a trashed or failed file with its tags, analysis, proposal, caption, caption proposal and jobs, and leaves a tombstone for a trashed
  * one, in one transaction.
  *
  * @param database the workspace database
@@ -344,6 +355,8 @@ async function purge(database: BetterSQLite3Database, id: string, purgedAt: stri
     );
     transaction.delete(fileAnalysis).where(eq(fileAnalysis.fileId, id)).run();
     transaction.delete(fileAnalysisProposal).where(eq(fileAnalysisProposal.fileId, id)).run();
+    transaction.delete(fileCaption).where(eq(fileCaption.fileId, id)).run();
+    transaction.delete(fileCaptionProposal).where(eq(fileCaptionProposal.fileId, id)).run();
     transaction.delete(job).where(eq(job.fileId, id)).run();
     const left = assetOfFile(transaction, id);
     transaction.delete(file).where(eq(file.id, id)).run();

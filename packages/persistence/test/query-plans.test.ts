@@ -154,6 +154,48 @@ describe('query plans', () => {
     expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
   });
 
+  test('the caption filters and the record reads reach the caption tables by key', async () => {
+    const fileId = uuid(30);
+    await db.files.insertPending({
+      id: fileId,
+      storageId: STORAGE_ID,
+      originalName: 'a.png',
+      relativePath: `inbox/${fileId}/a.png`,
+      mimeType: 'image/png',
+      importedAt: T0,
+      kind: 'image',
+    });
+    await db.files.markComplete(fileId, { sizeBytes: 1, sha256: 'a'.repeat(64), width: null, height: null });
+    await db.captions.saveManual({ fileId, text: 'hand', baseUpdatedAt: null, now: T0 });
+    const record = { providerName: 'Local', model: 'vision-1', promptName: 'Default' };
+    await db.captions.applyJobResult({ fileId, text: 'proposed', record, force: true, now: T0 });
+
+    const filters = [{ caption: 'missing' }, { caption: 'present' }, { hasCaptionProposal: true }] as const;
+    for (const filter of filters) {
+      const statements = await ranSelects(() =>
+        db.files.list({ scope: { kind: 'all' }, ...filter, offset: 0, limit: 100 }),
+      );
+      const captionStatements = statements.filter((statement) => /file_caption/.test(statement.source));
+      expect(captionStatements.length).toBeGreaterThan(0);
+      for (const statement of captionStatements) {
+        expect(planOf(statement).filter((line) => /^SCAN file_caption/.test(line))).toEqual([]);
+      }
+    }
+  });
+
+  test('the caption target reader reaches the caption table and the jobs by key', async () => {
+    const statements = await ranSelects(() =>
+      db.captionTargets.page({
+        target: { kind: 'files', fileIds: [uuid(10), uuid(11)] },
+        mimeTypes: PREVIEWABLE_MIME_TYPES,
+        afterId: null,
+        limit: 500,
+      }),
+    );
+    expect(statements).toHaveLength(1);
+    expect(planOf(statements[0]!).filter((line) => line.startsWith('SCAN '))).toEqual([]);
+  });
+
   test('clearing a cover and a prompt version reach their rows through an index', () => {
     const cover = handle.prepare('explain query plan update asset set cover_file_id = null where cover_file_id = ?');
     expect((cover.all(uuid(10)) as { detail: string }[]).map((row) => row.detail)).toEqual([

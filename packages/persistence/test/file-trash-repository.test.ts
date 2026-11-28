@@ -338,6 +338,47 @@ describe('file trash repository', () => {
     await expect(db.files.get(kept)).resolves.toMatchObject({ id: kept });
   });
 
+  /** A manual caption with a waiting proposal on the file. */
+  async function captionWithProposal(fileId: string): Promise<void> {
+    await db.captions.saveManual({ fileId, text: 'hand', baseUpdatedAt: null, now: TS });
+    const record = { providerName: 'Local', model: 'vision-1', promptName: 'Default' };
+    await db.captions.applyJobResult({ fileId, text: 'proposed', record, force: true, now: TS });
+  }
+
+  test('purge deletes the caption and the proposal', async () => {
+    const doomed = await addFile('doomed.png', { assetId: PUMP, role: 'reference' });
+    const kept = await addFile('kept.png');
+    await captionWithProposal(doomed);
+    await captionWithProposal(kept);
+    await trash(doomed);
+
+    // Without the cascade, so the purge's own deletes are what removes the rows.
+    handle.pragma('foreign_keys = OFF');
+    try {
+      await expect(db.files.purge(doomed, '2026-01-01T00:00:00.000Z')).resolves.toBe(true);
+    } finally {
+      handle.pragma('foreign_keys = ON');
+    }
+    expect(countOf('file_caption', doomed)).toBe(0);
+    expect(countOf('file_caption_proposal', doomed)).toBe(0);
+    expect(countOf('file_caption', kept)).toBe(1);
+    expect(countOf('file_caption_proposal', kept)).toBe(1);
+  });
+
+  test('trash and restore keep the caption and the proposal', async () => {
+    const f = await addFile('f.png', { assetId: PUMP, role: 'reference' });
+    await captionWithProposal(f);
+    const before = await db.captions.get(f);
+
+    await trash(f);
+    expect(await db.captions.get(f)).toEqual(before);
+    expect(await db.files.get(f)).toMatchObject({ captionOrigin: 'manual', hasCaptionProposal: true });
+
+    await restore(f, { assetId: PUMP, role: 'reference' });
+    expect(await db.captions.get(f)).toEqual(before);
+    expect(await db.files.get(f)).toMatchObject({ captionOrigin: 'manual', hasCaptionProposal: true });
+  });
+
   test('purge is refused while a generation of the file runs and deletes nothing', async () => {
     const f = await addFile('source.png', { assetId: PUMP, role: 'reference' });
     const running = newId();
