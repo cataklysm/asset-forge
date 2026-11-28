@@ -320,6 +320,9 @@ describe('image captions acceptance', () => {
     });
     const filterTarget = { kind: 'fileFilter' as const, filter: { scope: allFiles, caption: 'missing' as const } };
     expect(await h.ok('captions:preview', { target: filterTarget, force: false })).toMatchObject({ toCaption: 1 });
+    // The asset filter reaches the reader: every file is in the inbox, so none belongs to an asset.
+    const assetFilterTarget = { ...filterTarget, filter: { ...filterTarget.filter, asset: {} } };
+    expect(await h.ok('captions:preview', { target: assetFilterTarget, force: false })).toMatchObject({ toCaption: 0 });
     const succeeded = (await h.ok('jobs:summary', {})).succeeded;
     expect(await h.ok('captions:enqueue', { ...start, force: false })).toEqual({
       enqueued: 1,

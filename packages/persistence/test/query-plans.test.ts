@@ -154,6 +154,36 @@ describe('query plans', () => {
     expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
   });
 
+  test('the asset filter of the file list reads the matching assets once and the tags by key', async () => {
+    for (const name of ['metal', 'sharp']) {
+      handle
+        .prepare('insert into tag (id, name, display_name, created_at) values (?, ?, ?, ?)')
+        .run(uuid(name === 'metal' ? 40 : 41), name, name, T0);
+    }
+    const statements = await ranSelects(() =>
+      db.files.list({
+        scope: { kind: 'all' },
+        asset: { status: 'draft', query: 'iron', tagNames: ['metal'] },
+        tagNames: ['sharp'],
+        offset: 0,
+        limit: 100,
+      }),
+    );
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    // The asset ids are a list subquery read once and the files of those assets are reached through an index; the
+    // tag links are looked up by key, never scanned for every file row.
+    expect(lines.filter((line) => /^SCAN (file|asset|file_tag|asset_tag)\b/.test(line))).toEqual([]);
+    expect(lines.some((line) => /^LIST SUBQUERY/.test(line))).toBe(true);
+    expect(lines.some((line) => /^SEARCH file USING INDEX/.test(line))).toBe(true);
+    expect(lines.filter((line) => /(file_tag|asset_tag)/.test(line)).every((line) => /^SEARCH/.test(line))).toBe(true);
+    // Expected: the files are reached per matching asset through file_asset_id_status_idx, which holds no import
+    // time, so `order by imported_at desc, id desc` over the files of all matching assets needs one temporary sort.
+    // It covers only the files of the matching assets, never the whole file table.
+    expect(lines.filter((line) => line.includes('TEMP B-TREE'))).toEqual(['USE TEMP B-TREE FOR ORDER BY']);
+  });
+
   test('the caption filters and the record reads reach the caption tables by key', async () => {
     const fileId = uuid(30);
     await db.files.insertPending({

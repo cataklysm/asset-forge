@@ -1,5 +1,6 @@
 import { searchWords, type AssetQuery } from '@assetforge/core';
 import { sql, type SQL } from 'drizzle-orm';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { assetFilter } from './asset-filters.js';
 import { qualified } from './qualified.js';
 import { asset, assetSearchMap } from './schema.js';
@@ -9,6 +10,9 @@ import type { IndexTransaction } from './search-index.js';
 
 /** The filters of an asset list without the page. */
 type AssetListFilter = Omit<AssetQuery, 'limit' | 'offset'>;
+
+/** A handle that can read, enough to build the search statements: the database or a transaction on it. */
+type SearchReader = Pick<BetterSQLite3Database, 'select'>;
 
 /** A search: the list query with its search words. */
 type AssetSearch = AssetQuery & { words: string[] };
@@ -30,7 +34,7 @@ export function matchExpression(words: readonly string[]): string {
  * @param filter the list filters with the search words
  * @returns the clause; null when a requested tag does not exist
  */
-function searchFrom(transaction: IndexTransaction, filter: AssetListFilter & { words: readonly string[] }): SQL | null {
+function searchFrom(transaction: SearchReader, filter: AssetListFilter & { words: readonly string[] }): SQL | null {
   const listFilter = assetFilter(transaction, filter);
   if (listFilter === null) return null;
   const andFilter = listFilter.where === undefined ? sql`` : sql` and ${listFilter.where}`;
@@ -48,7 +52,7 @@ function searchFrom(transaction: IndexTransaction, filter: AssetListFilter & { w
  * @param filter the list filters
  * @returns the statement; null when a requested tag does not exist
  */
-export function matchingAssetIds(transaction: IndexTransaction, filter: AssetListFilter): SQL | null {
+export function matchingAssetIds(transaction: SearchReader, filter: AssetListFilter): SQL | null {
   const words = filter.query === undefined ? [] : searchWords(filter.query);
   if (words.length > 0) {
     const from = searchFrom(transaction, { ...filter, words });

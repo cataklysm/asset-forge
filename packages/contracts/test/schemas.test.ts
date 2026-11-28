@@ -63,6 +63,7 @@ describe('FileRecordSchema', () => {
       id: uuid,
       storageId: uuid,
       assetId: null,
+      assetName: null,
       role: null,
       originalName: 'a.png',
       relativePath: 'files/a.png',
@@ -89,6 +90,8 @@ describe('FileRecordSchema', () => {
       trashedRole: null,
     };
     expect(FileRecordSchema.parse(record)).toEqual(record);
+    const { assetName: _a, ...withoutAssetName } = record;
+    expect(() => FileRecordSchema.parse(withoutAssetName)).toThrow();
     const { kind: _k, ...withoutKind } = record;
     expect(() => FileRecordSchema.parse(withoutKind)).toThrow();
     const { previewable: _p, ...withoutPreviewable } = record;
@@ -104,6 +107,7 @@ describe('FileRecordSchema', () => {
       id: uuid,
       storageId: uuid,
       assetId: null,
+      assetName: null,
       role: null,
       originalName: 'a.png',
       relativePath: '.assetforge/trash/a.png',
@@ -149,6 +153,7 @@ describe('caption fields', () => {
     id: uuid,
     storageId: uuid,
     assetId: null,
+    assetName: null,
     role: null,
     originalName: 'a.png',
     relativePath: 'files/a.png',

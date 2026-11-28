@@ -414,6 +414,7 @@ function recordOf(run: ImportRun, state: RecordState): FileRecord {
     id: run.id,
     storageId: run.context.storageId,
     assetId: null,
+    assetName: null,
     role: null,
     originalName: run.source.name,
     relativePath: run.finalPath,

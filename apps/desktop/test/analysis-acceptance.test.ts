@@ -329,6 +329,9 @@ describe('phase 4b acceptance', () => {
       alreadyQueued: 0,
       notAnalysable: 0,
     });
+    // The asset filter reaches the reader: every file is in the inbox, so none belongs to an asset.
+    const ofAssets = { kind: 'fileFilter' as const, filter: { scope: { kind: 'all' as const }, asset: {} } };
+    expect(await h.ok('analysis:preview', { target: ofAssets, model: MOCK_MODEL })).toMatchObject({ analysable: 0 });
 
     const request = { target, model: MOCK_MODEL, mode: 'apply' as const, force: false };
     expect(await h.ok('analysis:enqueue', request)).toEqual({ enqueued: 3, skipped: NONE_SKIPPED });

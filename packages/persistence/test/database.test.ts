@@ -82,6 +82,7 @@ describe('workspace database', () => {
     expect(list.items[0]).toEqual({
       ...pending(1),
       assetId: null,
+      assetName: null,
       role: null,
       sizeBytes: null,
       sha256: null,

@@ -452,6 +452,7 @@ describe('file placement and moves', () => {
       ...before,
       relativePath: move(1).targetRelativePath,
       assetId: uuid(1),
+      assetName: 'Pump',
       role: 'reference',
     });
     await expect(db.files.get(fileId(1))).resolves.toEqual(committed);
