@@ -209,6 +209,33 @@ it('a save refused as changed keeps the text and shows the message', async () =>
   expect(within(section()).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
 });
 
+it('after a refused save the next Save sends the new base', async () => {
+  const user = userEvent.setup();
+  const file = fileRecord();
+  const { api, captions } = install({ [file.id]: { caption: aiCaption() } });
+  render(<Harness files={[file]} />);
+  await waitFor(() => expect(field().value).toBe('A red fox in the snow'));
+  // A caption job writes a new caption while the owner types.
+  const written = manualCaption('Written meanwhile');
+  captions.state.captions[file.id] = { caption: written, proposal: PROPOSAL };
+  await user.type(field(), '!');
+  await user.click(within(section()).getByRole('button', { name: 'Save' }));
+  expect((await within(section()).findByRole('alert')).textContent).toBe(CAPTION_CHANGED_MESSAGE);
+  // The base follows the stored caption (origin mark, proposal), the typed text and the message stay.
+  await within(section()).findByText('Manual');
+  await within(section()).findByRole('button', { name: 'Review caption' });
+  expect(field().value).toBe('A red fox in the snow!');
+  expect(within(section()).getByRole('alert').textContent).toBe(CAPTION_CHANGED_MESSAGE);
+
+  await user.click(within(section()).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(captions.state.captions[file.id]?.caption?.text).toBe('A red fox in the snow!'));
+  const saves = api.calls.filter((c) => c.channel === 'captions:save');
+  expect(saves.map((c) => (c.request as { baseUpdatedAt: string | null }).baseUpdatedAt)).toEqual([
+    '2026-01-01T00:00:00.000Z',
+    written.updatedAt,
+  ]);
+});
+
 it('the origin mark: AI in the AI colour with provider, model and prompt in the tooltip; Manual', async () => {
   const ai = fileRecord();
   install({ [ai.id]: { caption: aiCaption() } });

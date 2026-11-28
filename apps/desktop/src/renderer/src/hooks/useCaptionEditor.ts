@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
+  CAPTION_CHANGED_MESSAGE,
   canCarryCaption,
   type CaptionProposalView,
   type CaptionView,
@@ -7,12 +8,13 @@ import {
   type FileCaption,
   type FileRecord,
 } from '@assetforge/contracts';
-import { call, describeError } from '../api';
+import { ApiError, call, describeError } from '../api';
 import {
   initialCaptionState,
   isDirty,
   saveBase,
   withRead,
+  withRebased,
   withWritten,
   type CaptionEditorState,
 } from '../caption-editor-state';
@@ -87,8 +89,37 @@ async function readCaption(fileId: string, effects: EditorEffects): Promise<void
 }
 
 /**
- * Saves the text against the caption it started from; a refusal keeps the text and shows the message. Nothing is
- * sent while a save runs, before the caption was read or when the text is unchanged.
+ * After a save refused because the caption changed in the meantime: reads the stored caption and makes it the base of
+ * the next save, keeping the typed text and the message. A failed read leaves the old base.
+ *
+ * @param fileId the file
+ * @param effects the setter and the read counter
+ * @returns resolves once applied; never rejects
+ */
+async function rebase(fileId: string, effects: EditorEffects): Promise<void> {
+  const read = ++effects.reads.current;
+  try {
+    const loaded = await call('captions:get', { fileId });
+    if (effects.reads.current === read) forFile(effects, fileId, (state) => withRebased(state, loaded));
+  } catch {
+    // The message of the refusal stays; the next save is refused again and tries once more.
+  }
+}
+
+/**
+ * Whether a save was refused because the caption changed since the field was loaded.
+ *
+ * @param error what the save threw
+ * @returns true for that refusal
+ */
+function isChangedRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'invalid_operation' && error.message === CAPTION_CHANGED_MESSAGE;
+}
+
+/**
+ * Saves the text against the caption it started from; a refusal keeps the text and shows the message, and one as
+ * changed in the meantime also takes the stored caption as the new base. Nothing is sent while a save runs, before
+ * the caption was read or when the text is unchanged.
  *
  * @param state the state the save starts from
  * @param effects the setter and the read counter
@@ -105,6 +136,7 @@ async function saveCaption(state: CaptionEditorState, effects: EditorEffects): P
     forFile(effects, fileId, (current) => withWritten(current, loaded));
   } catch (error: unknown) {
     forFile(effects, fileId, (current) => ({ ...current, saving: false, error: describeError(error) }));
+    if (isChangedRefusal(error)) await rebase(fileId, effects);
   }
 }
 

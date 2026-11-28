@@ -70,6 +70,18 @@ export function withWritten(state: CaptionEditorState, loaded: FileCaption): Cap
 }
 
 /**
+ * A save was refused because the caption changed in the meantime and the stored one was read again: the base (stamp,
+ * origin mark, proposal) follows it, the typed text and the message stay, so the next Save is sent against it.
+ *
+ * @param state the editor's state
+ * @param loaded the caption and proposal read after the refusal
+ * @returns the new state
+ */
+export function withRebased(state: CaptionEditorState, loaded: FileCaption): CaptionEditorState {
+  return { ...state, loaded };
+}
+
+/**
  * The base of a save: the `updatedAt` of the caption the field started from.
  *
  * @param state the editor's state
