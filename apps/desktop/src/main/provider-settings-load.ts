@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { originOf, optionsFor, type ProviderEntry } from './provider-entry.js';
+import { isSameKeyOrigin, originOf, optionsFor, type ProviderEntry } from './provider-entry.js';
 import type { ProviderKeyFiles } from './provider-keys.js';
 import {
   corruptCopies,
@@ -63,7 +63,8 @@ function adoptLegacyKey(
   if (marker === null) return stored;
   const entry = stored.providers.find((provider) => provider.id === marker.id);
   if (keys.hasLegacyKey()) {
-    if (entry !== undefined && originOf(entry.baseUrl) === marker.origin) keys.moveLegacyKey(entry.id, marker.origin);
+    if (entry !== undefined && isSameKeyOrigin(entry.baseUrl, marker.origin))
+      keys.moveLegacyKey(entry.id, marker.origin);
     else if (degraded) return stored;
     else keys.removeLegacyKey();
   }

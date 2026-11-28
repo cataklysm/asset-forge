@@ -206,6 +206,19 @@ describe('provider store: upgrade and start', () => {
     expect(readSettings().adoptLegacyKey).toBeNull();
   });
 
+  it('adopts the legacy key when the marked entry differs from its origin only by a trailing dot', () => {
+    writeV2({
+      baseUrl: 'http://ollama.example.test.:11434',
+      marker: { id: PREPARED, origin: 'http://ollama.example.test:11434' },
+    });
+    writeLegacyKey();
+    const s = store();
+    expect(s.list().providers).toMatchObject([{ id: PREPARED, hasApiKey: true }]);
+    expect(s.apiKeyFor(PREPARED, 'http://ollama.example.test.:11434')).toBe(KEY);
+    expect(existsSync(legacyKeyFile())).toBe(false);
+    expect(readSettings().adoptLegacyKey).toBeNull();
+  });
+
   it('deletes the legacy key when the marked entry is gone', () => {
     writeV2({ baseUrl: 'http://192.168.1.20:11434', marker: { id: UNKNOWN, origin: 'http://192.168.1.20:11434' } });
     writeLegacyKey();
@@ -1675,6 +1688,22 @@ describe('provider store: key bound to its origin', () => {
     codec.encrypt = encrypt;
     expect(store().apiKeyFor(PREPARED, ORIGIN)).toBe(KEY);
     expect(stored()).toBe(encodeKeyPayload(ORIGIN, KEY));
+  });
+
+  it('keeps an unbound bare key usable across a trailing dot of the host', () => {
+    const host = 'http://ollama.example.test:11434';
+    const dotted = 'http://ollama.example.test.:11434';
+    writeV2({ baseUrl: host, marker: null });
+    writeKey(codec.encrypt(KEY));
+    const encrypt = codec.encrypt.bind(codec);
+    codec.encrypt = () => {
+      throw new Error('encrypt failed');
+    };
+    const s = store();
+    expect(s.apiKeyFor(PREPARED, host)).toBe(KEY);
+    codec.encrypt = encrypt;
+    expect(s.save(input({ id: PREPARED, name: 'O', baseUrl: dotted })).hasApiKey).toBe(true);
+    expect(s.apiKeyFor(PREPARED, dotted)).toBe(KEY);
   });
 
   it('still removes the key on an origin change through save, whatever its form', () => {
