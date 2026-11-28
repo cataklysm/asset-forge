@@ -3,6 +3,7 @@ import { useRef, type RefObject } from 'react';
 import {
   ACTIVE_JOB_STATUSES,
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   MAX_ATTEMPTS,
@@ -40,6 +41,7 @@ import {
 import { useProviders } from '../provider-context';
 import { retryIndex, slotAt, type PagedState, type Slot } from '../paged-list';
 import { BORDER, BUTTON_INLINE, ICON_BUTTON, ITEM_HOVER, MUTED } from '../ui';
+import { FileName, type FileLink } from './JobFileName';
 import { laneName } from './MoveJobsDialog';
 
 /** The statuses a job can be cancelled in. */
@@ -90,6 +92,8 @@ export interface JobTableProps {
   positionRef: { current: ViewHandle | null };
   onCancel(job: JobView): void;
   onRetryJob(job: JobView): void;
+  /** Which file names are links, and what following one does. */
+  fileLink: FileLink;
 }
 
 /**
@@ -128,7 +132,7 @@ interface JobRowsProps extends JobTableProps {
  * @returns the rows
  */
 function JobRows(props: JobRowsProps) {
-  const { viewKey, paged, total, restore, onRows, onRetry, positionRef, onCancel, onRetryJob } = props;
+  const { viewKey, paged, total, restore, onRows, onRetry, positionRef, onCancel, onRetryJob, fileLink } = props;
   const rows = useVirtualRows({
     scrollRef: props.scrollRef,
     total,
@@ -158,7 +162,7 @@ function JobRows(props: JobRowsProps) {
           };
           return retryRow({ index, style, tabbable, rows, onRetry: retry });
         }
-        return jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob });
+        return jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob, fileLink });
       })}
     </div>
   );
@@ -241,6 +245,7 @@ interface JobRowProps {
   rows: RowHandlers;
   onCancel(job: JobView): void;
   onRetryJob(job: JobView): void;
+  fileLink: FileLink;
 }
 
 /**
@@ -249,7 +254,7 @@ interface JobRowProps {
  * @param props the row index, its slot, its place and the callbacks
  * @returns the row, keyed by its index
  */
-function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob }: JobRowProps) {
+function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob, fileLink }: JobRowProps) {
   const job = slot.kind === 'loaded' ? slot.item : null;
   return (
     <div
@@ -269,6 +274,7 @@ function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob }: Jo
         <JobCells
           job={job}
           tabIndex={tabbable ? 0 : -1}
+          fileLink={fileLink}
           onCancel={() => onCancel(job)}
           onRetry={() => onRetryJob(job)}
         />
@@ -278,7 +284,7 @@ function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob }: Jo
 }
 
 /**
- * The provider of an analysis or generation job: the current entry name (or the stored one) and the
+ * The provider of an analysis, caption or generation job: the current entry name (or the stored one) and the
  * model when there is one (an upscale has none); the host of a download; '—' for other jobs.
  *
  * @param list the provider list; null while it is not loaded
@@ -287,7 +293,7 @@ function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob }: Jo
  */
 function providerText(list: ProviderList | null, job: JobView): string {
   if (job.type === FILE_DOWNLOAD_JOB) return job.host ?? '—';
-  if (job.type !== ANALYZE_FILE_JOB && job.type !== IMAGE_GENERATE_JOB) return '—';
+  if (job.type !== ANALYZE_FILE_JOB && job.type !== CAPTION_FILE_JOB && job.type !== IMAGE_GENERATE_JOB) return '—';
   const name = laneName(list, job.providerId, job.providerName);
   return job.model === null ? name : `${name} · ${job.model}`;
 }
@@ -295,19 +301,24 @@ function providerText(list: ProviderList | null, job: JobView): string {
 /** The props of {@link JobCells}. */
 interface JobCellsProps {
   job: JobView;
-  /** The tab index of the action buttons. */
+  /** The tab index of the action buttons and the file link. */
   tabIndex: number;
   onCancel(): void;
   onRetry(): void;
 }
 
+/** The props of {@link JobCells}: those of its actions plus the file link. */
+interface JobCellsWithLinkProps extends JobCellsProps {
+  fileLink: FileLink;
+}
+
 /**
  * The cells of a loaded job row.
  *
- * @param props the job, the tab index and the callbacks
+ * @param props the job, the tab index, the file link and the callbacks
  * @returns the cells
  */
-function JobCells({ job, tabIndex, onCancel, onRetry }: JobCellsProps) {
+function JobCells({ job, tabIndex, fileLink, onCancel, onRetry }: JobCellsWithLinkProps) {
   const { list } = useProviders();
   const provider = providerText(list, job);
   // A download names its address until it has a file; the full address is in the tooltip.
@@ -323,7 +334,7 @@ function JobCells({ job, tabIndex, onCancel, onRetry }: JobCellsProps) {
         {jobLabel(job.type)}
       </span>
       <span role="gridcell" className="truncate font-medium" title={fileTitle}>
-        {fileText}
+        <FileName job={job} text={fileText} tabIndex={tabIndex} fileLink={fileLink} />
       </span>
       <span role="gridcell" className="truncate" title={provider}>
         {provider}

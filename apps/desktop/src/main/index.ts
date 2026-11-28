@@ -16,13 +16,16 @@ import {
 import { createAnalysisServices, type AnalysisServices } from './analysis-services.js';
 import { restrictAppPermissions } from './app-permissions.js';
 import { closeApp } from './app-shutdown.js';
-import { createWorkspaceManager } from './composition.js';
+import { createWorkspaceManager, sweepAllLocalTemporary } from './composition.js';
+import { JsonWorkspaceRegistry } from './json-registry.js';
+import { RunningRestores } from './running-restores.js';
 import { ElectronDialogs } from './electron-dialogs.js';
 import { resolveFfmpegBinary } from './ffmpeg-binary.js';
 import { createImportDirectoryMemory, IMPORT_DIRECTORY_FILE } from './import-directory.js';
 import { createGenerationImageSource } from './generation-image-source.js';
 import { dispatch, type IpcHandlers } from './ipc.js';
-import { consoleLog } from './main-log.js';
+import { createLogFile, LOG_DIRECTORY } from './log-file.js';
+import { attachLogFile, flushMainLog, mainLog } from './main-log.js';
 import { createWorkspaceHandlers } from './workspace-handlers.js';
 import { createSafeStorageCodec } from './secret-codec.js';
 import type { SessionNetRequest } from './session-request.js';
@@ -73,17 +76,23 @@ interface AppParts {
   siteSessions: ElectronSiteSessions;
   /** The analysis services and the job host. */
   services: AnalysisServices;
+  /** The restores in progress, aborted on quit and when the main window closes. */
+  restores: RunningRestores;
 }
 
 /** Wires the app together and registers its event handlers. */
 function start(): void {
   const state: AppState = { mainWindow: null, shutdown: 'running' };
 
+  // First, so every later line of the main log also lands in the bounded log file; only this instance writes it.
+  attachLogFile(createLogFile({ directory: join(app.getPath('userData'), LOG_DIRECTORY) }));
+
   // One pool serves previews and measuring; closing the preview service closes it.
   const pool = createWorkerPool({
     workerUrl: new URL('./preview-worker.js', import.meta.url),
     size: POOL_SIZE,
     timeoutMs: JOB_TIMEOUT_MS,
+    log: mainLog,
   });
   // The binary is hashed once per start, off the hot path: frame requests made before the check has
   // finished wait for it. Closing the preview service closes the frame tool.
@@ -91,19 +100,24 @@ function start(): void {
     packagePath: ffmpegPath,
     platform: process.platform,
     arch: process.arch,
-    warn: consoleLog,
+    warn: mainLog,
     runDir: join(app.getPath('userData'), 'bin'),
   });
   const frames = createVideoFrames({ binaryPath: ffmpegBinary });
   const previews = createPreviewService({ cacheDir: join(app.getPath('userData'), 'cache'), pool, frames });
 
+  // One registry for the manager and the backup channels, so a changed backup folder is seen by both.
+  const registry = new JsonWorkspaceRegistry(join(app.getPath('userData'), 'settings.json'));
+  const restores = new RunningRestores();
   const manager = createWorkspaceManager({
     userDataPath: app.getPath('userData'),
     migrationsFolder: __ASSETFORGE_DEV_MIGRATIONS_FOLDER__ ?? join(outMainDir, 'migrations'),
+    registry,
+    backupWorkerUrl: new URL('./backup-check-worker.js', import.meta.url),
     moveToTrash: (absolutePath) => shell.trashItem(absolutePath),
     imageProbe: { measure: (path) => pool.measure(path) },
     videoProbe: { measure: (path, format) => previews.measureVideo(path, format) },
-    log: consoleLog,
+    log: mainLog,
   });
 
   const importDirectory = createImportDirectoryMemory(join(app.getPath('userData'), IMPORT_DIRECTORY_FILE));
@@ -125,7 +139,7 @@ function start(): void {
     createWindow: (options) => new BrowserWindow(options),
     // Electron's IncomingMessage is a Readable at run time; its typings only declare the events.
     netRequest: (options) => net.request(options) as unknown as SessionNetRequest,
-    log: consoleLog,
+    log: mainLog,
   });
 
   // The vision settings store is the only source of the provider, its key and the default models.
@@ -136,11 +150,11 @@ function start(): void {
     env: process.env,
     images: { jpeg: (path, signal) => pool.jpeg(path, signal) },
     generationImages: createGenerationImageSource(previews),
-    log: consoleLog,
+    log: mainLog,
     appVersion: app.getVersion(),
     siteSessions,
   });
-  const parts: AppParts = { state, previews, manager, siteSessions, services };
+  const parts: AppParts = { state, previews, manager, siteSessions, services, restores };
 
   const handlers = createWorkspaceHandlers(
     manager,
@@ -153,7 +167,7 @@ function start(): void {
       workspaceClosing: () => services.workspaceClosing(),
     },
     services.jobHost,
-    services,
+    { ...services, backup: { registry, userDataPath: app.getPath('userData'), restores } },
   );
   for (const channel of Object.keys(ipcContract)) {
     ipcMain.handle(channel, (event, request: unknown) => handleIpc(state, handlers, appUrl, channel, event, request));
@@ -167,6 +181,9 @@ function start(): void {
 
   app
     .whenReady()
+    // Leftover snapshot and restore files of an earlier session, removed before a window can open a workspace and
+    // make new ones; best effort, never rejects.
+    .then(() => sweepAllLocalTemporary(app.getPath('userData')))
     .then(() => {
       // The main window's session grants only what the app page uses; site sessions are hardened on their own. This
       // must stay on the default session and before openMainWindow: until a handler is installed, Electron grants
@@ -245,7 +262,7 @@ function beforeQuit(parts: AppParts, event: Electron.Event): void {
   event.preventDefault();
   if (state.shutdown === 'closing') return;
   state.shutdown = 'closing';
-  void closeApp({ ...parts, logError }).finally(() => {
+  void closeApp({ ...parts, logError, flushLog: flushMainLog }).finally(() => {
     state.shutdown = 'closed';
     app.quit();
   });
@@ -284,6 +301,7 @@ function openMainWindow(parts: AppParts, windowOptions: MainWindowOptions): void
     state.mainWindow = null;
     parts.siteSessions.shutdown();
     parts.manager.cancelImport();
+    parts.restores.abortAll();
   });
 }
 
@@ -294,7 +312,8 @@ function openMainWindow(parts: AppParts, windowOptions: MainWindowOptions): void
  */
 function failStartup(error: unknown): void {
   logError('AssetForge failed to start', error);
-  app.exit(1);
+  // The flush is bounded by the log file's deadline and never rejects.
+  void flushMainLog().finally(() => app.exit(1));
 }
 
 /**
@@ -305,5 +324,5 @@ function failStartup(error: unknown): void {
  * @param error what failed
  */
 function logError(message: string, error: unknown): void {
-  writeLine(consoleLog, errorLogLine(message, {}, error));
+  writeLine(mainLog, errorLogLine(message, {}, error));
 }

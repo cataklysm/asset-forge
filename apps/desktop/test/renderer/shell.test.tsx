@@ -20,7 +20,15 @@ import {
 import type { View } from '../../src/renderer/src/nav';
 import { JOB_POLL_MS, JobsProvider, sameSummary } from '../../src/renderer/src/jobs-context';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
-import { deferred, fakeError, fakePrompts, installFakeApi, promptDetail, type FakeHandlers } from './fake-api';
+import {
+  deferred,
+  fakeCaptions,
+  fakeError,
+  fakePrompts,
+  installFakeApi,
+  promptDetail,
+  type FakeHandlers,
+} from './fake-api';
 import { assetSummary, fileRecord, pageOf, tagOf, trashedRecord } from './fixtures';
 import { renameHandlers, renameThroughDialog } from './rename-flow';
 import { readySiteCrawl } from './site-crawl-fixtures';
@@ -678,6 +686,48 @@ it('Settings in a dialog closes it and the detail dialog beneath, then shows the
   expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
 });
 
+/**
+ * Types into the caption field of the open detail dialog, so it holds unsaved text.
+ *
+ * @param user the user
+ * @param detail the detail dialog
+ */
+async function typeCaption(user: ReturnType<typeof userEvent.setup>, detail: HTMLElement) {
+  const field = (await within(detail).findByRole('textbox', { name: 'Caption' })) as HTMLTextAreaElement;
+  await waitFor(() => expect(field.disabled).toBe(false));
+  await user.type(field, 'Unsaved words');
+  return field;
+}
+
+it('Settings in a dialog over unsaved caption text asks first; Cancel keeps the detail dialog and the text', async () => {
+  const { user, tile } = await inboxWithProposal(fakeCaptions().handlers);
+  await user.click(tile);
+  await user.keyboard('{Enter}');
+  const detail = await screen.findByRole('dialog', { name: 'fox.png' });
+  const field = await typeCaption(user, detail);
+  const settingsOfResult = async () => {
+    await user.click(within(detail).getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Review tags' }));
+    await waitFor(() => expect(screen.getAllByRole('dialog', { name: 'fox.png' })).toHaveLength(2));
+    const [, result] = screen.getAllByRole('dialog', { name: 'fox.png' });
+    await user.click(await within(result!).findByRole('button', { name: 'Settings' }));
+  };
+  await settingsOfResult();
+  const question = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard the unsaved changes?' })).toBeNull());
+  // The result dialog closed itself on Settings; the detail dialog and its text stay.
+  expect(screen.getByRole('dialog', { name: 'fox.png' })).toBe(detail);
+  expect(field.value).toBe('Unsaved words');
+  expect(screen.queryByRole('heading', { level: 2, name: 'Settings' })).toBeNull();
+
+  await settingsOfResult();
+  const again = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(again).getByRole('button', { name: 'Discard' }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
 it('while an import runs Settings in a dialog is disabled like the navigation and nothing closes', async () => {
   const pick = deferred<string[]>();
   const { user, tile } = await inboxWithProposal({ 'dialog:pickFiles': () => pick.promise });
@@ -758,6 +808,46 @@ it('the library prompt link of a generated file closes the dialogs and shows tha
   expect(api.calls.filter((c) => c.channel === 'prompts:get').map((c) => c.request)).toContainEqual({
     promptId: prompt.id,
   });
+});
+
+it('the library prompt link over unsaved caption text asks first; Cancel stays, Discard shows the prompt', async () => {
+  const prompt = promptDetail({ title: 'Turnaround' });
+  const source = fileRecord({ originalName: 'oak.png' });
+  const result = fileRecord({ originalName: 'oak edit 1.png' });
+  const made = libraryEdit(source, result, prompt.id);
+  const user = userEvent.setup();
+  workspaceShell(
+    () => IDLE,
+    () => {},
+    {
+      'files:list': () => pageOf([result]),
+      'tags:suggest': () => [],
+      'generations:forFile': ({ fileId }) => ({ madeBy: fileId === result.id ? made : null, results: [] }),
+      'files:measure': () => result,
+      ...fakePrompts([prompt]).handlers,
+      ...fakeCaptions().handlers,
+    },
+  );
+  await user.click(screen.getByRole('link', { name: /Inbox/ }));
+  const listbox = await screen.findByRole('listbox', { name: 'Files' });
+  await user.click(within(listbox).getByText('oak edit 1.png').closest<HTMLElement>('[data-index]')!);
+  await user.keyboard('{Enter}');
+  const detail = await screen.findByRole('dialog', { name: 'oak edit 1.png' });
+  const field = await typeCaption(user, detail);
+  const block = await within(detail).findByRole('region', { name: 'Generated from' });
+  await user.click(within(block).getByRole('link', { name: 'Turnaround v3' }));
+  const question = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard the unsaved changes?' })).toBeNull());
+  expect(screen.getByRole('dialog', { name: 'oak edit 1.png' })).toBe(detail);
+  expect(field.value).toBe('Unsaved words');
+  expect(screen.queryByRole('heading', { level: 2, name: 'Prompts' })).toBeNull();
+
+  await user.click(within(block).getByRole('link', { name: 'Turnaround v3' }));
+  const again = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(again).getByRole('button', { name: 'Discard' }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Prompts' })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
 it('choosing Jobs shows the Jobs page', async () => {

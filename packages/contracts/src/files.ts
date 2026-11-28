@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CaptionOriginSchema } from './captions';
 import { IpcErrorSchema } from './errors';
 import { FileRoleSchema } from './library';
 import { TagAssignmentSchema } from './tags';
@@ -20,6 +21,8 @@ export const FileRecordSchema = z.object({
   id: IdSchema,
   storageId: IdSchema,
   assetId: IdSchema.nullable(),
+  /** The name of the file's asset; null for a file without an asset. */
+  assetName: z.string().nullable(),
   role: FileRoleSchema.nullable(),
   originalName: z.string(),
   relativePath: z.string(),
@@ -47,6 +50,10 @@ export const FileRecordSchema = z.object({
   tags: z.array(TagAssignmentSchema),
   /** A tag proposal of an analysis waits for the owner's decision. */
   hasProposal: z.boolean(),
+  /** Who wrote the file's caption; null when it has none. The text is not part of a list record. */
+  captionOrigin: CaptionOriginSchema.nullable(),
+  /** A caption proposal of a job waits for the owner's decision. */
+  hasCaptionProposal: z.boolean(),
   /** When the file was moved to the trash; null while it is not in the trash. */
   deletedAt: z.string().nullable(),
   /** The asset a trashed file came from (null for an inbox file, or when that asset is gone). */

@@ -218,11 +218,12 @@ describe('openai vision adapter', () => {
     expect(reports).toEqual([['invalid_response', 200]]);
   });
 
-  it('keeps at most 100 valid model ids', async () => {
-    const data = [{ id: '' }, { id: 7 }, ...Array.from({ length: 120 }, (_, index) => ({ id: `model-${index}` }))];
+  it('keeps at most 1000 valid model ids', async () => {
+    const data = [{ id: '' }, { id: 7 }, ...Array.from({ length: 1020 }, (_, index) => ({ id: `model-${index}` }))];
     const { adapter } = vision({ baseUrl: STUB_BASE, fetch: async () => json(200, { data }) });
     const models = await adapter.listModels(signal());
-    expect(models).toHaveLength(100);
+    expect(models).toHaveLength(1000);
+    expect(models[999]).toEqual({ name: 'model-999', vision: null });
     expect(models[0]).toEqual({ name: 'model-0', vision: null });
   });
 
@@ -327,13 +328,13 @@ describe('stripThinking', () => {
 });
 
 describe('structured output', () => {
-  it('fails a tagging request whose response_format is refused like any 400, without a second request', async () => {
+  it('fails a tagging request whose response_format is refused with the structured output code, without a second request', async () => {
     const { url, requests } = await start({ refuseResponseFormat: true });
     const { adapter, reports } = vision({ baseUrl: `${url}/v1` });
-    await expectCode(analyze(adapter), 'provider_rejected');
+    await expectCode(analyze(adapter), 'provider_rejected_structured');
     expect(requests).toHaveLength(1);
     expect(requests[0]!.body).toHaveProperty('response_format');
-    expect(reports).toEqual([['provider_rejected', 400]]);
+    expect(reports).toEqual([['provider_rejected_structured', 400]]);
     // Nothing is remembered: the next request asks for the format again.
     await failureOf(analyze(adapter));
     expect(requests).toHaveLength(2);
@@ -367,7 +368,7 @@ describe('structured output', () => {
   });
   it.each([
     ['describe on 400', 400, 'describe', 'provider_rejected'],
-    ['tagging on 400', 400, 'analyze', 'provider_rejected'],
+    ['tagging on 400', 400, 'analyze', 'provider_rejected_structured'],
     ['tagging on 404', 404, 'analyze', 'provider_rejected'],
     ['tagging on 422', 422, 'analyze', 'provider_rejected'],
     ['tagging on 500', 500, 'analyze', 'provider_unavailable'],
@@ -377,6 +378,14 @@ describe('structured output', () => {
     await expectCode(kind === 'describe' ? describeWith(adapter, 'm1') : analyze(adapter, 'm1'), code);
     expect(stub.calls).toHaveLength(1);
     expect(reports).toEqual([[code, status]]);
+  });
+
+  it('keeps provider_rejected for a tagging 400 with structured output off', async () => {
+    const stub = recording(() => json(400, {}));
+    const { adapter, reports } = vision({ baseUrl: STUB_BASE, fetch: stub.fetch, structuredOutput: false });
+    await expectCode(analyze(adapter, 'm1'), 'provider_rejected');
+    expect(stub.calls).toHaveLength(1);
+    expect(reports).toEqual([['provider_rejected', 400]]);
   });
 
   it('does not repeat an invalid tagging answer and reports it once', async () => {

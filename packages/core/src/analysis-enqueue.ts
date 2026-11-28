@@ -156,7 +156,9 @@ function jobsOfPage(
       continue;
     }
     if (skipAnalysed && entry.analysed) {
-      result.skipped.alreadyAnalysed++;
+      // As the preview counts it: an analysed file that is also queued counts as queued.
+      if (entry.queued) result.skipped.alreadyQueued++;
+      else result.skipped.alreadyAnalysed++;
       continue;
     }
     jobs.push({

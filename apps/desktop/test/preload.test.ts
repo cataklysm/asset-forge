@@ -30,6 +30,21 @@ describe('preload channel allowlist', () => {
     expect(bridge.invoke).toHaveBeenCalledWith('workspace:list', {});
   });
 
+  it.each([
+    'captions:get',
+    'captions:save',
+    'captions:saveDescribed',
+    'captions:acceptProposal',
+    'captions:discardProposal',
+    'captions:preview',
+    'captions:enqueue',
+  ] as const)('forwards the caption channel %s', async (channel) => {
+    bridge.invoke.mockClear();
+    const invoke = api.invoke as (channel: string, request: unknown) => Promise<unknown>;
+    expect(await invoke(channel, {})).toEqual({ ok: true, value: channel });
+    expect(bridge.invoke).toHaveBeenCalledWith(channel, {});
+  });
+
   it.each(['fs:readAnything', 'toString', '__proto__', ''])(
     'answers %j as an unknown channel without sending it',
     async (channel) => {

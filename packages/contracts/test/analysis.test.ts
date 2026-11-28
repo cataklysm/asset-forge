@@ -91,6 +91,31 @@ describe('analysis targets', () => {
     ).toBe(true);
   });
 
+  test('the asset filter needs the scope all, in files:list and in a file filter target', () => {
+    const files = ipcContract['files:list'].request;
+    const page = { limit: 10, offset: 0 };
+    const asset = { status: 'completed', tagNames: ['oak'] };
+    for (const scope of [{ kind: 'inbox' }, { kind: 'trash' }, { kind: 'asset', assetId: crypto.randomUUID() }]) {
+      expect(FileListFilterSchema.safeParse({ scope, asset }).success).toBe(false);
+      expect(files.safeParse({ ...page, scope, asset }).success).toBe(false);
+      expect(AnalysisTargetSchema.safeParse({ kind: 'fileFilter', filter: { scope, asset } }).success).toBe(false);
+    }
+    const all = { scope: { kind: 'all' } };
+    expect(FileListFilterSchema.safeParse({ ...all, asset }).success).toBe(true);
+    expect(files.safeParse({ ...page, ...all, asset }).success).toBe(true);
+    expect(AnalysisTargetSchema.safeParse({ kind: 'fileFilter', filter: { ...all, asset } }).success).toBe(true);
+    expect(FileListFilterSchema.safeParse({ ...all, asset: {} }).success).toBe(true);
+    expect(files.safeParse({ ...page, ...all, asset: { status: 'nope' } }).success).toBe(false);
+  });
+
+  test('a file filter target narrows by caption but never by a caption proposal', () => {
+    const filter = { scope: { kind: 'all' }, caption: 'missing' };
+    expect(AnalysisTargetSchema.safeParse({ kind: 'fileFilter', filter }).success).toBe(true);
+    expect(FileListFilterSchema.safeParse({ ...filter, caption: 'other' }).success).toBe(false);
+    const parsed = FileListFilterSchema.parse({ ...filter, hasCaptionProposal: true });
+    expect('hasCaptionProposal' in parsed).toBe(false);
+  });
+
   test('analysis:enqueue takes a target, a model, a mode and force', () => {
     const request = ipcContract['analysis:enqueue'].request;
     const target = { kind: 'files', fileIds: [uuid(1)] };

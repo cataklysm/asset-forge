@@ -213,7 +213,8 @@ export class ProviderKeyFiles {
     if (origin === null) return null;
     if (decoded.form === 'bound') return isSameKeyOrigin(decoded.origin, origin) ? decoded.key : null;
     // A bare key is used only when its binding at load failed, and only while the entry keeps the origin of then.
-    return this.unboundOrigins.get(entry.id) === origin ? decoded.key : null;
+    const unboundOrigin = this.unboundOrigins.get(entry.id);
+    return unboundOrigin !== undefined && isSameKeyOrigin(unboundOrigin, origin) ? decoded.key : null;
   }
 
   /**

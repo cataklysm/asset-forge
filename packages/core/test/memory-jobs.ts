@@ -392,40 +392,46 @@ export class InMemoryJobRepository implements JobRepository {
     return { items, total: matching.length };
   }
 
-  async waitingByLane(type: string): Promise<{ lane: string | null; waiting: number; latestPayload: unknown }[]> {
+  async waitingByLane(
+    types: readonly string[],
+  ): Promise<{ lane: string | null; waiting: number; latestPayload: unknown }[]> {
     const counts = new Map<string | null, number>();
     for (const r of this.rows) {
-      if (r.type === type && isWaiting(r.status)) counts.set(r.lane, (counts.get(r.lane) ?? 0) + 1);
+      if (types.includes(r.type) && isWaiting(r.status)) counts.set(r.lane, (counts.get(r.lane) ?? 0) + 1);
     }
-    return [...counts].map(([lane, waiting]) => ({ lane, waiting, latestPayload: this.newestPayload(type, lane) }));
+    return [...counts].map(([lane, waiting]) => ({ lane, waiting, latestPayload: this.newestPayload(types, lane) }));
   }
 
-  async latestPayloadOfLane(type: string, lane: string | null): Promise<unknown | null> {
-    return this.newestPayload(type, lane);
+  async latestPayloadOfLane(types: readonly string[], lane: string | null): Promise<unknown | null> {
+    return this.newestPayload(types, lane);
   }
 
-  /** The payload of the newest job of the type and lane (created_at, then id); null without one. */
-  private newestPayload(type: string, lane: string | null): unknown | null {
-    const newest = this.rows.filter((r) => r.type === type && r.lane === lane).sort((a, b) => oldestFirst(b, a))[0];
+  /** The payload of the newest job of the types and lane (created_at, then id); null without one. */
+  private newestPayload(types: readonly string[], lane: string | null): unknown | null {
+    const newest = this.rows
+      .filter((r) => types.includes(r.type) && r.lane === lane)
+      .sort((a, b) => oldestFirst(b, a))[0];
     return newest ? structuredClone(newest.payload) : null;
   }
 
-  async countActiveInLane(type: string, lane: string): Promise<number> {
-    return this.rows.filter((r) => r.type === type && r.lane === lane && isActive(r.status)).length;
+  async countActiveInLane(types: readonly string[], lane: string): Promise<number> {
+    return this.rows.filter((r) => types.includes(r.type) && r.lane === lane && isActive(r.status)).length;
   }
 
   async rerouteWaiting(r: {
-    type: string;
+    types: readonly string[];
     fromLane: string | null;
     toLane: string;
-    rewrite: (payload: unknown) => unknown;
+    rewrite: (payload: unknown, type: string) => unknown;
     now: string;
   }): Promise<number> {
     if (r.fromLane === r.toLane) throw new InvalidOperationError('Jobs cannot be moved onto the same lane');
-    const moving = this.rows.filter((row) => row.type === r.type && row.lane === r.fromLane && isWaiting(row.status));
+    const moving = this.rows.filter(
+      (row) => r.types.includes(row.type) && row.lane === r.fromLane && isWaiting(row.status),
+    );
     // Rewrite every payload first, so a throwing rewrite changes nothing, as a rolled-back transaction would.
     const payloads = moving.map((row) => {
-      const payload = rewrittenCopy(r.rewrite(jsonCopy(row.payload)));
+      const payload = rewrittenCopy(r.rewrite(jsonCopy(row.payload), row.type));
       if (payload === undefined) throw new Error('A job payload must be JSON');
       return payload;
     });
@@ -444,15 +450,17 @@ export class InMemoryJobRepository implements JobRepository {
   }
 
   async assignLane(r: {
-    type: string;
+    types: readonly string[];
     lane: string;
-    rewrite: (payload: unknown) => unknown | null;
+    rewrite: (payload: unknown, type: string) => unknown | null;
     now: string;
   }): Promise<number> {
-    const candidates = this.rows.filter((row) => row.type === r.type && row.lane === null && isActive(row.status));
+    const candidates = this.rows.filter(
+      (row) => r.types.includes(row.type) && row.lane === null && isActive(row.status),
+    );
     const changes = candidates
       .map((row) => {
-        const answer = r.rewrite(jsonCopy(row.payload));
+        const answer = r.rewrite(jsonCopy(row.payload), row.type);
         return { row, payload: answer === null ? undefined : rewrittenCopy(answer) };
       })
       .filter((c) => c.payload !== undefined);

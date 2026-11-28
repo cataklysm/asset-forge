@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AssetSummary } from '@assetforge/contracts';
 import { call, describeError } from '../api';
-import { ANALYSE_ASSET_TITLE, ANALYSE_LABEL, label } from '../labels';
+import { ANALYSE_ASSET_TITLE, ANALYSE_LABEL, CAPTION_ASSET_TITLE, CAPTION_LABEL, label } from '../labels';
 import { ALERT, BUTTON, LABEL, SECTION_TITLE } from '../ui';
 import { matchedNames } from './AssetGrid';
 import { CoverImage } from './CoverImage';
@@ -18,7 +18,9 @@ interface Props {
   onOpen(): void;
   /** Opens the start dialog for the images of the asset; without it there is no Analyse button. */
   onAnalyse?(assetId: string): void;
-  /** Why no analysis can start, as tooltip of the disabled Analyse button. */
+  /** Opens the caption start dialog for the images of the asset; without it there is no Caption button. */
+  onCaption?(assetId: string): void;
+  /** Why no analysis can start, as tooltip of the disabled Analyse and Caption buttons. */
   analyseBlocked?: string | null;
 }
 
@@ -31,7 +33,7 @@ type Projects = { assetId: string; names: string[] } | { assetId: string; error:
  * @param props the asset and the actions
  * @returns the column
  */
-export function AssetSelection({ asset, typeName, onOpen, onAnalyse, analyseBlocked = null }: Props) {
+export function AssetSelection({ asset, typeName, onOpen, onAnalyse, onCaption, analyseBlocked = null }: Props) {
   const [projects, setProjects] = useState<Projects | null>(null);
   const assetId = asset?.id ?? null;
 
@@ -112,6 +114,17 @@ export function AssetSelection({ asset, typeName, onOpen, onAnalyse, analyseBloc
                 onClick={() => onAnalyse(asset.id)}
               >
                 {ANALYSE_LABEL}
+              </button>
+            )}
+            {onCaption !== undefined && (
+              <button
+                type="button"
+                className={BUTTON}
+                disabled={analyseBlocked !== null}
+                title={analyseBlocked ?? CAPTION_ASSET_TITLE}
+                onClick={() => onCaption(asset.id)}
+              >
+                {CAPTION_LABEL}
               </button>
             )}
           </div>

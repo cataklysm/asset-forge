@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MAX_LISTED_MODELS } from '@assetforge/contracts';
 import { JobError } from '@assetforge/core';
 import { startMockProvider, type MockProvider } from '../../../docker/mock-provider/server.mjs';
 import { createOllamaVision } from '../src/index.js';
@@ -299,14 +300,16 @@ describe('listModels', () => {
     expect(models).toEqual([{ name: 'ok', vision: true }]);
   });
 
-  it('asks at most 100 models', async () => {
-    const all = names(101);
+  it('lists at most 1000 models and asks /api/show for the first 100 only', async () => {
+    const all = names(1001);
     const stub = server(
       () => json(200, { models: all.map((name) => ({ name })) }),
       () => json(200, { capabilities: ['vision'] }),
     );
     const models = await createOllamaVision({ baseUrl: BASE, fetch: stub.fetch }).listModels(signal());
-    expect(models.map((model) => model.name)).toEqual(all.slice(0, 100));
+    expect(models.map((model) => model.name)).toEqual(all.slice(0, MAX_LISTED_MODELS));
+    expect(models[99]).toEqual({ name: all[99], vision: true });
+    expect(models[100]).toEqual({ name: all[100], vision: null });
     expect(stub.calls.filter((call) => call.path === '/api/show')).toHaveLength(100);
   });
 

@@ -577,6 +577,26 @@ describe('importStream options', () => {
     expect(seen).toEqual([cause]);
   });
 
+  it('answers streamFailureMessage when the source stream failed on its own', async () => {
+    const { ctx, db } = await setup();
+    const result = await importStream(ctx, source(failing(new Error('cut off'))), {
+      streamFailureMessage: 'Fixed stream text',
+    });
+    expect(result.error).toBe('Fixed stream text');
+    expect(db.files.records.get(result.file!.id)).toMatchObject({ status: 'failed', error: 'Fixed stream text' });
+  });
+
+  it('keeps its own message when the destination failed and the pipe destroyed the source with it', async () => {
+    const { ctx, storage } = await setup();
+    storage.writeStream = async (_path, stream) => {
+      // As the local storage does: the pipe destroys the source with the raw error, the write rejects translated.
+      stream.destroy(Object.assign(new Error('no space'), { code: 'ENOSPC' }));
+      throw Object.assign(new Error('translated'), { code: 'ENOSPC' });
+    };
+    const result = await importStream(ctx, source(Buffer.from('hello')), { streamFailureMessage: 'Fixed stream text' });
+    expect(result.error).toBe('Import failed (ENOSPC)');
+  });
+
   it('does not call onStreamError for a failure that is not the stream', async () => {
     const { ctx, storage } = await setup();
     storage.failNext('move', new Error('busy'));

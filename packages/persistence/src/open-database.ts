@@ -1,15 +1,20 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { WorkspaceDatabase } from '@assetforge/core';
+import { BackupError, type WorkspaceDatabase } from '@assetforge/core';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import type { BackupChecker } from './backup-check.js';
+import { snapshotOpenDatabase, sweepLocalTemporary } from './database-snapshot.js';
 import { migrateWithBackup, type BackupOptions } from './migrate-with-backup.js';
+import { RunningSnapshots } from './running-snapshots.js';
 import { createAssetRepository } from './asset-repository.js';
 import { createAssetSourceRepository } from './asset-source-repository.js';
 import { createAssetTypeRepository } from './asset-type-repository.js';
 import { ensureDerivedData, type DerivedDataOptions } from './derived-data.js';
 import { createAnalysisTargetReader } from './analysis-target-reader.js';
+import { createCaptionRepository } from './caption-repository.js';
+import { createCaptionTargetReader } from './caption-target-reader.js';
 import { createFileAnalysisRepository } from './file-analysis-repository.js';
 import { createFileMoveRepository } from './file-move-repository.js';
 import { createFileOriginRepository } from './file-origin-repository.js';
@@ -37,6 +42,8 @@ export interface OpenWorkspaceDatabaseOptions {
   derivedData?: DerivedDataOptions;
   /** The options of the backup before pending migrations. */
   backup?: BackupOptions;
+  /** The backup check of a snapshot; without it every snapshot fails with `backup_failed`. */
+  check?: BackupChecker;
 }
 
 /**
@@ -49,6 +56,7 @@ export interface OpenWorkspaceDatabaseOptions {
  * @param options the options of the derived data step and of the backup
  * @returns the workspace database
  * @throws InvalidOperationError when the backup before pending migrations cannot be made; nothing is migrated then
+ * @throws DatabaseUpdateFailedError when a migration fails; it was rolled back
  */
 export async function openWorkspaceDatabase(
   databaseFilePath: string,
@@ -57,6 +65,7 @@ export async function openWorkspaceDatabase(
 ): Promise<WorkspaceDatabase> {
   const existed = existsSync(databaseFilePath);
   mkdirSync(dirname(databaseFilePath), { recursive: true });
+  await sweepLocalTemporary(dirname(databaseFilePath));
   const sqlite = new Database(databaseFilePath);
   try {
     sqlite.pragma('journal_mode = WAL');
@@ -64,7 +73,7 @@ export async function openWorkspaceDatabase(
     registerSqlFunctions(sqlite);
     const database = drizzle(sqlite);
     await migrateWithBackup(sqlite, database, { databaseFilePath, migrationsFolder, existed, backup: options.backup });
-    return workspaceDatabase(sqlite, database, options);
+    return workspaceDatabase({ sqlite, database, databaseFilePath, options });
   } catch (error) {
     closeQuietly(sqlite);
     throw error;
@@ -85,19 +94,29 @@ function closeQuietly(sqlite: Database.Database): void {
   }
 }
 
+/** What `workspaceDatabase` wires the repositories over. */
+interface OpenedDatabase {
+  /** The connection. */
+  sqlite: Database.Database;
+  /** The Drizzle handle over it. */
+  database: BetterSQLite3Database;
+  /** The database file. */
+  databaseFilePath: string;
+  /** The options of the derived data step and the snapshot check, read when they run. */
+  options: OpenWorkspaceDatabaseOptions;
+}
+
 /**
- * Every repository over the opened database, with the derived data step and close.
+ * Every repository over the opened database, with the derived data step, the snapshot and close. Close first stops
+ * the running snapshots and waits until they settled, so none runs on a closed connection. Close first stops the
+ * running snapshots and waits until they settled, so none runs on a closed connection.
  *
- * @param sqlite the connection
- * @param database the Drizzle handle over it
- * @param options the options of the derived data step, read when the step runs
+ * @param opened the connection, its Drizzle handle, the file and the options
  * @returns the workspace database
  */
-function workspaceDatabase(
-  sqlite: Database.Database,
-  database: BetterSQLite3Database,
-  options: OpenWorkspaceDatabaseOptions,
-): WorkspaceDatabase {
+function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
+  const { sqlite, database, databaseFilePath, options } = opened;
+  const snapshots = new RunningSnapshots();
   return {
     meta: createMetaRepository(database),
     storages: createStorageRepository(database),
@@ -117,13 +136,52 @@ function workspaceDatabase(
     siteCrawls: createSiteCrawlRepository(database),
     analyses: createFileAnalysisRepository(database),
     analysisTargets: createAnalysisTargetReader(database),
+    captions: createCaptionRepository(database),
+    captionTargets: createCaptionTargetReader(database),
     generations: createGenerationRepository(database),
     prompts: createPromptRepository(database),
     async ensureDerivedData() {
       await ensureDerivedData(database, options.derivedData);
     },
-    async close() {
-      if (sqlite.open) sqlite.close();
+    changeCount() {
+      return (sqlite.prepare('select total_changes() as n').get() as { n: number }).n;
     },
+    snapshot: ({ signal }) => snapshots.track(signal, (combined) => snapshotOf(opened, combined)),
+    close: () => closeAfterSnapshots(sqlite, snapshots),
   };
+}
+
+/**
+ * A snapshot of the opened database through its check.
+ *
+ * @param opened the connection, the file and the options
+ * @param signal aborts the copy and the check
+ * @returns the checked snapshot
+ * @throws BackupError `backup_failed` when the database was opened without a check, or the snapshot failed
+ */
+function snapshotOf(opened: OpenedDatabase, signal: AbortSignal): ReturnType<WorkspaceDatabase['snapshot']> {
+  const check = opened.options.check;
+  if (check === undefined) return snapshotWithoutCheck();
+  return snapshotOpenDatabase(opened.sqlite, opened.databaseFilePath, check, signal);
+}
+
+/**
+ * Stops the running snapshots, waits until they settled and closes the connection; a second call does nothing.
+ *
+ * @param sqlite the connection
+ * @param snapshots the snapshots running on it
+ * @returns resolves once closed
+ */
+async function closeAfterSnapshots(sqlite: Database.Database, snapshots: RunningSnapshots): Promise<void> {
+  await snapshots.stopAll();
+  if (sqlite.open) sqlite.close();
+}
+
+/**
+ * The snapshot of a database opened without a backup check: always fails.
+ *
+ * @returns never; always rejects with `backup_failed`
+ */
+async function snapshotWithoutCheck(): Promise<never> {
+  throw new BackupError('backup_failed');
 }

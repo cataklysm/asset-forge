@@ -29,12 +29,15 @@ export interface PagedList<T> {
  * @param key identifies the list; a new key starts loading it
  * @param fetchPage reads one page; the latest one is used
  * @param wantedPages the pages to keep loaded
+ * @param active false while the list is not shown: nothing is requested, the loaded pages are kept, and a new key
+ *   or a refresh waits until it is shown again
  * @returns the displayed list and its actions
  */
 export function usePagedList<T extends { id: string }>(
   key: string,
   fetchPage: (offset: number, limit: number) => Promise<{ items: T[]; total: number }>,
   wantedPages: readonly number[],
+  active = true,
 ): PagedList<T> {
   const [version, setVersion] = useState(0);
   const fetchRef = useRef(fetchPage);
@@ -53,18 +56,19 @@ export function usePagedList<T extends { id: string }>(
   // Until that effect ran, a new key is pending as well: the previous results are still the displayed ones.
   const pending = loader.key !== key || loader.pending;
 
-  // Inactive after unmount: no requests, no state updates.
+  // Inactive while hidden and after unmount: no requests, no state updates.
   useEffect(() => {
-    loader.setActive(true);
+    loader.setActive(active);
     return () => loader.setActive(false);
-  }, [loader]);
+  }, [loader, active]);
 
   const wantedKey = wantedPages.join(',');
   useEffect(() => {
     loader.setWanted(wantedPages);
-    // `wantedKey` stands for `wantedPages`; `version` re-checks after every change of the state.
+    // `wantedKey` stands for `wantedPages`; `version` re-checks after every change of the state, `active` once the
+    // list is shown again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loader, key, wantedKey, version]);
+  }, [loader, key, wantedKey, version, active]);
 
   const retry = useCallback((page: number) => loader.retry(page), [loader]);
   const loadThrough = useCallback((count: number) => loader.loadThrough(count), [loader]);

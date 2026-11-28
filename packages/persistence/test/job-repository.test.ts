@@ -758,7 +758,7 @@ describe('job lanes', () => {
 
     // A rewrite gets its own copy: mutating the argument changes nothing, only the answer is stored.
     await db.jobs.rerouteWaiting({
-      type: TYPE,
+      types: [TYPE],
       fromLane: 'a',
       toLane: 'b',
       rewrite: (p) => {
@@ -769,7 +769,7 @@ describe('job lanes', () => {
     });
     expect((await db.jobs.get(uuid(10)))?.payload).toEqual({ moved: true });
     await db.jobs.assignLane({
-      type: TYPE,
+      types: [TYPE],
       lane: 'c',
       rewrite: (p) => {
         (p as { nested: { n: number } }).nested.n = 5;
@@ -798,7 +798,7 @@ describe('job lanes', () => {
     setStatus(14, 'cancelled');
 
     const moved = await db.jobs.rerouteWaiting({
-      type: TYPE,
+      types: [TYPE],
       fromLane: 'a',
       toLane: 'b',
       rewrite: (p) => ({ ...(p as object), moved: true }),
@@ -827,7 +827,7 @@ describe('job lanes', () => {
     expect((await db.jobs.get(uuid(15)))?.lane).toBe('c');
     expect((await db.jobs.get(uuid(16)))?.lane).toBe('a');
     expect(
-      await db.jobs.rerouteWaiting({ type: TYPE, fromLane: 'a', toLane: 'b', rewrite: (p) => p, now: LATER }),
+      await db.jobs.rerouteWaiting({ types: [TYPE], fromLane: 'a', toLane: 'b', rewrite: (p) => p, now: LATER }),
     ).toBe(0);
   });
 
@@ -836,7 +836,7 @@ describe('job lanes', () => {
     expect((await claimLanes())?.id).toBe(uuid(10));
     const rewrite = vi.fn((p: unknown) => ({ ...(p as object), moved: true }));
 
-    expect(await db.jobs.rerouteWaiting({ type: TYPE, fromLane: 'a', toLane: 'b', rewrite, now: LATER })).toBe(1);
+    expect(await db.jobs.rerouteWaiting({ types: [TYPE], fromLane: 'a', toLane: 'b', rewrite, now: LATER })).toBe(1);
     expect(rewrite).toHaveBeenCalledTimes(1);
     expect(await db.jobs.get(uuid(10))).toMatchObject({
       lane: 'a',
@@ -847,8 +847,8 @@ describe('job lanes', () => {
     });
     expect(await db.jobs.get(uuid(11))).toMatchObject({ lane: 'b', status: 'queued', payload: { n: 2, moved: true } });
 
-    expect(await db.jobs.rerouteWaiting({ type: TYPE, fromLane: 'a', toLane: 'b', rewrite, now: LATER })).toBe(0);
-    expect(await db.jobs.countActiveInLane(TYPE, 'a')).toBe(1);
+    expect(await db.jobs.rerouteWaiting({ types: [TYPE], fromLane: 'a', toLane: 'b', rewrite, now: LATER })).toBe(0);
+    expect(await db.jobs.countActiveInLane([TYPE], 'a')).toBe(1);
   });
 
   test('rerouteWaiting whose rewrite throws on the second row changes no row', async () => {
@@ -863,7 +863,7 @@ describe('job lanes', () => {
     };
 
     await expect(
-      db.jobs.rerouteWaiting({ type: TYPE, fromLane: 'a', toLane: 'b', rewrite, now: LATER }),
+      db.jobs.rerouteWaiting({ types: [TYPE], fromLane: 'a', toLane: 'b', rewrite, now: LATER }),
     ).rejects.toThrow('boom');
     expect(calls).toBe(2);
     expect(handle.prepare('select * from job order by id').all()).toEqual(before);
@@ -872,7 +872,7 @@ describe('job lanes', () => {
   test('rerouteWaiting from null moves the jobs without lane', async () => {
     await enqueueInOrder(laned(10, null), laned(11, 'a'));
     expect(
-      await db.jobs.rerouteWaiting({ type: TYPE, fromLane: null, toLane: 'b', rewrite: (p) => p, now: LATER }),
+      await db.jobs.rerouteWaiting({ types: [TYPE], fromLane: null, toLane: 'b', rewrite: (p) => p, now: LATER }),
     ).toBe(1);
     expect((await db.jobs.get(uuid(10)))?.lane).toBe('b');
     expect((await db.jobs.get(uuid(11)))?.lane).toBe('a');
@@ -891,7 +891,7 @@ describe('job lanes', () => {
     setStatus(13, 'succeeded');
 
     const changed = await db.jobs.assignLane({
-      type: TYPE,
+      types: [TYPE],
       lane: 'b',
       rewrite: (p) => ((p as { keep: boolean }).keep ? null : { ...(p as object), laned: true }),
       now: LATER,
@@ -922,7 +922,7 @@ describe('job lanes', () => {
   test('assignLane leaves a row whose rewrite answers undefined as it is, like null', async () => {
     await enqueueInOrder(laned(10, null, { keep: true }), laned(11, null, { keep: false }));
     const changed = await db.jobs.assignLane({
-      type: TYPE,
+      types: [TYPE],
       lane: 'b',
       rewrite: (p) => ((p as { keep: boolean }).keep ? undefined : { ...(p as object), laned: true }),
       now: LATER,
@@ -937,7 +937,7 @@ describe('job lanes', () => {
     const before = handle.prepare('select * from job order by id').all();
     const rewrite = (p: unknown) => ((p as { n: number }).n === 2 ? undefined : p);
     await expect(
-      db.jobs.rerouteWaiting({ type: TYPE, fromLane: 'a', toLane: 'b', rewrite, now: LATER }),
+      db.jobs.rerouteWaiting({ types: [TYPE], fromLane: 'a', toLane: 'b', rewrite, now: LATER }),
     ).rejects.toThrow('A job payload must be JSON');
     expect(handle.prepare('select * from job order by id').all()).toEqual(before);
   });
@@ -947,7 +947,7 @@ describe('job lanes', () => {
     setStatus(11, 'retry_wait', RA);
     const before = handle.prepare('select * from job order by id').all();
     await expect(
-      db.jobs.rerouteWaiting({ type: TYPE, fromLane: 'a', toLane: 'a', rewrite: (p) => p, now: LATER }),
+      db.jobs.rerouteWaiting({ types: [TYPE], fromLane: 'a', toLane: 'a', rewrite: (p) => p, now: LATER }),
     ).rejects.toThrow(InvalidOperationError);
     expect(handle.prepare('select * from job order by id').all()).toEqual(before);
   });
@@ -964,7 +964,7 @@ describe('job lanes', () => {
     setStatus(11, 'retry_wait', LATER);
     setStatus(12, 'running');
     setStatus(14, 'failed');
-    const waiting = await db.jobs.waitingByLane(TYPE);
+    const waiting = await db.jobs.waitingByLane([TYPE]);
     expect(waiting).toHaveLength(2);
     expect(waiting).toEqual(
       expect.arrayContaining([
@@ -972,7 +972,7 @@ describe('job lanes', () => {
         { lane: null, waiting: 1, latestPayload: { version: 1 } },
       ]),
     );
-    expect(await db.jobs.waitingByLane('none')).toEqual([]);
+    expect(await db.jobs.waitingByLane(['none'])).toEqual([]);
   });
 
   test('waitingByLane carries the payload of the newest job of the lane in any status, as latestPayloadOfLane', async () => {
@@ -985,7 +985,7 @@ describe('job lanes', () => {
     );
     await enqueue(T0, laned(15, 'b', { n: 6 }), laned(16, 'b', { n: 7 }));
     setStatus(11, 'failed');
-    const waiting = await db.jobs.waitingByLane(TYPE);
+    const waiting = await db.jobs.waitingByLane([TYPE]);
     expect(waiting).toEqual(
       expect.arrayContaining([
         { lane: 'a', waiting: 1, latestPayload: { n: 2 } },
@@ -995,7 +995,7 @@ describe('job lanes', () => {
     );
     expect(waiting).toHaveLength(3);
     for (const { lane, latestPayload } of waiting) {
-      expect(latestPayload).toEqual(await db.jobs.latestPayloadOfLane(TYPE, lane));
+      expect(latestPayload).toEqual(await db.jobs.latestPayloadOfLane([TYPE], lane));
     }
   });
 
@@ -1011,9 +1011,65 @@ describe('job lanes', () => {
     setStatus(11, 'running');
     setStatus(12, 'waiting_remote');
     setStatus(13, 'cancelled');
-    expect(await db.jobs.countActiveInLane(TYPE, 'a')).toBe(3);
-    expect(await db.jobs.countActiveInLane(TYPE, 'b')).toBe(1);
-    expect(await db.jobs.countActiveInLane(TYPE, 'c')).toBe(0);
+    expect(await db.jobs.countActiveInLane([TYPE], 'a')).toBe(3);
+    expect(await db.jobs.countActiveInLane([TYPE], 'b')).toBe(1);
+    expect(await db.jobs.countActiveInLane([TYPE], 'c')).toBe(0);
+  });
+
+  test('rerouteWaiting moves several types in one transaction', async () => {
+    await enqueueInOrder(laned(10, 'a', { n: 1 }), laned(11, 'a', { n: 2 }, 'other.type'));
+    const before = handle.prepare('select * from job order by id').all();
+    const types = [TYPE, 'other.type'];
+    let calls = 0;
+    const throwing = (payload: unknown) => {
+      calls++;
+      if (calls === 2) throw new Error('boom');
+      return payload;
+    };
+    await expect(
+      db.jobs.rerouteWaiting({ types, fromLane: 'a', toLane: 'b', rewrite: throwing, now: LATER }),
+    ).rejects.toThrow('boom');
+    expect(handle.prepare('select * from job order by id').all()).toEqual(before);
+
+    const seen: [unknown, string][] = [];
+    const rewrite = (payload: unknown, type: string) => {
+      seen.push([payload, type]);
+      return payload;
+    };
+    expect(await db.jobs.rerouteWaiting({ types, fromLane: 'a', toLane: 'b', rewrite, now: LATER })).toBe(2);
+    expect(seen).toEqual([
+      [{ n: 1 }, TYPE],
+      [{ n: 2 }, 'other.type'],
+    ]);
+    expect((await db.jobs.get(uuid(10)))?.lane).toBe('b');
+    expect((await db.jobs.get(uuid(11)))?.lane).toBe('b');
+  });
+
+  test('waitingByLane and countActiveInLane count several types', async () => {
+    await enqueueInOrder(
+      laned(10, 'a', { n: 1 }),
+      laned(11, 'a', { n: 2 }, 'other.type'),
+      laned(12, 'a', { n: 3 }, 'third.type'),
+    );
+    setStatus(11, 'running');
+    const types = [TYPE, 'other.type'];
+    expect(await db.jobs.waitingByLane(types)).toEqual([{ lane: 'a', waiting: 1, latestPayload: { n: 2 } }]);
+    expect(await db.jobs.countActiveInLane(types, 'a')).toBe(2);
+    expect(await db.jobs.latestPayloadOfLane(types, 'a')).toEqual({ n: 2 });
+    const assigned: string[] = [];
+    await enqueue(LATER, laned(13, null, { n: 4 }, 'other.type'));
+    expect(
+      await db.jobs.assignLane({
+        types,
+        lane: 'c',
+        rewrite: (payload, type) => {
+          assigned.push(type);
+          return payload;
+        },
+        now: LATER,
+      }),
+    ).toBe(1);
+    expect(assigned).toEqual(['other.type']);
   });
 
   test('latestPayloadOfLane answers the payload of the newest job of the lane in any status', async () => {
@@ -1024,15 +1080,15 @@ describe('job lanes', () => {
       laned(13, null, { n: 4 }),
     );
     setStatus(11, 'failed');
-    expect(await db.jobs.latestPayloadOfLane(TYPE, 'a')).toEqual({ n: 2 });
-    expect(await db.jobs.latestPayloadOfLane(TYPE, null)).toEqual({ n: 4 });
-    expect(await db.jobs.latestPayloadOfLane(TYPE, 'c')).toBeNull();
-    expect(await db.jobs.latestPayloadOfLane('other.type', 'a')).toBeNull();
+    expect(await db.jobs.latestPayloadOfLane([TYPE], 'a')).toEqual({ n: 2 });
+    expect(await db.jobs.latestPayloadOfLane([TYPE], null)).toEqual({ n: 4 });
+    expect(await db.jobs.latestPayloadOfLane([TYPE], 'c')).toBeNull();
+    expect(await db.jobs.latestPayloadOfLane(['other.type'], 'a')).toBeNull();
   });
 
   test('latestPayloadOfLane breaks a created_at tie by the higher id', async () => {
     await enqueue(T0, laned(10, 'a', { n: 10 }), laned(11, 'a', { n: 11 }));
-    expect(await db.jobs.latestPayloadOfLane(TYPE, 'a')).toEqual({ n: 11 });
+    expect(await db.jobs.latestPayloadOfLane([TYPE], 'a')).toEqual({ n: 11 });
   });
 
   test('list filters by lane and carries provider id, provider name and model', async () => {

@@ -449,10 +449,13 @@ describe('importFiles archive failures', () => {
 
     expect(broken).toMatchObject({
       entryName: 'broken.png',
-      error: 'Import failed',
-      file: { status: 'failed', originalName: 'broken.png' },
+      error: ARCHIVE_TRUNCATED_MESSAGE,
+      file: { status: 'failed', originalName: 'broken.png', error: ARCHIVE_TRUNCATED_MESSAGE },
     });
-    expect(db.files.records.get(broken!.file!.id)).toMatchObject({ status: 'failed', error: 'Import failed' });
+    expect(db.files.records.get(broken!.file!.id)).toMatchObject({
+      status: 'failed',
+      error: ARCHIVE_TRUNCATED_MESSAGE,
+    });
     expect(fine).toMatchObject({
       entryName: 'fine.png',
       error: null,

@@ -1,5 +1,6 @@
 import {
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   SITE_CRAWL_JOB,
@@ -10,6 +11,7 @@ import {
 import {
   assignUnroutedJobs,
   createAnalyzeFileHandler,
+  createCaptionFileHandler,
   createFileDownloadHandler,
   createImageGenerateHandler,
   errorLogLine,
@@ -38,7 +40,7 @@ import {
 } from '@assetforge/jobs';
 import type { ChangeFeed } from './change-feed.js';
 import { createSiteDiscoveryHandler, type SiteDiscoveryRuntime } from './site-discovery.js';
-import { consoleLog, jobRecoveryLine, schedulerLogLine, type JobRecoveryCounts } from './main-log.js';
+import { mainLog, jobRecoveryLine, schedulerLogLine, type JobRecoveryCounts } from './main-log.js';
 
 // Kept free of Electron imports. One scheduler per open workspace: the host starts it after a
 // workspace opened and stops it before the workspace closes, so no job touches a closing database.
@@ -57,6 +59,13 @@ export interface JobHost extends JobControl {
   changes(): number;
   /** For the IPC handlers: jobs changed outside the scheduler. */
   changed(): void;
+  /**
+   * For the IPC handlers: the owner changed a file outside the scheduler, so open lists and dialogs update it in
+   * place like after a job's `JobEffects.fileChanged`.
+   *
+   * @param id the file
+   */
+  fileChanged(id: string): void;
   /** What changed since `cursor` in the open workspace; see `ChangeFeed.since`. */
   changesSince(cursor: string | null): Changes;
   /**
@@ -168,6 +177,7 @@ export function createJobHost(dependencies: JobHostDependencies): JobHost {
     cancelAll: () => host.cancelAll(),
     changes: () => dependencies.feed.total(),
     changed: () => host.changed(),
+    fileChanged: (id) => dependencies.feed.fileChanged(id),
     changesSince: (cursor) => dependencies.feed.since(cursor),
     paused: () => host.paused(),
     resume: (lane, classes) => host.resume(lane, classes),
@@ -186,7 +196,7 @@ class JobHostRunner {
 
   /** @param dependencies what the schedulers run with */
   constructor(private readonly dependencies: JobHostDependencies) {
-    this.log = dependencies.log ?? consoleLog;
+    this.log = dependencies.log ?? mainLog;
   }
 
   /** Tells the feed that jobs changed. */
@@ -433,13 +443,16 @@ interface SchedulerReports {
 }
 
 /**
- * The handlers of one open workspace, including discovery when configured.
+ * The handlers of one open workspace, including discovery when configured. Exported for the registration test.
  *
  * @param dependencies what the handlers run with
  * @param session the open workspace
  * @returns the handlers by job type
  */
-function workspaceHandlers(dependencies: JobHostDependencies, session: WorkspaceSession): Record<string, JobHandler> {
+export function workspaceHandlers(
+  dependencies: JobHostDependencies,
+  session: WorkspaceSession,
+): Record<string, JobHandler> {
   const { feed } = dependencies;
   return {
     ...(dependencies.discovery === undefined
@@ -450,6 +463,12 @@ function workspaceHandlers(dependencies: JobHostDependencies, session: Workspace
       vision: dependencies.vision,
       images: dependencies.images,
       provider: dependencies.provider,
+      effects: feed,
+    }),
+    [CAPTION_FILE_JOB]: createCaptionFileHandler({
+      session,
+      vision: dependencies.vision,
+      images: dependencies.images,
       effects: feed,
     }),
     [IMAGE_GENERATE_JOB]: createImageGenerateHandler({

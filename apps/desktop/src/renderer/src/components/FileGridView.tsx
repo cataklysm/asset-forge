@@ -1,13 +1,15 @@
 import { Search } from 'lucide-react';
 import { useRef, type RefObject } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
-import { showsProposal } from '../file-actions';
+import { showsCaptionProposal, showsProposal } from '../file-actions';
 import { columnsForWidth, rowItems } from '../gallery';
 import { useElementSize, useVirtualRows } from '../hooks/useVirtualRows';
 import { retryIndex, slotAt, type PagedState } from '../paged-list';
 import { RETRY_LABEL } from '../labels';
 import { BUTTON, FOCUS, ICON_BUTTON, ITEM_HOVER, MUTED, TILE_TITLE } from '../ui';
 import { FileFrame, fileItemHandlers, fileMeta, ITEM_CONTROL, SelectBox, type FileViewProps } from './FileTile';
+import { CaptionMarker } from './CaptionMarker';
+import { FileAssetLink } from './FileAssetLink';
 import { Menu } from './Menu';
 import { PageFailureText } from './PageFailure';
 import { ProposalMarker } from './ProposalMarker';
@@ -119,7 +121,7 @@ type GridItemProps = FileViewProps & {
  * @returns the tile
  */
 function GridItem(props: GridItemProps) {
-  const { rows, index, paged, total, showRole, showOrigin, coverFileId, selected, onRetry } = props;
+  const { rows, index, paged, total, coverFileId, selected, onRetry } = props;
   const slot = slotAt(paged, index);
   const tabbable = index === rows.tabbableIndex;
   if (slot.kind === 'failed' && index === retryIndex(slot.page, rows.firstVisibleIndex)) {
@@ -206,8 +208,9 @@ function GridItem(props: GridItemProps) {
             <div className="flex min-w-0 items-center gap-1.5">
               <p className={`min-w-0 flex-1 leading-6 ${TILE_TITLE}`}>{file.originalName}</p>
               {showsProposal(file) && <ProposalMarker />}
+              {showsCaptionProposal(file) && <CaptionMarker />}
             </div>
-            <p className={`truncate text-sm leading-5 ${MUTED}`}>{fileMeta(file, showRole, showOrigin)}</p>
+            <TileMeta file={file} index={index} props={props} />
             <div className="mt-2">
               <TagList tags={file.tags} kind="file" max={3} />
             </div>
@@ -215,5 +218,35 @@ function GridItem(props: GridItemProps) {
         </>
       )}
     </div>
+  );
+}
+
+/** The props of a tile's meta line. */
+interface TileMetaProps {
+  /** The tile's file. */
+  file: FileRecord;
+  /** Its list index. */
+  index: number;
+  /** The view's props. */
+  props: FileViewProps;
+}
+
+/**
+ * The meta line of a tile: role, format and size, led by the asset's name as a link in the gallery's file view.
+ *
+ * @param props the file, its index and the view's props
+ * @returns the line
+ */
+function TileMeta({ file, index, props }: TileMetaProps) {
+  const meta = fileMeta(file, props.showRole, props.showOrigin);
+  const { onOpenAsset } = props;
+  if (onOpenAsset === undefined || file.assetName === null) {
+    return <p className={`truncate text-sm leading-5 ${MUTED}`}>{meta}</p>;
+  }
+  return (
+    <p className="flex min-w-0 gap-1 text-sm leading-5">
+      <FileAssetLink file={file} index={index} onOpenAsset={onOpenAsset} />
+      <span className={`min-w-0 flex-1 truncate ${MUTED}`}>· {meta}</span>
+    </p>
   );
 }

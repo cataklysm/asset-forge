@@ -130,6 +130,8 @@ export interface AnalysisTargetEntry {
   analysable: boolean;
   /** The fingerprint and the file's current sha256 equal its analysis row or its waiting proposal. */
   analysed: boolean;
+  /** An active `vision.analyze_file` job holds the file, as `count` decides `alreadyQueued`. */
+  queued: boolean;
 }
 
 /**

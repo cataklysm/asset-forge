@@ -1,10 +1,11 @@
-import { Fragment, type ReactNode, type RefObject } from 'react';
-import type { FileRecord, TagAssignment } from '@assetforge/contracts';
+import { Fragment, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { canCarryCaption, type FileRecord, type TagAssignment } from '@assetforge/contracts';
 import { formatBytes, formatDateTime, formatDuration } from '../format';
 import { ASSIGN_TO_ASSET_HEADING, DELETED_LABEL, DURATION_LABEL, label, ORIGIN_LABEL, ROLE_HEADING } from '../labels';
 import { firstControlIn, useKeptFocus } from '../hooks/useStageFocus';
 import { formatLabel } from '../media-url';
 import { ALERT, BORDER, LABEL, PANEL_TITLE } from '../ui';
+import { CaptionSection } from './CaptionSection';
 import { FileOrigins } from './FileOrigins';
 import { fileOrigin } from './FileTile';
 import { GenerationDetails } from './GenerationDetails';
@@ -13,8 +14,8 @@ import { Menu, type MenuItem } from './Menu';
 import { TagList } from './TagList';
 import { TagRow } from './TagRow';
 
-// The details column of the file detail dialog: facts, role or assign control, tags, addresses, generations, the
-// asset and the More menu.
+// The details column of the file detail dialog: facts, role or assign control, tags, caption, addresses,
+// generations, the asset and the More menu.
 
 /** The asset a file belongs to, as the dialog shows it. */
 export interface DialogAsset {
@@ -44,6 +45,8 @@ interface FileDetailsPanelProps {
   onOpenAsset?(assetId: string): void;
   /** Takes the focus from a removed role or assign control when the next file shows none. */
   focusFallbackRef: RefObject<HTMLElement | null>;
+  /** The caption section's editor and callbacks; shown only for a file that can carry a caption. */
+  caption: Omit<ComponentProps<typeof CaptionSection>, 'trashed'>;
 }
 
 /**
@@ -61,6 +64,7 @@ export function FileDetailsPanel({
   onChangeTag,
   onOpenAsset,
   focusFallbackRef,
+  caption,
 }: FileDetailsPanelProps) {
   // Stepping on (also after an assign moved the file out of the list) starts the control afresh; the focus it held
   // goes to the new control instead of the body.
@@ -102,6 +106,7 @@ export function FileDetailsPanel({
           onRemove={(name) => onChangeTag('files:removeTag', name)}
         />
       )}
+      {canCarryCaption(file) && <CaptionSection {...caption} trashed={trashed} />}
       {/* Keyed by file: stepping on loads the next file's addresses afresh. */}
       <FileOrigins key={`origins-${file.id}`} fileId={file.id} />
       {complete && <GenerationDetails key={`generation-${file.id}`} fileId={file.id} />}

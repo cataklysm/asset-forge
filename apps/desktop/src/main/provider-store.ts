@@ -24,7 +24,9 @@ import {
   InvalidOperationError,
   NotFoundError,
   ValidationFailedError,
+  writeLine,
 } from '@assetforge/core';
+import { mainLog } from './main-log.js';
 import {
   isSameKeyOrigin,
   KIND_CHANGED,
@@ -176,7 +178,7 @@ class SettingsProviderStore {
     this.fromEnvironment = options.env[ENV_BASE_URL] !== undefined;
     // Once per store, i.e. per app start; the value itself is never logged.
     if (this.fromEnvironment && usableBaseUrl(options.env[ENV_BASE_URL] ?? '') === null)
-      console.warn(UNUSABLE_ENV_BASE_URL);
+      writeLine(mainLog, UNUSABLE_ENV_BASE_URL);
     this.environmentEntry = this.fromEnvironment ? environmentEntryOf(options.env) : null;
   }
 
@@ -318,7 +320,7 @@ class SettingsProviderStore {
   save(input: SaveProvider): ProviderView {
     if (this.fromEnvironment) throw new InvalidOperationError(FROM_ENVIRONMENT);
     const parsed = SaveProviderSchema.safeParse(input);
-    if (!parsed.success) throw new InvalidOperationError(INVALID_SETTINGS);
+    if (!parsed.success) throw new ValidationFailedError(INVALID_SETTINGS);
     const request = parsed.data;
     const current = this.load();
     const previous = previousEntry(current, request);

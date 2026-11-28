@@ -168,9 +168,9 @@ const proposeFor = (fileId: string) =>
 describe('analysis target reader', () => {
   test('a files target lists the known files by id and marks the analysable ones', async () => {
     expect(await page({ kind: 'files', fileIds: [I_PENDING, uuid(999), I_TEXT, I_RUST] })).toEqual([
-      { fileId: I_RUST, analysable: true, analysed: false },
-      { fileId: I_TEXT, analysable: false, analysed: false },
-      { fileId: I_PENDING, analysable: false, analysed: false },
+      { fileId: I_RUST, analysable: true, analysed: false, queued: false },
+      { fileId: I_TEXT, analysable: false, analysed: false, queued: false },
+      { fileId: I_PENDING, analysable: false, analysed: false, queued: false },
     ]);
     expect(await count({ kind: 'files', fileIds: [I_PENDING, uuid(999), I_TEXT, I_RUST] })).toEqual({
       analysable: 1,
@@ -195,6 +195,44 @@ describe('analysis target reader', () => {
       alreadyQueued: 0,
       notAnalysable: 0,
     });
+  });
+
+  test('the asset filter of a file filter target narrows by the file asset and its tags', async () => {
+    const all = { kind: 'all' } as const;
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: {} } })).toEqual([A_REF, A_CONCEPT, B_REF]);
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { query: 'pum' } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+    ]);
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['Hero'] } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+    ]);
+    // A file filter tag is satisfied by the file's asset.
+    expect(
+      await ids({ kind: 'fileFilter', filter: { scope: all, asset: {}, tagNames: ['HERO'], role: 'concept' } }),
+    ).toEqual([A_CONCEPT]);
+    expect(await count({ kind: 'fileFilter', filter: { scope: all, asset: { query: 'valve' } } })).toEqual({
+      analysable: 1,
+      alreadyAnalysed: 0,
+      alreadyQueued: 0,
+      notAnalysable: 0,
+    });
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['missing'] } } })).toEqual([]);
+  });
+
+  test('the asset filter of a file filter target is normalised like the file list normalises it', async () => {
+    const all = { kind: 'all' } as const;
+    // A search without a word and an empty tag list are left out, as `listFiles` leaves them out.
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { query: ' -- ', tagNames: [] } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+      B_REF,
+    ]);
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['Hero', 'HERO'] } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+    ]);
   });
 
   test('a filter tag name that does not normalise is refused like the lists refuse it', async () => {
@@ -311,6 +349,32 @@ describe('analysis target reader', () => {
     });
   });
 
+  test('a page marks a file with an active analysis job as queued, also when it is analysed', async () => {
+    await applyAnalysis(B_REF);
+    await db.jobs.enqueue({
+      jobs: [
+        {
+          id: uuid(900),
+          type: 'vision.analyze_file',
+          resourceClass: 'local_gpu',
+          fileId: B_REF,
+          lane: null,
+          payload: { version: 2 },
+          dedupeKey: `vision.analyze_file:${B_REF}`,
+        },
+      ],
+      now: T0,
+    });
+    expect(await page({ kind: 'files', fileIds: [B_REF, I_RUST] })).toEqual(
+      expect.arrayContaining([
+        { fileId: B_REF, analysable: true, analysed: true, queued: true },
+        { fileId: I_RUST, analysable: true, analysed: false, queued: false },
+      ]),
+    );
+    await db.jobs.cancelPending({ id: uuid(900), now: T1 });
+    expect((await page({ kind: 'files', fileIds: [B_REF] }))[0]).toMatchObject({ queued: false });
+  });
+
   test('without mime types nothing is analysable', async () => {
     expect(
       await db.analysisTargets.page({
@@ -321,8 +385,8 @@ describe('analysis target reader', () => {
         limit: 10,
       }),
     ).toEqual([
-      { fileId: A_REF, analysable: false, analysed: false },
-      { fileId: A_CONCEPT, analysable: false, analysed: false },
+      { fileId: A_REF, analysable: false, analysed: false, queued: false },
+      { fileId: A_CONCEPT, analysable: false, analysed: false, queued: false },
     ]);
   });
 
@@ -375,9 +439,9 @@ describe('trashed files as analysis targets', () => {
   test('a trashed file is not analysable for a files target', async () => {
     await trashSome();
     expect(await page({ kind: 'files', fileIds: [I_RUST, I_OTHER, A_CONCEPT] })).toEqual([
-      { fileId: I_RUST, analysable: true, analysed: false },
-      { fileId: I_OTHER, analysable: false, analysed: false },
-      { fileId: A_CONCEPT, analysable: false, analysed: false },
+      { fileId: I_RUST, analysable: true, analysed: false, queued: false },
+      { fileId: I_OTHER, analysable: false, analysed: false, queued: false },
+      { fileId: A_CONCEPT, analysable: false, analysed: false, queued: false },
     ]);
   });
 
@@ -390,8 +454,8 @@ describe('trashed files as analysis targets', () => {
     ]);
     expect(await ids({ kind: 'fileFilter', filter: { scope: { kind: 'all' } } })).not.toContain(I_OTHER);
     expect(await page({ kind: 'fileFilter', filter: { scope: { kind: 'trash' } } })).toEqual([
-      { fileId: I_OTHER, analysable: false, analysed: false },
-      { fileId: A_CONCEPT, analysable: false, analysed: false },
+      { fileId: I_OTHER, analysable: false, analysed: false, queued: false },
+      { fileId: A_CONCEPT, analysable: false, analysed: false, queued: false },
     ]);
   });
 

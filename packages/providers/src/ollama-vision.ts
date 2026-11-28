@@ -1,4 +1,9 @@
-import { ModelNameSchema, type JobErrorCode, type VisionRequestOptions } from '@assetforge/contracts';
+import {
+  MAX_LISTED_MODELS,
+  ModelNameSchema,
+  type JobErrorCode,
+  type VisionRequestOptions,
+} from '@assetforge/contracts';
 import { JobError, type VisionProvider } from '@assetforge/core';
 import { createJsonRequester, type JsonRequest } from './json-request.js';
 import { listTimeoutOf, MAX_TIMER_MS } from './list-timeout.js';
@@ -13,8 +18,8 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 /** Keys of an Ollama chat body whose objects `extra` merges into rather than replaces. */
 const OLLAMA_DEEP_KEYS = ['options'] as const;
 
-/** `listModels` asks `/api/show` for at most this many models, this many at a time, each within its own limit. */
-const MAX_LISTED_MODELS = 100;
+/** `listModels` asks `/api/show` for the first this many models only; the rest are listed with an unknown capability. */
+const MAX_SHOWN_MODELS = 100;
 /** How many `/api/show` requests run at a time. */
 const SHOW_CONCURRENCY = 4;
 /** The time limit of one `/api/show` request. */
@@ -175,7 +180,8 @@ class OllamaVision {
   }
 
   /**
-   * The models through `/api/tags`, each with its vision capability from `/api/show`, within `listTimeoutMs`.
+   * The models through `/api/tags`, the first `MAX_SHOWN_MODELS` with their vision capability from `/api/show`,
+   * within `listTimeoutMs`.
    *
    * @param callerSignal aborts the call
    * @returns the models
@@ -238,7 +244,7 @@ class OllamaVision {
   }
 
   /**
-   * One worker of the list: asks `/api/show` for the next model until none is left.
+   * One worker of the list: asks `/api/show` for the next model until none of the first `MAX_SHOWN_MODELS` is left.
    *
    * @param names the model names
    * @param vision filled with each model's capability by index
@@ -252,7 +258,7 @@ class OllamaVision {
     cursor: ShowCursor,
     signal: AbortSignal,
   ): Promise<void> {
-    while (cursor.next < names.length) {
+    while (cursor.next < Math.min(names.length, MAX_SHOWN_MODELS)) {
       const index = cursor.next;
       cursor.next += 1;
       vision[index] = await this.hasVision(names[index]!, signal);

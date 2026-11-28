@@ -227,6 +227,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
     onAnalyse: () => analysis.analyseFiles([file]),
     onReviewTags: () => analysis.review(file),
     onImageToPrompt: () => analysis.prompt(file),
+    onCaption: () => analysis.captionFiles([file]),
     analysisBlocked: analysis.blocked,
     studio,
   });
@@ -322,6 +323,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
           onDeleteKey={() => void deleteSelected()}
           analysis={{
             onAnalyseAll: (filter) => analysis.start({ kind: 'fileFilter', filter }),
+            onCaptionAll: (filter) => analysis.captionStart({ kind: 'fileFilter', filter }),
             blocked: analysis.blocked,
           }}
           emptyText="Inbox is empty"

@@ -2,17 +2,21 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import {
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   type Changes,
   type IpcRequest,
   type JobSummary,
+  type FileRecord,
   type JobView,
 } from '@assetforge/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { formatDateTime } from '../../src/renderer/src/format';
 import { JOB_POLL_MS, JobsProvider } from '../../src/renderer/src/jobs-context';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
+import { StudioProvider } from '../../src/renderer/src/studio-context';
+import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { JobsScreen } from '../../src/renderer/src/screens/JobsScreen';
 import {
   deferred,
@@ -23,7 +27,7 @@ import {
   providerView,
   type FakeHandlers,
 } from './fake-api';
-import { nextId, pageOf } from './fixtures';
+import { fileRecord, nextId, pageOf } from './fixtures';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -975,4 +979,99 @@ it('a failed first page names the failure beside Retry', async () => {
   fail = false;
   await user.click(retry);
   expect(await screen.findByText('back.png')).toBeTruthy();
+});
+
+/** `files:list` answering the given files among the asked ids, as the live (`all`) scope does. */
+function liveFilesOf(files: FileRecord[]) {
+  return (request: IpcRequest<'files:list'>) => {
+    const ids = request.ids ?? [];
+    const matching = request.scope.kind === 'all' ? files.filter((f) => ids.includes(f.id)) : [];
+    return pageOf(matching);
+  };
+}
+
+function renderWithStudio() {
+  return render(
+    <JobsProvider>
+      <ProviderSettingsProvider>
+        <TagsProvider>
+          <StudioProvider onOpenPrompt={async () => true}>
+            <JobsScreen />
+          </StudioProvider>
+        </TagsProvider>
+      </ProviderSettingsProvider>
+    </JobsProvider>,
+  );
+}
+
+it('the name of a live file is a link that opens the file in the detail dialog', async () => {
+  const file = fileRecord({ originalName: 'oak.png' });
+  const api = install({
+    'jobs:list': listOf([job({ fileId: file.id, fileName: 'oak.png' })]),
+    'files:list': liveFilesOf([file]),
+    'files:measure': () => file,
+  });
+  renderWithStudio();
+  const link = await screen.findByRole('link', { name: 'oak.png' });
+  expect(link.closest('[role="gridcell"]')!.getAttribute('title')).toBe('oak.png');
+  const filesList = api.calls.filter((c) => c.channel === 'files:list');
+  expect(filesList.map((c) => (c.request as IpcRequest<'files:list'>).ids)).toEqual([[file.id]]);
+  await userEvent.setup().click(link);
+  expect(await screen.findByRole('dialog', { name: 'oak.png' })).not.toBeNull();
+  // The link reads the file; the dialog may measure it again.
+  expect(api.calls.find((c) => c.channel === 'files:measure')!.request).toEqual({ fileId: file.id });
+});
+
+it('the name of a trashed or purged file stays plain text', async () => {
+  install({
+    'jobs:list': listOf([
+      job({ fileName: 'trashed.png' }),
+      job({
+        type: FILE_DOWNLOAD_JOB,
+        fileId: null,
+        fileName: null,
+        url: 'https://example.com/a.png',
+        host: 'example.com',
+      }),
+    ]),
+    'files:list': liveFilesOf([]),
+  });
+  renderWithStudio();
+  await screen.findByText('trashed.png');
+  await waitFor(() => expect(screen.queryByRole('link')).toBeNull());
+  expect(rowOf('trashed.png')).not.toBeNull();
+});
+
+it('a file trashed after the list was read turns into plain text when followed and opens nothing', async () => {
+  const file = fileRecord({ originalName: 'oak.png' });
+  let live = [file];
+  const api = install({
+    'jobs:list': listOf([job({ fileId: file.id, fileName: 'oak.png' })]),
+    'files:list': (request) => liveFilesOf(live)(request),
+    'files:measure': () => file,
+  });
+  renderWithStudio();
+  const link = await screen.findByRole('link', { name: 'oak.png' });
+  live = [];
+  await userEvent.setup().click(link);
+  await waitFor(() => expect(screen.queryByRole('link', { name: 'oak.png' })).toBeNull());
+  expect(screen.getByText('oak.png')).not.toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.calls.filter((c) => c.channel === 'files:measure')).toHaveLength(0);
+});
+
+it('a caption job is named Describe image and shows its provider and model', async () => {
+  const caption = job({
+    type: CAPTION_FILE_JOB,
+    fileName: 'fox.png',
+    providerId: RUNPOD.id,
+    providerName: 'RunPod',
+    model: 'big-vision',
+  });
+  withProviders({ 'jobs:list': listOf([caption]) });
+  renderScreen();
+  await screen.findByText('fox.png');
+  const cells = within(rowOf('fox.png')).getAllByRole('gridcell');
+  expect(cells.some((cell) => cell.textContent === 'Describe image')).toBe(true);
+  await waitFor(() => expect(cells[2]!.textContent).toBe('RunPod · big-vision'));
 });

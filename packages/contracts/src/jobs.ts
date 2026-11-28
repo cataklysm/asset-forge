@@ -33,9 +33,16 @@ export const FINISHED_JOB_STATUSES = ['succeeded', 'failed', 'cancelled'] as con
 /**
  * What a succeeded job produced besides its file; null on an ordinary result. `filtered_kind` / `filtered_size`: a
  * site download the profile's kinds or minimum size left out; the job keeps no file. `filtered` is what older
- * versions wrote for either; it still parses, and no new job writes it.
+ * versions wrote for either; it still parses, and no new job writes it. `already_captioned`: a caption job found a
+ * caption it must not replace and wrote nothing.
  */
-export const JobResultSchema = z.enum(['already_present', 'filtered', 'filtered_kind', 'filtered_size']);
+export const JobResultSchema = z.enum([
+  'already_present',
+  'filtered',
+  'filtered_kind',
+  'filtered_size',
+  'already_captioned',
+]);
 /** What a succeeded job produced besides its file. */
 export type JobResult = z.infer<typeof JobResultSchema>;
 

@@ -1,6 +1,11 @@
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PROVIDER_OPTIONS, type ProviderOptions, type ProviderView } from '@assetforge/contracts';
+import {
+  DEFAULT_PROVIDER_OPTIONS,
+  JOB_ERROR_MESSAGES,
+  type ProviderOptions,
+  type ProviderView,
+} from '@assetforge/contracts';
 import { OLLAMA_PROVIDER, OPENAI_PROVIDER } from '@assetforge/providers';
 import { MOCK_MODEL, startMockProvider, type MockProvider } from '../../../docker/mock-provider/server.mjs';
 import { createHarness, NONE_SKIPPED, TEST_KEY, type Harness } from './analysis-harness.js';
@@ -101,5 +106,34 @@ describe('OpenAI-compatible provider acceptance', () => {
       expect(line).not.toContain(mock.url);
     }
     for (const response of h.responses) expect(response).not.toContain(TEST_KEY);
+  });
+
+  it('fails a refused structured output once with the message that points to the switch', async () => {
+    const refusing = await startMockProvider({ port: 0, apiKey: TEST_KEY, refuseResponseFormat: true });
+    try {
+      const entry = await h.ok('providers:save', {
+        apiKey: TEST_KEY,
+        kind: 'openai',
+        name: 'Refusing',
+        baseUrl: `${refusing.url}/v1`,
+        timeoutSeconds: 30,
+        taggingModel: null,
+        promptModel: null,
+      });
+      await createWorkspace();
+      const [fileId] = await h.importImages(1);
+      await enqueue(fileId!, entry.id);
+      const summary = await h.until((s) => s.failed === 1);
+      expect(summary.paused).toEqual([]);
+      const [job] = (await h.ok('jobs:list', { limit: 10, offset: 0 })).items;
+      expect(job).toMatchObject({
+        status: 'failed',
+        errorCode: 'provider_rejected_structured',
+        errorMessage: JOB_ERROR_MESSAGES.provider_rejected_structured,
+      });
+      expect(refusing.requests.filter((r) => r.path === '/v1/chat/completions')).toHaveLength(1);
+    } finally {
+      await refusing.close();
+    }
   });
 });

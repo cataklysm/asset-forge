@@ -1,4 +1,5 @@
 import type {
+  FileAssetFilter,
   FileKind,
   FileList,
   FileOrigin,
@@ -160,7 +161,10 @@ export interface FileQuery extends Page {
    * when the text has no words.
    */
   query?: string;
-  /** Normalised, distinct tag names; each must be on the file itself. */
+  /**
+   * Normalised, distinct tag names; each must be on the file itself, or, with `asset` present, on the file or on its
+   * asset.
+   */
   tagNames?: string[];
   /** Only files with this role. */
   role?: FileRole;
@@ -168,8 +172,18 @@ export interface FileQuery extends Page {
   kind?: FileKind;
   /** Only files with (true) or without (false) a waiting tag proposal. */
   hasProposal?: boolean;
+  /** Only files without (`missing`) or with (`present`) a caption. */
+  caption?: 'missing' | 'present';
+  /** Only files with (true) or without (false) a waiting caption proposal. */
+  hasCaptionProposal?: boolean;
   /** Only these files, within the scope and every other filter. */
   ids?: readonly string[];
+  /**
+   * Only complete files outside the trash whose asset has these properties (an empty object: any asset). `query`
+   * follows the asset list's search and is absent when it has no words; `tagNames` are normalised, distinct and must
+   * be on the asset itself. Only with the scope `all`.
+   */
+  asset?: FileAssetFilter;
 }
 
 /** Where a file row points: its path and, unless it is in the inbox, its asset and role. */

@@ -55,18 +55,32 @@ export const TagRenameResultSchema = z.object({ name: z.string(), displayName: z
 /** The answer of `tags:rename`. */
 export type TagRenameResult = z.infer<typeof TagRenameResultSchema>;
 
-/** Control and format characters (NUL, zero-width, bidi overrides, soft hyphen, …): never part of a tag. */
-const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/gu;
+/**
+ * Control and format characters (NUL, zero-width space, bidi overrides, soft hyphen, …): never part of a tag. The
+ * zero-width joiner (U+200D) and non-joiner (U+200C) are left to `EDGE_JOINERS`, since joined emoji and scripts such
+ * as Persian need them inside a word.
+ */
+const CONTROL_OR_FORMAT = /(?![‌‍])[\p{Cc}\p{Cf}]/gu;
+
+/** Zero-width joiners and non-joiners at the start or end of the text or of a word: they join nothing there. */
+const EDGE_JOINERS = /(?<=^| )[‌‍]+|[‌‍]+(?= |$)/gu;
 
 /**
  * Whitespace becomes a single space (so a tab or line break still separates words), every other control and format
- * character is removed, then the text is NFC-normalised, trimmed and its spaces collapsed again; case is kept.
+ * character is removed except a joiner or non-joiner inside a word, then the text is NFC-normalised, trimmed and its
+ * spaces collapsed again; case is kept.
  *
  * @param input the typed tag text
  * @returns the cleaned text, possibly empty
  */
 export function cleanTagText(input: string): string {
-  return input.replace(/\s/gu, ' ').replace(CONTROL_OR_FORMAT, '').normalize('NFC').trim().replace(/ +/gu, ' ');
+  return input
+    .replace(/\s/gu, ' ')
+    .replace(CONTROL_OR_FORMAT, '')
+    .replace(EDGE_JOINERS, '')
+    .normalize('NFC')
+    .trim()
+    .replace(/ +/gu, ' ');
 }
 
 /** Clean text, lower-cased and NFC again (lower-casing can produce a composable sequence). */

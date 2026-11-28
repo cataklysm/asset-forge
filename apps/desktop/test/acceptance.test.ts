@@ -115,13 +115,16 @@ describe('phase 1 acceptance', () => {
     }
   });
 
-  it('initialises a fresh database when the userData workspace directory is gone', async () => {
+  it('initialises a fresh database when the userData workspace directory is gone and the user chose to start empty', async () => {
     const ws = await createAndImport();
     await rm(join(userDataPath, 'workspaces', ws.id), { recursive: true, force: true });
 
     const manager = createWorkspaceManager({ userDataPath, migrationsFolder: MIGRATIONS_FOLDER });
     try {
-      const reopened = await manager.open({ rootPath: workspaceRoot });
+      await expect(manager.open({ rootPath: workspaceRoot })).rejects.toMatchObject({
+        code: 'workspace_database_missing',
+      });
+      const reopened = await manager.open({ rootPath: workspaceRoot, startEmpty: true });
       expect(reopened.id).toBe(ws.id);
       expect((await manager.listFiles({ limit: 50, offset: 0, scope: { kind: 'all' } })).total).toBe(0);
     } finally {
@@ -214,6 +217,7 @@ function channelsFor(manager: WorkspaceManager) {
       pickDirectory: async () => null,
       pickFiles: async () => [],
       confirmRemoveWorkspace: async () => 'cancel',
+      confirmRemoveWithoutBackup: async () => false,
       confirmRemoveWorkflow: async () => false,
     },
     noopHost,
@@ -1002,8 +1006,8 @@ describe('ZIP import acceptance', () => {
         ['liar.png', 'failed'],
         ['honest.png', 'complete'],
       ]);
-      // The size check fails while the entry is streamed, which the import answers with its generic fixed text.
-      expect(results[0]!.error).toBe('Import failed');
+      // The size check fails while the entry is streamed; the entry could not be read to the end.
+      expect(results[0]!.error).toBe('This archive could not be read to the end');
       expect(results[0]!.error).not.toContain(base);
       expect(results[1]!.error).toBeNull();
       expect(await readFile(join(workspaceRoot, results[1]!.file!.relativePath), 'utf8')).toBe('honest pixels');
@@ -1026,6 +1030,7 @@ describe('Asset sources acceptance', () => {
           pickDirectory: async () => null,
           pickFiles: async () => [],
           confirmRemoveWorkspace: async () => 'cancel',
+          confirmRemoveWithoutBackup: async () => false,
           confirmRemoveWorkflow: async () => false,
         },
         host,

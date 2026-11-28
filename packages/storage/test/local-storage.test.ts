@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { PathEscapeError, StorageAccessDeniedError, StorageFullError } from '@assetforge/core';
+import { PathEscapeError, StorageAccessDeniedError, StorageFullError, StorageInUseError } from '@assetforge/core';
 import { LocalFileSystemStorage } from '../src/index.js';
 import { describeStorageContract } from '../../core/test/storage-contract.js';
 
@@ -191,6 +191,16 @@ describe('file-system error mapping', () => {
     });
   }
 
+  it('maps EBUSY (a file locked by another program) to StorageInUseError with a fixed message', async () => {
+    const cause = errno('EBUSY', path.join(root, 'inbox', 'a.txt'));
+    vi.spyOn(fs, 'open').mockRejectedValueOnce(cause);
+    const error = await storage.writeStream('inbox/a.txt', Readable.from(Buffer.from('x'))).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(StorageInUseError);
+    expect((error as StorageInUseError).code).toBe('storage_in_use');
+    expect((error as Error).message).toBe('This file is in use by another program');
+    expect((error as Error).cause).toBe(cause);
+  });
+
   it('maps ENOSPC to StorageFullError with the relative path', async () => {
     const cause = errno('ENOSPC', path.join(root, 'inbox', 'a.txt'));
     vi.spyOn(fs, 'open').mockRejectedValueOnce(cause);
@@ -226,7 +236,7 @@ describe('file-system error mapping', () => {
 
   it('ends the cleanup at the first directory it cannot remove and still reports the rename failure', async () => {
     await storage.writeText('inbox/a.txt', 'A');
-    const cause = errno('EBUSY', path.join(root, 'inbox', 'a.txt'));
+    const cause = errno('EIO', path.join(root, 'inbox', 'a.txt'));
     vi.spyOn(fs, 'rename').mockRejectedValueOnce(cause);
     const rmdir = vi.spyOn(fs, 'rmdir').mockRejectedValueOnce(errno('EBUSY', path.join(root, 'assets')));
     await expect(storage.move('inbox/a.txt', 'assets/new-asset/sub/a.txt')).rejects.toBe(cause);
@@ -260,7 +270,7 @@ describe('file-system error mapping', () => {
   });
 
   it('passes other errors through unchanged', async () => {
-    const cause = errno('EBUSY', path.join(root, 'inbox', 'a.txt'));
+    const cause = errno('EIO', path.join(root, 'inbox', 'a.txt'));
     await storage.writeText('inbox/a.txt', 'A');
     vi.spyOn(fs, 'rename').mockRejectedValueOnce(cause);
     await expect(storage.move('inbox/a.txt', 'inbox/b.txt')).rejects.toBe(cause);

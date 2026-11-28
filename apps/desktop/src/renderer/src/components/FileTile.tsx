@@ -116,6 +116,8 @@ export interface FileViewProps {
   onClear(): boolean;
   /** Opens a file in the viewer. */
   onOpen(file: FileRecord): void;
+  /** Opens a file's asset; set, the asset's name is shown as a link (the gallery's file view). */
+  onOpenAsset?(file: FileRecord, index: number): void;
   /** The menu of a file. */
   menuItems(file: FileRecord): MenuItem[];
   /** Reports the rows in the viewport. */

@@ -12,7 +12,7 @@ import { ProviderSettingsProvider } from '../../src/renderer/src/provider-contex
 import { StudioProvider } from '../../src/renderer/src/studio-context';
 import { useStudio } from '../../src/renderer/src/studio-session';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
-import { fakeProviders, installFakeApi, providerView } from './fake-api';
+import { fakeCaptions, fakeProviders, installFakeApi, providerView } from './fake-api';
 import { fileRecord, nextId } from './fixtures';
 
 // The real studio inside the real provider: whichever of the studio and the linked file dialog was
@@ -84,6 +84,7 @@ beforeEach(() => {
   showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
   installFakeApi({
     ...fakeProviders({ providers: [VENICE], lastUsedImageId: VENICE.id }).handlers,
+    ...fakeCaptions().handlers,
     'providers:listImageModels': () => ({ ok: true, models: [MODEL] }),
     'jobs:summary': () => IDLE,
     'tags:suggest': () => [],
@@ -276,4 +277,38 @@ it('a declined leave guard keeps the studio and the linked dialog open', async (
   await act(async () => {});
   expect(studioDialog(SOURCE)).toBeTruthy();
   expect(screen.getByRole('dialog', { name: RESULT.originalName })).toBeTruthy();
+});
+
+it('a link that replaces the file of the linked dialog asks before its unsaved caption text is dropped', async () => {
+  render(
+    <Providers>
+      <MenuHost file={SOURCE} />
+    </Providers>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Generate from image' }));
+  const studio = await waitFor(() => studioDialog(SOURCE));
+  await openResultFromStudio(user, studio);
+  const linked = await screen.findByRole('dialog', { name: RESULT.originalName });
+  const field = (await within(linked).findByRole('textbox', { name: 'Caption' })) as HTMLTextAreaElement;
+  await waitFor(() => expect(field.disabled).toBe(false));
+  await user.type(field, 'Unsaved words');
+  const follow = async () => {
+    const block = await within(linked).findByRole('region', { name: 'Generated from' });
+    await user.click(within(block).getByRole('link', { name: SOURCE.originalName }));
+  };
+
+  await follow();
+  const question = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard the unsaved changes?' })).toBeNull());
+  expect(screen.getByRole('dialog', { name: RESULT.originalName })).toBe(linked);
+  expect(field.value).toBe('Unsaved words');
+
+  await follow();
+  const again = await screen.findByRole('dialog', { name: 'Discard the unsaved changes?' });
+  await user.click(within(again).getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: RESULT.originalName })).toBeNull());
+  expect(screen.getByRole('dialog', { name: SOURCE.originalName })).toBeTruthy();
 });

@@ -15,6 +15,10 @@ export const PROJECT_FILTER_LABEL = 'Project';
 export const PROJECT_RESULTS_LABEL = 'Projects';
 /** A project picker without a match. */
 export const NO_PROJECT_RESULTS = 'No projects';
+/** The chip of the project filter when its project was deleted meanwhile. */
+export const DELETED_PROJECT_LABEL = 'Deleted project';
+/** The chip of the project filter when its project cannot be read; the reason is its tooltip. */
+export const UNREADABLE_PROJECT_LABEL = 'Project not readable';
 /** The tooltip of the project filter. */
 export const PROJECT_FILTER_TITLE = 'Assets assigned to this project';
 
@@ -27,3 +31,5 @@ export const PROJECT_FILTER_TITLE = 'Assets assigned to this project';
 export function removeProjectFilterLabel(name: string): string {
   return `Remove project ${name}`;
 }
+/** Below the results of a picker when more entries match than are shown. */
+export const MORE_MATCHES = 'More matches — refine the search';

@@ -1,14 +1,16 @@
 import { useRef, type RefObject } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
-import { showsProposal } from '../file-actions';
+import { showsCaptionProposal, showsProposal } from '../file-actions';
 import { formatBytes, formatDateTime } from '../format';
 import { rowCount } from '../gallery';
 import { useElementSize, useVirtualRows, type VirtualRows } from '../hooks/useVirtualRows';
-import { DELETED_LABEL, label, ORIGIN_LABEL, RETRY_LABEL } from '../labels';
+import { ASSET_COLUMN_LABEL, DELETED_LABEL, label, ORIGIN_LABEL, RETRY_LABEL } from '../labels';
 import { formatLabel } from '../media-url';
 import { retryIndex, slotAt } from '../paged-list';
 import { BORDER, BUTTON_INLINE, ITEM_HOVER, MUTED } from '../ui';
 import { fileItemHandlers, fileOrigin, ITEM_CONTROL, SelectBox, type FileViewProps } from './FileTile';
+import { CaptionMarker } from './CaptionMarker';
+import { FileAssetLink } from './FileAssetLink';
 import { Menu } from './Menu';
 import { PageFailureText } from './PageFailure';
 import { ProposalMarker } from './ProposalMarker';
@@ -23,11 +25,13 @@ const COLUMNS_WITH_ROLE =
   'grid grid-cols-[2rem_minmax(10rem,1.6fr)_8rem_5rem_6rem_10rem_minmax(6rem,1fr)_2.5rem] items-center gap-3 px-2';
 const COLUMNS_WITHOUT_ROLE =
   'grid grid-cols-[2rem_minmax(10rem,1.6fr)_5rem_6rem_10rem_minmax(6rem,1fr)_2.5rem] items-center gap-3 px-2';
+const COLUMNS_WITH_ASSET =
+  'grid grid-cols-[2rem_minmax(10rem,1.6fr)_minmax(8rem,1fr)_8rem_5rem_6rem_10rem_minmax(6rem,1fr)_2.5rem] items-center gap-3 px-2';
 const COLUMNS_WITH_ORIGIN =
   'grid grid-cols-[2rem_minmax(10rem,1.6fr)_5rem_6rem_10rem_10rem_minmax(6rem,1fr)_minmax(6rem,1fr)_2.5rem] items-center gap-3 px-2';
 
 /**
- * The files as a table: Name, Role (asset files), Type, Size, Imported, Deleted and Origin (the trash) and Tags.
+ * The files as a table: Name, Asset (the gallery's file view), Role (asset files), Type, Size, Imported, Deleted and Origin (the trash) and Tags.
  *
  * @param props the shared view props
  * @returns the scrollable grid
@@ -54,10 +58,12 @@ export function FileTable(props: FileViewProps) {
  *
  * @param showRole whether the Role column is shown
  * @param showOrigin whether the Deleted and Origin columns are shown
+ * @param showAsset whether the Asset column is shown (always with the Role column)
  * @returns the grid classes
  */
-function columnsOf(showRole: boolean, showOrigin: boolean): string {
+function columnsOf(showRole: boolean, showOrigin: boolean, showAsset: boolean): string {
   if (showOrigin) return COLUMNS_WITH_ORIGIN;
+  if (showAsset) return COLUMNS_WITH_ASSET;
   return showRole ? COLUMNS_WITH_ROLE : COLUMNS_WITHOUT_ROLE;
 }
 
@@ -83,9 +89,11 @@ function TableRows(props: FileViewProps & { scrollRef: RefObject<HTMLDivElement 
   });
   const { virtualizer } = rows;
   const items = virtualizer.getVirtualItems();
-  const columns = columnsOf(showRole, showOrigin);
+  const showAsset = props.onOpenAsset !== undefined;
+  const columns = columnsOf(showRole, showOrigin, showAsset);
   const headers = [
     'Name',
+    ...(showAsset ? [ASSET_COLUMN_LABEL] : []),
     ...(showRole ? ['Role'] : []),
     'Type',
     'Size',
@@ -201,11 +209,17 @@ function FileCells(props: FileViewProps & { file: FileRecord; index: number; isS
       <span role="gridcell" className="flex min-w-0 items-center gap-2">
         <span className="truncate font-medium">{file.originalName}</span>
         {showsProposal(file) && <ProposalMarker />}
+        {showsCaptionProposal(file) && <CaptionMarker />}
         {file.status !== 'complete' && (
           <span className={`shrink-0 ${file.status === 'failed' ? 'text-danger' : MUTED}`}>{label(file.status)}</span>
         )}
         {file.id === coverFileId && <span className={`shrink-0 ${MUTED}`}>Cover</span>}
       </span>
+      {props.onOpenAsset !== undefined && (
+        <span role="gridcell" className="flex min-w-0">
+          <FileAssetLink file={file} index={index} onOpenAsset={props.onOpenAsset} />
+        </span>
+      )}
       {showRole && (
         <span role="gridcell" className="truncate">
           {file.role === null ? '–' : label(file.role)}

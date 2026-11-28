@@ -42,6 +42,8 @@ export interface JsonRequest {
   timeoutMs: number;
   /** When true, a failure is not reported through `onFailure`; the caller swallows it. */
   silent?: boolean;
+  /** The code of an HTTP 400 answer instead of `provider_rejected`, for a request whose 400 has a known reason. */
+  badRequestCode?: JobErrorCode;
 }
 
 /** What every request of one requester shares. */
@@ -194,7 +196,8 @@ class JsonCall {
     if (!response.ok) {
       // The body of a failed answer is never read.
       await discard(response);
-      return this.fail(failedStatusCode(response.status));
+      const badRequestCode = response.status === 400 ? request.badRequestCode : undefined;
+      return this.fail(badRequestCode ?? failedStatusCode(response.status));
     }
     return response;
   }

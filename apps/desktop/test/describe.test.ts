@@ -345,6 +345,110 @@ describe('analysis:describe', () => {
   });
 });
 
+describe('the kept Image to prompt answer', () => {
+  it('a successful describe keeps text, file, provider name, model and prompt name', async () => {
+    mock = await startMockProvider({ port: 0, apiKey: TEST_KEY });
+    await h.provider({ name: 'Gateway', url: mock.url, apiKey: TEST_KEY });
+    await h.ok('workspace:create', { name: 'Describe', rootPath: join(h.base, 'workspace') });
+    const [fileId, other] = await h.importImages(2);
+    const paint = await h.ok('analysisPrompts:save', { purpose: 'image_prompt', name: 'Paint', text: 'Paint it.' });
+
+    const answer = await h.ok('analysis:describe', {
+      requestId: ids.a,
+      fileId: fileId!,
+      model: MOCK_MODEL,
+      promptId: paint.id,
+    });
+    if (!answer.ok) throw new Error('Expected an answer');
+    expect(h.services.describe.kept(fileId!)).toEqual({
+      fileId,
+      text: answer.text,
+      providerName: 'Gateway',
+      model: MOCK_MODEL,
+      promptName: 'Paint',
+    });
+    expect(h.services.describe.kept(other!)).toBeNull();
+    // Reading does not consume it.
+    expect(h.services.describe.kept(fileId!)).not.toBeNull();
+  });
+
+  it('a failed, cancelled or busy describe keeps nothing; a new request empties the slot when it starts', async () => {
+    mock = await startMockProvider({ port: 0, apiKey: TEST_KEY, failures: ['hang'] });
+    await h.provider({ url: mock.url, apiKey: TEST_KEY });
+    await h.ok('workspace:create', { name: 'Describe', rootPath: join(h.base, 'workspace') });
+    const [fileId] = await h.importImages(1);
+
+    // The first request hangs and is cancelled: nothing kept; a busy request beside it keeps nothing either.
+    const hanging = h.ok('analysis:describe', { requestId: ids.a, fileId: fileId!, model: MOCK_MODEL });
+    await chats(1);
+    expect(await h.ok('analysis:describe', { requestId: ids.b, fileId: fileId!, model: MOCK_MODEL })).toEqual({
+      ok: false,
+      code: 'busy',
+    });
+    await h.ok('analysis:cancelDescribe', { requestId: ids.a });
+    expect(await hanging).toEqual({ ok: false, code: 'cancelled' });
+    expect(h.services.describe.kept(fileId!)).toBeNull();
+
+    expect(await h.ok('analysis:describe', { requestId: ids.c, fileId: fileId!, model: MOCK_MODEL })).toMatchObject({
+      ok: true,
+    });
+    expect(h.services.describe.kept(fileId!)).not.toBeNull();
+
+    // A failing request starts, empties the slot and keeps nothing.
+    await h.provider({ url: mock.url, apiKey: TEST_KEY_2 });
+    expect(await h.ok('analysis:describe', { requestId: ids.d, fileId: fileId!, model: MOCK_MODEL })).toEqual({
+      ok: false,
+      code: 'provider_unauthorized',
+    });
+    expect(h.services.describe.kept(fileId!)).toBeNull();
+  });
+
+  it('a new request empties the slot as soon as it starts', async () => {
+    const jpeg = await holdFirstJpeg();
+    mock = await startMockProvider({ port: 0, apiKey: TEST_KEY });
+    await h.provider({ url: mock.url, apiKey: TEST_KEY });
+    await h.ok('workspace:create', { name: 'Describe', rootPath: join(h.base, 'workspace') });
+    const [fileId] = await h.importImages(1);
+    await h.ok('analysis:describe', { requestId: ids.a, fileId: fileId!, model: MOCK_MODEL });
+    const kept = h.services.describe.kept(fileId!);
+    expect(kept).not.toBeNull();
+
+    // A new request empties the slot as soon as it starts, before its answer is there.
+    jpeg.hold();
+    const running = h.ok('analysis:describe', { requestId: ids.b, fileId: fileId!, model: MOCK_MODEL });
+    await jpeg.entered;
+    expect(h.services.describe.kept(fileId!)).toBeNull();
+    jpeg.release();
+    expect(await running).toMatchObject({ ok: true });
+    expect(h.services.describe.kept(fileId!)).not.toBeNull();
+  });
+
+  it('cancelAll and block empty the slot', async () => {
+    mock = await startMockProvider({ port: 0, apiKey: TEST_KEY });
+    await h.provider({ url: mock.url, apiKey: TEST_KEY });
+    await h.ok('workspace:create', { name: 'Describe', rootPath: join(h.base, 'workspace') });
+    const [fileId] = await h.importImages(1);
+    const keepOne = async (requestId: string) => {
+      await h.ok('analysis:describe', { requestId, fileId: fileId!, model: MOCK_MODEL });
+      expect(h.services.describe.kept(fileId!)).not.toBeNull();
+    };
+
+    await keepOne(ids.a);
+    await h.services.describe.cancelAll();
+    expect(h.services.describe.kept(fileId!)).toBeNull();
+
+    await keepOne(ids.b);
+    h.services.describe.block();
+    expect(h.services.describe.kept(fileId!)).toBeNull();
+    h.services.describe.unblock();
+
+    // Closing the workspace is a lifecycle step: it empties the slot too.
+    await keepOne(ids.c);
+    await h.ok('workspace:close', {});
+    expect(h.services.describe.kept(fileId!)).toBeNull();
+  });
+});
+
 describe('analysis:describe with several providers', () => {
   it('runs against the chosen entry with its key and remembers it, but not after busy or an unknown id', async () => {
     const pair = await startTwoMocks({ failuresB: ['hang'] });

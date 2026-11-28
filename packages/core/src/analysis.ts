@@ -50,6 +50,11 @@ export const IMAGE_PROMPT =
   'the subject, its shape and details, the materials, the colours, the lighting, the view or camera angle and the visual style. ' +
   'Answer only with that paragraph, without a preamble, a title or a list.';
 
+/** The built-in caption request: one paragraph of plain prose; deliberately plain, the owner rewrites it. */
+export const CAPTION_PROMPT =
+  'Describe this image in one paragraph of plain prose: the subject, what it is doing, clothing, setting, lighting and ' +
+  'composition. Do not use lists, headings or quotation marks, and do not start with "This image".';
+
 /** Longest Image2Prompt text handed back; longer answers are cut. */
 export const MAX_PROMPT_TEXT = 4000;
 
@@ -57,12 +62,11 @@ export const MAX_PROMPT_TEXT = 4000;
  * The built-in content of a purpose: seed and reset target.
  *
  * @param purpose the purpose
- * @returns the text and the tag limit; `maxTags` is null for `image_prompt`
+ * @returns the text and the tag limit; `maxTags` is null for `image_prompt` and `caption`
  */
 export function builtInAnalysisPrompt(purpose: AnalysisPromptPurpose): { text: string; maxTags: number | null } {
-  return purpose === 'tagging'
-    ? { text: BUILT_IN_TAGGING_TEXT, maxTags: ANALYSIS_TAG_LIMIT_DEFAULT }
-    : { text: IMAGE_PROMPT, maxTags: null };
+  if (purpose === 'tagging') return { text: BUILT_IN_TAGGING_TEXT, maxTags: ANALYSIS_TAG_LIMIT_DEFAULT };
+  return { text: purpose === 'caption' ? CAPTION_PROMPT : IMAGE_PROMPT, maxTags: null };
 }
 
 /**

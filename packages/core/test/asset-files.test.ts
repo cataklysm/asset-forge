@@ -188,8 +188,8 @@ describe('relocateFile', () => {
     await expect(db.fileMoves.list()).resolves.toEqual([]);
   });
 
-  it('a second move for a file with an open move row is rejected', async () => {
-    const { session, db, asset, file } = await setup();
+  it('an open move row whose binary never moved is discarded before the new move', async () => {
+    const { session, db, storage, asset, file } = await setup();
     await db.fileMoves.begin({
       fileId: file.id,
       kind: 'relocate',
@@ -198,10 +198,31 @@ describe('relocateFile', () => {
       targetRole: 'reference',
       createdAt: TS,
     });
-    await expect(relocateFile(session, file.id, { assetId: asset.id, role: 'texture' })).rejects.toBeInstanceOf(
-      InvalidOperationError,
-    );
+
+    const placed = await relocateFile(session, file.id, { assetId: asset.id, role: 'texture' });
+
+    const target = assetFilePath(asset.id, 'texture', file.id, 'pump.png');
+    expect(placed).toMatchObject({ relativePath: target, role: 'texture' });
+    expect(storage.files.has(target)).toBe(true);
+    await expect(db.fileMoves.list()).resolves.toEqual([]);
+  });
+
+  it('an open move row that cannot be resolved refuses the new move and stays', async () => {
+    const { session, db, storage, asset, file } = await setup();
+    await db.fileMoves.begin({
+      fileId: file.id,
+      kind: 'relocate',
+      targetRelativePath: assetFilePath(asset.id, 'reference', file.id, 'pump.png'),
+      targetAssetId: asset.id,
+      targetRole: 'reference',
+      createdAt: TS,
+    });
+    storage.failNext('exists', new Error('EIO'));
+
+    await expect(relocateFile(session, file.id, { assetId: asset.id, role: 'texture' })).rejects.toThrow();
+
     expect(db.files.records.get(file.id)).toEqual(file);
+    await expect(db.fileMoves.list()).resolves.toHaveLength(1);
   });
 });
 
@@ -475,6 +496,24 @@ describe('file list filters', () => {
     expect(names(await listFiles(s, page({ scope: assetScope, role: 'texture', kind: 'image' })))).toEqual(['tex.png']);
     expect(names(await listFiles(s, page({ scope: inbox, kind: 'model' })))).toEqual(['inbox.glb']);
     expect(names(await listFiles(s, page({ scope: all, kind: 'model' })))).toEqual(['inbox.glb', 'mesh.glb']);
+  });
+
+  it('the asset filter reaches the repository with its search and tags normalised like the gallery', async () => {
+    const { s } = await seed();
+    const list = vi.spyOn(s.database.files, 'list');
+    const asked = async (query: Omit<FileQuery, 'limit' | 'offset'>) => {
+      await listFiles(s, page(query));
+      return list.mock.calls.at(-1)![0];
+    };
+
+    expect(
+      await asked({ scope: all, asset: { status: 'draft', query: ' iron ', tagNames: [' Metal ', 'metal', 'Wood'] } }),
+    ).toEqual(page({ scope: all, asset: { status: 'draft', query: ' iron ', tagNames: ['metal', 'wood'] } }));
+    // A search without words and an empty tag list are left out; an empty filter stays and means "any asset".
+    expect(await asked({ scope: all, asset: { query: ' -* ', tagNames: [] } })).toEqual(
+      page({ scope: all, asset: {} }),
+    );
+    expect(await asked({ scope: all })).toEqual(page({ scope: all }));
   });
 });
 

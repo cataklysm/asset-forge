@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FileRecordSchema } from '@assetforge/contracts';
-import { InvalidOperationError, NotFoundError, type WorkspaceDatabase } from '@assetforge/core';
+import {
+  DatabaseUpdateFailedError,
+  InvalidOperationError,
+  NotFoundError,
+  type WorkspaceDatabase,
+} from '@assetforge/core';
 import { MIGRATIONS_FOLDER, openWorkspaceDatabase } from '../src/index.js';
 
 const HASH_A = 'a'.repeat(64);
@@ -56,7 +61,7 @@ describe('workspace database', () => {
     expect((await stat(dbPath)).isFile()).toBe(true);
     expect(await d.meta.get()).toBeNull();
     await d.meta.init(meta);
-    expect(await d.meta.get()).toEqual(meta);
+    expect(await d.meta.get()).toMatchObject(meta);
   });
 
   test('reopening applies migrations idempotently and keeps data', async () => {
@@ -65,7 +70,7 @@ describe('workspace database', () => {
     await d.files.insertPending(pending(1));
     await d.close();
     d = await open();
-    expect(await d.meta.get()).toEqual(meta);
+    expect(await d.meta.get()).toMatchObject(meta);
     expect((await d.files.list({ limit: 10, offset: 0, scope: { kind: 'all' } })).total).toBe(1);
   });
 
@@ -77,6 +82,7 @@ describe('workspace database', () => {
     expect(list.items[0]).toEqual({
       ...pending(1),
       assetId: null,
+      assetName: null,
       role: null,
       sizeBytes: null,
       sha256: null,
@@ -90,6 +96,8 @@ describe('workspace database', () => {
       openable: true,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: null,
       trashedAssetId: null,
       trashedAssetName: null,
@@ -166,7 +174,7 @@ describe('workspace database', () => {
     const d = await open();
     await d.meta.init(meta);
     await expect(d.meta.init({ ...meta, id: uuid(9) })).rejects.toBeInstanceOf(InvalidOperationError);
-    expect(await d.meta.get()).toEqual(meta);
+    expect(await d.meta.get()).toMatchObject(meta);
   });
 
   test('a list page and its total come from one snapshot', async () => {
@@ -186,6 +194,17 @@ describe('workspace database', () => {
     await expect(
       d.files.insertPending({ ...pending(1), storageId: '99999999-9999-4999-8999-999999999999' }),
     ).rejects.toThrow(/FOREIGN KEY/);
+  });
+
+  test('changeCount grows with a write and not with a read', async () => {
+    const d = await open();
+    const start = d.changeCount();
+    await d.files.insertPending(pending(1));
+    const afterWrite = d.changeCount();
+    expect(afterWrite).toBeGreaterThan(start);
+    await d.files.list({ limit: 10, offset: 0, scope: { kind: 'all' } });
+    await d.meta.get();
+    expect(d.changeCount()).toBe(afterWrite);
   });
 
   test('the primary storage is created once', async () => {
@@ -226,9 +245,11 @@ describe('opening the database', () => {
     }
   });
 
-  test('a failed migration closes the connection and rejects with its own error', async () => {
+  test('a failed migration closes the connection and rejects with the update error, its cause kept', async () => {
     const close = vi.spyOn(Database.prototype, 'close');
-    await expect(openWorkspaceDatabase(dbPath, await brokenMigrations())).rejects.toThrow(/Failed to run the query/);
+    const failure = await openWorkspaceDatabase(dbPath, await brokenMigrations()).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(DatabaseUpdateFailedError);
+    expect(((failure as Error).cause as Error).message).toMatch(/Failed to run the query/);
     expect(close).toHaveBeenCalledTimes(1);
   });
 
@@ -239,6 +260,8 @@ describe('opening the database', () => {
       close.call(this);
       throw new Error('close failed');
     });
-    await expect(openWorkspaceDatabase(dbPath, await brokenMigrations())).rejects.toThrow(/Failed to run the query/);
+    await expect(openWorkspaceDatabase(dbPath, await brokenMigrations())).rejects.toBeInstanceOf(
+      DatabaseUpdateFailedError,
+    );
   });
 });

@@ -2,14 +2,19 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
 import { call, describeError } from '../api';
-import { fileMenuItems, showsProposal, type FileActionContext } from '../file-actions';
-import { label } from '../labels';
+import { fileMenuItems, showsCaptionProposal, showsProposal, type FileActionContext } from '../file-actions';
+import { DISCARD_CAPTION_QUESTION, DISCARD_LABEL, label } from '../labels';
+import { useCaptionEditor, type CaptionEditor } from '../hooks/useCaptionEditor';
+import { useCaptionLeave, type CaptionLeaveQuestion } from '../hooks/useCaptionLeave';
 import { formatLabel } from '../media-url';
 import { BORDER, ICON_BUTTON, MUTED, SECTION_TITLE } from '../ui';
 import { exitFullscreen, useFullscreen } from '../hooks/useFullscreen';
 import { useMeasuredFile, type Measured } from '../hooks/useMeasuredFile';
 import { useStageFocus } from '../hooks/useStageFocus';
 import { useViewerKeys } from '../hooks/useViewerKeys';
+import { CaptionMarker } from './CaptionMarker';
+import { CaptionReviewDialog } from './CaptionReviewDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { FileDetailsPanel, type DialogAsset } from './FileDetailsPanel';
 import { FilmStrip } from './FilmStrip';
@@ -47,6 +52,8 @@ interface Props {
   list: ViewerList | null;
   /** A counter; every change brings the open dialog to the top again, without a remount. */
   raise?: number;
+  /** Filled with the question before unsaved caption text is dropped, for a host that replaces the shown file. */
+  leaveQuestionRef?: { current: CaptionLeaveQuestion | null };
   /** Closes the dialog. */
   onClose(): void;
 }
@@ -103,6 +110,7 @@ export function FileDetailDialog({
   onOpenAsset,
   list,
   raise,
+  leaveQuestionRef,
   onClose,
 }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -123,17 +131,26 @@ export function FileDetailDialog({
   const playable = complete && file.kind === 'video';
   const staged = viewable || playable;
 
+  // Unsaved caption text: stepping to another file, closing, opening the asset and the main navigation ask first;
+  // deleting does not.
+  const caption = useCaptionEditor(file);
+  const leaving = useCaptionLeave(caption, leaveQuestionRef);
+  const leave = leaving.leave;
+  const steps = guardedList(list, leave);
+  // The file whose caption proposal is being reviewed; the review of another file is left behind.
+  const [reviewing, setReviewing] = useState<string | null>(null);
+
   // Fullscreen shows the toolbar and the stage.
   const rootRef = useRef<HTMLDivElement>(null);
   const stageBox = useRef<HTMLDivElement>(null);
   const fullscreen = useFullscreen(stageBox);
-  // Esc and Close leave fullscreen first.
+  // Esc and Close leave fullscreen first, then ask before unsaved caption text is dropped.
   const close = () => {
     if (document.fullscreenElement) {
       exitFullscreen();
       return;
     }
-    onClose();
+    leave(onClose);
   };
   const stageFocus = useStageFocus();
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -141,8 +158,8 @@ export function FileDetailDialog({
   // The Delete key does what the More menu offers: Delete, or Delete permanently (which asks) in the trash.
   const removeAction = removeActionOf(file, actions);
   useViewerKeys(rootRef, {
-    previous: () => list?.show(list.index - 1),
-    next: () => list?.show(list.index + 1),
+    previous: () => steps?.show(steps.index - 1),
+    next: () => steps?.show(steps.index + 1),
     zoomIn: () => controls?.zoomIn(),
     zoomOut: () => controls?.zoomOut(),
     fit: () => controls?.fit(),
@@ -181,20 +198,17 @@ export function FileDetailDialog({
     call('files:openExternal', { fileId: file.id }).catch((error: unknown) => report(describeError(error)));
   };
 
-  async function changeTag(channel: 'files:addTag' | 'files:removeTag', name: string) {
-    onFileChange(await call(channel, { fileId: file.id, name }));
-  }
-
-  const browsing = list !== null && list.total >= 2 ? list : null;
+  const browsing = steps !== null && steps.total >= 2 ? steps : null;
 
   return (
     <Dialog open title={title} onClose={close} initialFocusRef={closeRef} size="detail" raise={raise}>
       <div ref={rootRef} className="flex h-full flex-col">
         <DetailHeader
           file={file}
+          captionProposal={showsCaptionProposal(recordWithCaption(file, caption))}
           assetName={asset?.name ?? null}
           title={title}
-          list={list}
+          list={steps}
           closeRef={closeRef}
           stageRef={stageFocus.areaRef}
           onClose={close}
@@ -206,9 +220,16 @@ export function FileDetailDialog({
             roleControl={roleControl}
             error={error}
             items={items}
-            onChangeTag={changeTag}
-            onOpenAsset={onOpenAsset}
+            onChangeTag={(channel, name) => changeFileTag(file.id, channel, name, onFileChange)}
+            onOpenAsset={onOpenAsset && ((assetId) => leave(() => onOpenAsset(assetId)))}
             focusFallbackRef={stageFocus.areaRef}
+            caption={{
+              editor: caption,
+              onGenerate: actions.onCaption,
+              generateBlocked: actions.analysisBlocked ?? null,
+              // Accepting replaces the text, so unsaved text is asked about first.
+              onReview: () => leave(() => setReviewing(file.id)),
+            }}
           />
           <div ref={stageBox} className="flex min-w-0 flex-1 flex-col bg-surface">
             {staged && (
@@ -267,14 +288,76 @@ export function FileDetailDialog({
           </div>
         </div>
       </div>
+      <CaptionReviewDialog
+        open={reviewing === file.id && caption.proposal !== null}
+        fileId={file.id}
+        caption={caption.caption}
+        proposal={caption.proposal}
+        onClose={() => setReviewing(null)}
+        onDone={caption.applied}
+      />
+      {/* Outside the viewer keys' area: an arrow key in the question must not step on. */}
+      <ConfirmDialog
+        open={leaving.asking}
+        title={DISCARD_CAPTION_QUESTION}
+        confirmLabel={DISCARD_LABEL}
+        busy={false}
+        onConfirm={leaving.confirm}
+        onCancel={leaving.cancel}
+      />
     </Dialog>
   );
+}
+
+/**
+ * Adds or removes a file tag and hands the changed record on.
+ *
+ * @param fileId the file
+ * @param channel add or remove
+ * @param name the tag
+ * @param onFileChange receives the changed record
+ * @returns resolves once handed on; rejects with the failure
+ */
+async function changeFileTag(
+  fileId: string,
+  channel: 'files:addTag' | 'files:removeTag',
+  name: string,
+  onFileChange: (file: FileRecord) => void,
+): Promise<void> {
+  onFileChange(await call(channel, { fileId, name }));
+}
+
+/**
+ * The shown record with the caption proposal as the caption section last read or wrote it. The list record follows
+ * an owner's Accept or Discard only through the change feed, later, and not at all under a filter it no longer
+ * matches; the header must agree with the section's Review caption at once.
+ *
+ * @param file the shown record
+ * @param caption the caption editor of the file
+ * @returns the record; unchanged while the editor has not read the caption
+ */
+function recordWithCaption(file: FileRecord, caption: CaptionEditor): FileRecord {
+  return caption.loaded ? { ...file, hasCaptionProposal: caption.proposal !== null } : file;
+}
+
+/**
+ * The list the dialog steps through, asking before each step that would drop unsaved text.
+ *
+ * @param list the list of the file browser; null without one
+ * @param leave runs a step, asking first while the caption holds unsaved text
+ * @returns the guarded list; null without one
+ */
+function guardedList(list: ViewerList | null, leave: (action: () => void) => void): ViewerList | null {
+  if (list === null) return null;
+  return { ...list, show: (index: number) => leave(() => list.show(index)) };
 }
 
 /** The props of the dialog's header. */
 interface DetailHeaderProps {
   /** The shown record. */
   file: FileRecord;
+  /** Whether the caption proposal marker shows. */
+  captionProposal: boolean;
   /** The asset's name; null in the inbox. */
   assetName: string | null;
   /** The dialog's title, also the heading's tooltip and name. */
@@ -290,47 +373,92 @@ interface DetailHeaderProps {
 }
 
 /**
- * The header: the file name with the proposal marker and the asset's name, the position in the list, the step
+ * The header: the file name with the proposal markers and the asset's name, the position in the list, the step
  * buttons and Close.
  *
- * @param props the file, the asset's name, the title, the list, the Close and stage refs and the close action
+ * @param props the file, the caption marker, the asset's name, the title, the list, the Close and stage refs and the
+ *   close action
  * @returns the header
  */
-function DetailHeader({ file, assetName, title, list, closeRef, stageRef, onClose }: DetailHeaderProps) {
+function DetailHeader({
+  file,
+  captionProposal,
+  assetName,
+  title,
+  list,
+  closeRef,
+  stageRef,
+  onClose,
+}: DetailHeaderProps) {
   return (
     // A plain block: a <header> here would count as the page's banner landmark.
     <div className={`flex shrink-0 items-center gap-4 border-b py-3 pl-5 pr-4 ${BORDER}`}>
-      <h2 title={title} aria-label={title} className={`${SECTION_TITLE} flex min-w-0 flex-1 items-center gap-3`}>
-        <span className="truncate">{file.originalName}</span>
-        {showsProposal(file) && <ProposalMarker />}
-        {assetName !== null && (
-          <>
-            <span aria-hidden className={`h-5 shrink-0 border-l ${BORDER}`} />
-            <span className="truncate font-normal">{assetName}</span>
-          </>
-        )}
-      </h2>
-      <div className="flex shrink-0 items-center gap-2">
-        {list !== null && (
-          <>
-            <span className={`mr-2 text-sm tabular-nums ${MUTED}`}>
-              {list.index + 1} / {list.total}
-            </span>
-            <StepButton list={list} direction={-1} className={ICON_BUTTON} fallbackRef={stageRef} />
-            <StepButton list={list} direction={1} className={ICON_BUTTON} fallbackRef={stageRef} />
-          </>
-        )}
-        <button
-          ref={closeRef}
-          type="button"
-          aria-label="Close"
-          title="Close"
-          className={`ml-2 ${ICON_BUTTON}`}
-          onClick={onClose}
-        >
-          <X size={18} aria-hidden />
-        </button>
-      </div>
+      <HeaderTitle file={file} captionProposal={captionProposal} assetName={assetName} title={title} />
+      <HeaderControls list={list} closeRef={closeRef} stageRef={stageRef} onClose={onClose} />
+    </div>
+  );
+}
+
+/**
+ * The header's heading: the file name with the proposal markers and the asset's name.
+ *
+ * @param props the file, the caption marker, the asset's name and the title
+ * @returns the heading
+ */
+function HeaderTitle({
+  file,
+  captionProposal,
+  assetName,
+  title,
+}: Pick<DetailHeaderProps, 'file' | 'captionProposal' | 'assetName' | 'title'>) {
+  return (
+    <h2 title={title} aria-label={title} className={`${SECTION_TITLE} flex min-w-0 flex-1 items-center gap-3`}>
+      <span className="truncate">{file.originalName}</span>
+      {showsProposal(file) && <ProposalMarker />}
+      {captionProposal && <CaptionMarker />}
+      {assetName !== null && (
+        <>
+          <span aria-hidden className={`h-5 shrink-0 border-l ${BORDER}`} />
+          <span className="truncate font-normal">{assetName}</span>
+        </>
+      )}
+    </h2>
+  );
+}
+
+/**
+ * The header's controls: the position in the list, the step buttons and Close.
+ *
+ * @param props the list, the Close and stage refs and the close action
+ * @returns the controls
+ */
+function HeaderControls({
+  list,
+  closeRef,
+  stageRef,
+  onClose,
+}: Pick<DetailHeaderProps, 'list' | 'closeRef' | 'stageRef' | 'onClose'>) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {list !== null && (
+        <>
+          <span className={`mr-2 text-sm tabular-nums ${MUTED}`}>
+            {list.index + 1} / {list.total}
+          </span>
+          <StepButton list={list} direction={-1} className={ICON_BUTTON} fallbackRef={stageRef} />
+          <StepButton list={list} direction={1} className={ICON_BUTTON} fallbackRef={stageRef} />
+        </>
+      )}
+      <button
+        ref={closeRef}
+        type="button"
+        aria-label="Close"
+        title="Close"
+        className={`ml-2 ${ICON_BUTTON}`}
+        onClick={onClose}
+      >
+        <X size={18} aria-hidden />
+      </button>
     </div>
   );
 }

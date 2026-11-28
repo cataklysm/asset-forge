@@ -42,6 +42,7 @@ export function fileRecord(p: Partial<FileRecord> = {}): FileRecord {
     id: nextId(),
     storageId: nextId(),
     assetId: null,
+    assetName: null,
     role: null,
     originalName: 'file.png',
     relativePath: 'files/file.png',
@@ -61,6 +62,8 @@ export function fileRecord(p: Partial<FileRecord> = {}): FileRecord {
     durationMs: null,
     tags: [],
     hasProposal: false,
+    captionOrigin: null,
+    hasCaptionProposal: false,
     deletedAt: null,
     trashedAssetId: null,
     trashedAssetName: null,
@@ -150,4 +153,11 @@ export function taggingPrompt(p: Partial<Omit<TaggingPrompt, 'purpose'>> = {}): 
 
 export function imagePrompt(p: Partial<Omit<ImagePrompt, 'purpose'>> = {}): ImagePrompt {
   return { id: nextId(), purpose: 'image_prompt', name: 'Default', text: BUILT_IN_IMAGE_PROMPT_TEXT, ...p };
+}
+
+export const BUILT_IN_CAPTION_TEXT = 'Built-in caption text';
+type CaptionPrompt = Extract<AnalysisPrompt, { purpose: 'caption' }>;
+
+export function captionPrompt(p: Partial<Omit<CaptionPrompt, 'purpose'>> = {}): CaptionPrompt {
+  return { id: nextId(), purpose: 'caption', name: 'Default', text: BUILT_IN_CAPTION_TEXT, ...p };
 }

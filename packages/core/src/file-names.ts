@@ -2,6 +2,12 @@
 const MAX_LENGTH = 100;
 /** The longest extension a truncated file name keeps, in code points. */
 const MAX_EXTENSION_LENGTH = 10;
+/** The longest path segment common file systems accept (ext4, Samba), in UTF-8 bytes. */
+const MAX_SEGMENT_BYTES = 255;
+/** The `<file id>_` prefix every stored file name gets on disk: a UUID and an underscore. */
+const STORED_NAME_PREFIX_BYTES = 37;
+/** The longest stored file name in UTF-8 bytes, so `<file id>_<name>` fits one path segment. */
+export const MAX_FILE_NAME_BYTES = MAX_SEGMENT_BYTES - STORED_NAME_PREFIX_BYTES;
 
 const PLACEHOLDER_STEM = 'file';
 
@@ -48,26 +54,62 @@ function cleanStem(replaced: string): string {
 }
 
 /**
- * Cuts a name to `MAX_LENGTH`, keeping a short extension. Counts code points so truncation never splits a
- * surrogate pair.
+ * Cuts a name to `MAX_LENGTH` code points and `MAX_FILE_NAME_BYTES` UTF-8 bytes, keeping a short extension. Cuts
+ * whole code points only, so truncation never splits a surrogate pair or a multi-byte character.
  *
  * @param cleaned the cleaned name
- * @returns the name, at most `MAX_LENGTH` code points long
+ * @returns the name, within both limits
  */
 function truncateKeepingExtension(cleaned: string): string {
   const characters = [...cleaned];
-  if (characters.length <= MAX_LENGTH) return cleaned;
+  if (characters.length <= MAX_LENGTH && utf8Length(cleaned) <= MAX_FILE_NAME_BYTES) return cleaned;
   const extensionDot = cleaned.lastIndexOf('.');
   const extension =
     extensionDot > 0 && [...cleaned.slice(extensionDot + 1)].length <= MAX_EXTENSION_LENGTH
       ? cleaned.slice(extensionDot)
       : '';
-  return (
-    characters
-      .slice(0, MAX_LENGTH - [...extension].length)
-      .join('')
-      .replace(/\.+$/, '') + extension
+  const stem = characters.slice(0, characters.length - [...extension].length);
+  const kept = leadingWithinBytes(
+    stem.slice(0, MAX_LENGTH - [...extension].length),
+    MAX_FILE_NAME_BYTES - utf8Length(extension),
   );
+  return kept.replace(/\.+$/, '') + extension;
+}
+
+/**
+ * The longest leading run of whole code points that fits a UTF-8 byte budget.
+ *
+ * @param characters the text as code points
+ * @param maxBytes the budget in UTF-8 bytes
+ * @returns the leading code points joined, at most `maxBytes` long in UTF-8
+ */
+function leadingWithinBytes(characters: readonly string[], maxBytes: number): string {
+  let bytes = 0;
+  let count = 0;
+  for (const character of characters) {
+    bytes += utf8Length(character);
+    if (bytes > maxBytes) break;
+    count++;
+  }
+  return characters.slice(0, count).join('');
+}
+
+/**
+ * The length of a text in UTF-8 bytes; a lone surrogate counts as the three bytes of its replacement character.
+ *
+ * @param text the text
+ * @returns its UTF-8 length
+ */
+function utf8Length(text: string): number {
+  let bytes = 0;
+  for (const character of text) {
+    const codePoint = character.codePointAt(0)!;
+    if (codePoint < 0x80) bytes += 1;
+    else if (codePoint < 0x800) bytes += 2;
+    else if (codePoint < 0x10000) bytes += 3;
+    else bytes += 4;
+  }
+  return bytes;
 }
 
 const PLACEHOLDER_FOLDER = 'workspace';
@@ -83,8 +125,8 @@ const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
  */
 export function workspaceFolderName(name: string): string {
   const replaced = trimDotsAndSpaces(name.replace(/[<>:"/\\|?*\p{Cc}]+/gu, '_').replace(/\s+/g, ' '));
-  // Count code points so truncation never splits a surrogate pair.
-  const cleaned = trimDotsAndSpaces([...replaced].slice(0, MAX_LENGTH).join(''));
+  // Count code points so truncation never splits a surrogate pair; the bytes keep the folder one path segment.
+  const cleaned = trimDotsAndSpaces(leadingWithinBytes([...replaced].slice(0, MAX_LENGTH), MAX_SEGMENT_BYTES));
   if (cleaned === '' || /^_+$/.test(cleaned)) return PLACEHOLDER_FOLDER;
   return WINDOWS_DEVICE_NAME.test(cleaned) ? `_${cleaned}` : cleaned;
 }

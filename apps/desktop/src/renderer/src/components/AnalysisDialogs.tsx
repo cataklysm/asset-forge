@@ -3,6 +3,7 @@ import {
   JOB_ERROR_MESSAGES,
   type AnalysisTarget,
   type EnqueueAnalysisResult,
+  type EnqueueCaptionResult,
   type FileRecord,
 } from '@assetforge/contracts';
 import { analysableFiles, NONE_ANALYSABLE, singleAnalysable } from '../analysis';
@@ -12,16 +13,23 @@ import {
   ANALYSE_LABEL,
   ANALYSE_SELECTION_TITLE,
   ANALYSE_TITLE,
+  CAPTION_ALL_LABEL,
+  CAPTION_ALL_TITLE,
+  CAPTION_LABEL,
+  CAPTION_SELECTION_TITLE,
+  CAPTION_TITLE,
   IMAGE_TO_PROMPT_LABEL,
   IMAGE_TO_PROMPT_TITLE,
   REVIEW_TAGS_LABEL,
   REVIEW_TAGS_TITLE,
 } from '../labels';
+import { useConfirmLeave } from '../leave-guard';
 import { useProviders } from '../provider-context';
 import type { FileSelection } from '../selection';
 import { BUTTON } from '../ui';
 import { AnalysisResultDialog } from './AnalysisResultDialog';
 import { AnalysisStartDialog } from './AnalysisStartDialog';
+import { CaptionStartDialog } from './CaptionStartDialog';
 import { PromptDialog } from './PromptDialog';
 
 /** The props of `AnalyseAllButton`. */
@@ -47,12 +55,28 @@ export function AnalyseAllButton({ blocked, title = ANALYSE_ALL_TITLE, onClick }
 }
 
 /**
+ * "Caption all": disabled with `blocked` as tooltip. Used beside "Analyse all" by the file lists and the asset gallery.
+ *
+ * @param props the blocked reason, the tooltip and the click handler
+ * @returns the button
+ */
+export function CaptionAllButton({ blocked, title = CAPTION_ALL_TITLE, onClick }: AnalyseAllButtonProps) {
+  return (
+    <button type="button" className={BUTTON} disabled={blocked !== null} title={blocked ?? title} onClick={onClick}>
+      {CAPTION_ALL_LABEL}
+    </button>
+  );
+}
+
+/**
  * The analysis buttons of a selection bar: Analyse (enabled when the selection holds an analysable
  * image; exactly one selected file opens the single-image dialog, more the start dialog for all of
- * them), and for exactly one analysable image Review tags (with a proposal) and Image to prompt.
+ * them), for exactly one analysable image Review tags (with a proposal) and Image to prompt, and Caption (the
+ * caption start dialog for all selected files).
  *
  * @param props.analysis the analysis dialogs of the screen
  * @param props.selection the file selection
+ * @returns the buttons
  */
 export function SelectionAnalysisButtons({
   analysis,
@@ -64,6 +88,7 @@ export function SelectionAnalysisButtons({
   const none = analysableFiles(selection).length === 0;
   const single = singleAnalysable(selection);
   const title = selection.selected.size > 1 ? ANALYSE_SELECTION_TITLE : ANALYSE_TITLE;
+  const captionTitle = selection.selected.size > 1 ? CAPTION_SELECTION_TITLE : CAPTION_TITLE;
   return (
     <>
       <button
@@ -91,6 +116,15 @@ export function SelectionAnalysisButtons({
           {IMAGE_TO_PROMPT_LABEL}
         </button>
       )}
+      <button
+        type="button"
+        className={BUTTON}
+        disabled={none || analysis.blocked !== null}
+        title={none ? NONE_ANALYSABLE : (analysis.blocked ?? captionTitle)}
+        onClick={() => analysis.captionFiles([...selection.selected.values()])}
+      >
+        {CAPTION_LABEL}
+      </button>
     </>
   );
 }
@@ -136,13 +170,30 @@ export function useOpenSettings(): OpenSettings {
 /** The open analysis dialog and what it shows. */
 type Open =
   | { kind: 'start'; target: AnalysisTarget }
+  | { kind: 'caption'; target: AnalysisTarget }
   | { kind: 'result'; file: FileRecord }
   | { kind: 'prompt'; file: FileRecord };
 
+/**
+ * Asks the leave guard before the host closes its dialogs for the settings screen, so unsaved text in a dialog
+ * beneath (the caption of the file detail dialog) is asked about first; a declined question keeps everything open.
+ *
+ * @param confirmLeave the leave guard of the main navigation
+ * @param go closes the dialogs and opens the settings screen
+ * @returns resolves once done; never rejects
+ */
+async function leaveForSettings(confirmLeave: () => Promise<boolean>, go: () => void): Promise<void> {
+  try {
+    if (await confirmLeave()) go();
+  } catch {
+    // A guard that fails holds the navigation back like a declined one.
+  }
+}
+
 /** The options of `useAnalysisDialogs`. */
 interface Options {
-  /** The counts of a started batch, for the host's result strip. */
-  onStarted(result: EnqueueAnalysisResult): void;
+  /** The counts of a started batch or caption run, for the host's result strip. */
+  onStarted(result: EnqueueAnalysisResult | EnqueueCaptionResult): void;
   /** After the result dialog accepted or discarded a proposal: the host reloads its list. */
   onChanged(): void;
   /** Before the settings screen opens (e.g. the host closes its file detail dialog). */
@@ -163,6 +214,10 @@ export interface AnalysisDialogs {
   analyseFiles(files: readonly FileRecord[]): void;
   /** Opens the start dialog for `target`. */
   start(target: AnalysisTarget): void;
+  /** Opens the caption start dialog for `target`. */
+  captionStart(target: AnalysisTarget): void;
+  /** Opens the caption start dialog with a `files` target of `files` (it counts the ones that cannot carry one). */
+  captionFiles(files: readonly FileRecord[]): void;
   /** Opens the result dialog of `file` (its proposal). */
   review(file: FileRecord): void;
   /** Opens Image2Prompt for `file`. */
@@ -172,8 +227,8 @@ export interface AnalysisDialogs {
 }
 
 /**
- * The analysis dialogs of one screen: the start dialog (batches, apply), the result dialog (one
- * image, propose) and Image2Prompt. At most one is open; each chooses its model itself.
+ * The analysis dialogs of one screen: the start dialog (batches, apply), the caption start dialog, the result dialog
+ * (one image, propose) and Image2Prompt. At most one is open; each chooses its model itself.
  *
  * @param options the host's start, change and leave handlers
  * @returns the dialogs and the ways to open them
@@ -181,6 +236,7 @@ export interface AnalysisDialogs {
 export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): AnalysisDialogs {
   const { list } = useProviders();
   const settingsRoute = useOpenSettings();
+  const confirmLeave = useConfirmLeave();
   const [open, setOpen] = useState<Open | null>(null);
 
   const blocked = list !== null && list.providers.length === 0 ? JOB_ERROR_MESSAGES.provider_not_configured : null;
@@ -188,9 +244,11 @@ export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): 
   // While the settings screen cannot be shown, nothing closes (the dialogs disable Settings).
   const toSettings = () => {
     if (settingsRoute.blocked !== null) return;
-    setOpen(null);
-    onLeave?.();
-    settingsRoute.open();
+    void leaveForSettings(confirmLeave, () => {
+      setOpen(null);
+      onLeave?.();
+      settingsRoute.open();
+    });
   };
 
   /**
@@ -210,6 +268,14 @@ export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): 
       <AnalysisStartDialog
         open={open?.kind === 'start'}
         target={open?.kind === 'start' ? open.target : null}
+        onClose={close}
+        onStarted={onStarted}
+        onOpenSettings={toSettings}
+        settingsBlocked={settingsRoute.blocked}
+      />
+      <CaptionStartDialog
+        open={open?.kind === 'caption'}
+        target={open?.kind === 'caption' ? open.target : null}
         onClose={close}
         onStarted={onStarted}
         onOpenSettings={toSettings}
@@ -237,6 +303,11 @@ export function useAnalysisDialogs({ onStarted, onChanged, onLeave }: Options): 
     blocked,
     analyseFiles,
     start: (target) => setOpen({ kind: 'start', target }),
+    captionStart: (target) => setOpen({ kind: 'caption', target }),
+    captionFiles: (files) => {
+      if (files.length > 0)
+        setOpen({ kind: 'caption', target: { kind: 'files', fileIds: files.map((file) => file.id) } });
+    },
     review: (file) => setOpen({ kind: 'result', file }),
     prompt: (file) => setOpen({ kind: 'prompt', file }),
     dialogs,

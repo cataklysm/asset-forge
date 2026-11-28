@@ -16,6 +16,7 @@ export const ErrorCodeSchema = z.enum([
   'checksum_mismatch',
   'storage_access_denied',
   'storage_full',
+  'storage_in_use',
   'not_found',
   'invalid_operation',
   'validation_failed',
@@ -26,6 +27,11 @@ export const ErrorCodeSchema = z.enum([
   'forbidden_sender',
   'credential_store_unavailable',
   'provider_not_configured',
+  'backup_location_unreachable',
+  'backup_no_space',
+  'backup_failed',
+  'workspace_database_missing',
+  'restore_recovery_failed',
 ]);
 /** A code of `AssetForgeError`. */
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;

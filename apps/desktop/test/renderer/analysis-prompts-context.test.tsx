@@ -8,7 +8,7 @@ import {
 } from '../../src/renderer/src/analysis-prompts-context';
 import type { AnalysisPromptList } from '@assetforge/contracts';
 import { deferred, fakeAnalysisPrompts, fakeError, installFakeApi } from './fake-api';
-import { imagePrompt, taggingPrompt } from './fixtures';
+import { captionPrompt, imagePrompt, taggingPrompt } from './fixtures';
 
 const DEFAULT_TAGGING = taggingPrompt();
 const DETAILED = taggingPrompt({ name: 'Detailed', maxTags: 25 });
@@ -52,7 +52,7 @@ it('loads once and exposes the list and the prompts used last', async () => {
   const state = mount();
   expect(await screen.findByText('3 prompts')).toBeTruthy();
   expect(state().prompts!.map((p) => p.name)).toEqual(['Default', 'Detailed', 'Default']);
-  expect(state().lastUsed).toEqual({ tagging: DETAILED.id, imagePrompt: null });
+  expect(state().lastUsed).toEqual({ tagging: DETAILED.id, imagePrompt: null, caption: null });
   expect(state().loading).toBe(false);
   expect(state().failed).toBe(false);
   expect(api.calls.filter((c) => c.channel === 'analysisPrompts:list')).toHaveLength(1);
@@ -149,7 +149,7 @@ it('remove drops the prompt and clears a matching prompt used last', async () =>
   await screen.findByText('3 prompts');
   await act(() => state().remove(DETAILED.id));
   expect(state().prompts!.map((p) => p.id)).toEqual([DEFAULT_TAGGING.id, DEFAULT_IMAGE.id]);
-  expect(state().lastUsed).toEqual({ tagging: null, imagePrompt: null });
+  expect(state().lastUsed).toEqual({ tagging: null, imagePrompt: null, caption: null });
 });
 
 it('reset replaces the prompt with the answer', async () => {
@@ -177,28 +177,42 @@ it('noteUsed changes the prompt used last', async () => {
   await screen.findByText('3 prompts');
   act(() => state().noteUsed('image_prompt', DEFAULT_IMAGE.id));
   act(() => state().noteUsed('tagging', DEFAULT_TAGGING.id));
-  await waitFor(() => expect(state().lastUsed).toEqual({ tagging: DEFAULT_TAGGING.id, imagePrompt: DEFAULT_IMAGE.id }));
+  await waitFor(() =>
+    expect(state().lastUsed).toEqual({ tagging: DEFAULT_TAGGING.id, imagePrompt: DEFAULT_IMAGE.id, caption: null }),
+  );
 });
 
 it('defaultPromptId prefers the prompt used last, falls back to the first of the purpose, and is null without a list', () => {
   const prompts = [DEFAULT_TAGGING, DETAILED, DEFAULT_IMAGE];
-  expect(defaultPromptId({ prompts, lastUsed: { tagging: DETAILED.id, imagePrompt: null } }, 'tagging')).toBe(
-    DETAILED.id,
-  );
-  expect(defaultPromptId({ prompts, lastUsed: { tagging: DETAILED.id, imagePrompt: null } }, 'image_prompt')).toBe(
-    DEFAULT_IMAGE.id,
-  );
-  expect(defaultPromptId({ prompts, lastUsed: { tagging: 'gone', imagePrompt: null } }, 'tagging')).toBe(
+  expect(
+    defaultPromptId({ prompts, lastUsed: { tagging: DETAILED.id, imagePrompt: null, caption: null } }, 'tagging'),
+  ).toBe(DETAILED.id);
+  expect(
+    defaultPromptId({ prompts, lastUsed: { tagging: DETAILED.id, imagePrompt: null, caption: null } }, 'image_prompt'),
+  ).toBe(DEFAULT_IMAGE.id);
+  expect(defaultPromptId({ prompts, lastUsed: { tagging: 'gone', imagePrompt: null, caption: null } }, 'tagging')).toBe(
     DEFAULT_TAGGING.id,
   );
   // An id of the other purpose is not taken.
-  expect(defaultPromptId({ prompts, lastUsed: { tagging: DEFAULT_IMAGE.id, imagePrompt: null } }, 'tagging')).toBe(
-    DEFAULT_TAGGING.id,
-  );
   expect(
-    defaultPromptId({ prompts: [DEFAULT_TAGGING], lastUsed: { tagging: null, imagePrompt: null } }, 'image_prompt'),
+    defaultPromptId({ prompts, lastUsed: { tagging: DEFAULT_IMAGE.id, imagePrompt: null, caption: null } }, 'tagging'),
+  ).toBe(DEFAULT_TAGGING.id);
+  expect(
+    defaultPromptId(
+      { prompts: [DEFAULT_TAGGING], lastUsed: { tagging: null, imagePrompt: null, caption: null } },
+      'image_prompt',
+    ),
   ).toBeNull();
   expect(
-    defaultPromptId({ prompts: null, lastUsed: { tagging: DETAILED.id, imagePrompt: null } }, 'tagging'),
+    defaultPromptId({ prompts: null, lastUsed: { tagging: DETAILED.id, imagePrompt: null, caption: null } }, 'tagging'),
   ).toBeNull();
+});
+
+it('noteUsed of a caption prompt records it as the caption prompt used last', async () => {
+  const caption = captionPrompt();
+  installFakeApi(fakeAnalysisPrompts({ prompts: [DEFAULT_TAGGING, DEFAULT_IMAGE, caption] }).handlers);
+  const state = mount();
+  await screen.findByText('3 prompts');
+  act(() => state().noteUsed('caption', caption.id));
+  await waitFor(() => expect(state().lastUsed).toMatchObject({ caption: caption.id, imagePrompt: null }));
 });

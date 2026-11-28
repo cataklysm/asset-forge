@@ -3,6 +3,8 @@ import type { IpcError } from './errors';
 import { analysisChannels } from './ipc-analysis';
 import { analysisPromptChannels } from './ipc-analysis-prompts';
 import { assetChannels } from './ipc-assets';
+import { backupChannels } from './ipc-backup';
+import { captionChannels } from './ipc-captions';
 import { changeChannels } from './ipc-changes';
 import { dialogChannels } from './ipc-dialogs';
 import { fileChannels } from './ipc-files';
@@ -29,6 +31,7 @@ export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: IpcError
  */
 export const ipcContract = {
   ...workspaceChannels,
+  ...backupChannels,
   ...importChannels,
   ...siteChannels,
   ...fileChannels,
@@ -42,6 +45,7 @@ export const ipcContract = {
   ...promptChannels,
   ...analysisPromptChannels,
   ...analysisChannels,
+  ...captionChannels,
   ...jobChannels,
   ...changeChannels,
   ...dialogChannels,

@@ -7,26 +7,28 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
-import type { FileListFilter, FileRecord, FileScope } from '@assetforge/contracts';
+import type { FileAssetFilter, FileListFilter, FileRecord, FileScope } from '@assetforge/contracts';
 import { call } from '../api';
 import { pagesForRows } from '../gallery';
 import { useBrowserSelection } from '../hooks/useBrowserSelection';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useFileListChanges } from '../hooks/useFileListChanges';
 import { useViewerSync, useViewerTracking } from '../hooks/useFileViewer';
-import { usePagedList, type PagedList } from '../hooks/usePagedList';
+import { usePagedList } from '../hooks/usePagedList';
 import type { ViewHandle, ViewPosition, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import { hasFilters, listKey, NO_FILE_FILTERS, toFileQuery, type AssetView, type FileFilters } from '../list-state';
 import { PAGE_SIZE, slotAt, type Slot } from '../paged-list';
 import { failedFirstEntry } from '../paged-view';
-import { clickSelect, NO_SELECTION, toggleSelect, type FileSelection, type ItemAt } from '../selection';
-import { nextRows, reloadRestore, TOP, viewerPages, type BrowserLatest, type KeyedRows } from './file-browser-state';
+import type { FileSelection, ItemAt } from '../selection';
+import { useRestoreRules } from './file-browser-restore';
+import { nextRows, TOP, viewerPages, type BrowserLatest, type KeyedRows } from './file-browser-state';
+import { fileViewProps, publishPosition } from './file-view-props';
 import { FileBrowserToolbar } from './FileBrowserToolbar';
+import { captionListRequest, captionTargetFilter, type CaptionFilterValue } from './CaptionFilter';
 import { FileListBody } from './FileListBody';
-import type { FileViewProps } from './FileTile';
 import type { MenuItem } from './Menu';
 
-// The file list of the asset Files tab, the inbox and the trash.
+// The file list of the asset Files tab, the inbox, the trash and the gallery's file view.
 
 /** What the host of a file browser gives it. */
 export interface FileBrowserProps {
@@ -76,6 +78,8 @@ export interface FileBrowserProps {
   analysis?: {
     /** Starts the analysis for the shown filter. */
     onAnalyseAll(filter: FileListFilter): void;
+    /** Starts the captions for the shown filter; absent offers no "Caption all". */
+    onCaptionAll?(filter: FileListFilter): void;
     /** Why "Analyse all" is disabled; null when it is not. */
     blocked: string | null;
   };
@@ -87,6 +91,17 @@ export interface FileBrowserProps {
     onView(file: FileRecord | null): void;
     /** Renders the dialog over this list. */
     render(list: ViewerList): ReactNode;
+  };
+  /**
+   * The gallery's file view: files of every asset, narrowed by the asset filters, each with its asset's name as a
+   * link. The host shows the filters in its own bar, so the browser shows none; the proposal and Caption filters
+   * apply.
+   */
+  acrossAssets?: {
+    /** The filters on the files' assets. */
+    assetFilter: FileAssetFilter;
+    /** Opens a file's asset; the position is handed to `positionRef` first. */
+    onOpenAsset(file: FileRecord, index: number): void;
   };
 }
 
@@ -114,7 +129,8 @@ export interface ViewerList {
  */
 export function FileBrowser(props: FileBrowserProps) {
   const { scope, filters, onFiltersChange, view, onViewChange, selection, reloadToken } = props;
-  const showRole = scope.kind === 'asset';
+  const across = props.acrossAssets;
+  const showRole = scope.kind === 'asset' || across !== undefined;
   const showOrigin = scope.kind === 'trash';
   // The trash has no roles.
   const showRoleFilter = props.showRoleFilter && !showOrigin;
@@ -122,13 +138,19 @@ export function FileBrowser(props: FileBrowserProps) {
   // Only the text is debounced, trimmed before it enters the key; the role is ignored while hidden.
   const query = useDebouncedValue(filters.query.trim(), SEARCH_DEBOUNCE_MS);
   const effective: FileFilters = { ...filters, query, role: showRoleFilter ? filters.role : '' };
-  // Only files with a tag proposal; a list filter, never part of an analysis target.
-  const [proposals, setProposals] = useState(false);
-  const withProposals = props.analysis !== undefined && proposals;
-  const scopeText = JSON.stringify([scope, withProposals]);
-  const filterKey = listKey(effective, scopeText);
-  const key = listKey(effective, JSON.stringify([scope, withProposals, reloadToken]));
-  const filtered = hasFilters(effective) || withProposals;
+  // The proposal and Caption filters apply only where the host offers the analysis or across assets; both are kept
+  // with the filters and enter the key below, never `toFileQuery`.
+  const analysable = props.analysis !== undefined || across !== undefined;
+  const withProposals = analysable && filters.proposals === true;
+  const caption: CaptionFilterValue = analysable ? (filters.caption ?? '') : '';
+  const assetFilter = across?.assetFilter ?? null;
+  const { proposals: _proposals, caption: _caption, ...shared } = effective;
+  const scopeText = JSON.stringify([scope, withProposals, caption, assetFilter]);
+  const filterKey = listKey(shared, scopeText);
+  const key = listKey(shared, JSON.stringify([scopeText, reloadToken]));
+  const filtered = hasFilters(shared) || withProposals || caption !== '';
+  // The target of "Analyse all" and "Caption all": the shown filter without the list-only proposal filters.
+  const target = () => ({ ...toFileQuery(scope, effective), ...captionTargetFilter(caption) });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const restore = useRef<ViewRestore>(props.restore ?? TOP);
@@ -136,7 +158,12 @@ export function FileBrowser(props: FileBrowserProps) {
   const [rows, setRows] = useState<KeyedRows | null>(null);
 
   // The list's request without paging; also the base of a read of chosen ids.
-  const listRequest = { ...toFileQuery(scope, effective), ...(withProposals ? { hasProposal: true } : {}) };
+  const listRequest = {
+    ...toFileQuery(scope, effective),
+    ...(withProposals ? { hasProposal: true } : {}),
+    ...captionListRequest(caption),
+    ...(assetFilter === null ? {} : { asset: assetFilter }),
+  };
   const fetchPage = useCallback(
     (offset: number, limit: number) => call('files:list', { limit, offset, ...listRequest }),
     // `key` encodes the scope and every filter value used above.
@@ -151,12 +178,16 @@ export function FileBrowser(props: FileBrowserProps) {
   // Keyed by the displayed list: while a new key loads, the old view stays mounted where it was.
   const viewKey = `${paged.state.key}|${view}`;
 
-  // A reload keeps the position and the focused item: the view remounts with the new list.
-  const lastToken = useRef(reloadToken);
-  if (lastToken.current !== reloadToken) {
-    lastToken.current = reloadToken;
-    restore.current = reloadRestore(position.current, viewKey, containerRef.current);
-  }
+  // Other filters start at the top, another view at the first item shown, a reload where it was.
+  useRestoreRules({
+    restore,
+    position,
+    container: containerRef,
+    filterKey,
+    listKey: paged.state.key,
+    view,
+    reloadToken,
+  });
 
   const viewedId = props.viewer?.fileId ?? null;
   const tracking = useViewerTracking(paged.state, viewedId);
@@ -200,10 +231,7 @@ export function FileBrowser(props: FileBrowserProps) {
   }
 
   function switchView(next: AssetView) {
-    if (next === view) return;
-    const current = position.current?.viewKey === viewKey ? position.current.get() : null;
-    restore.current = { scrollOffset: 0, index: current?.firstIndex ?? null, focus: false };
-    onViewChange(next);
+    if (next !== view) onViewChange(next);
   }
 
   const onRows = useCallback(
@@ -233,38 +261,47 @@ export function FileBrowser(props: FileBrowserProps) {
             publishPosition(latest, position);
             props.onOpen(file);
           },
+          ...(across === undefined
+            ? {}
+            : {
+                onOpenAsset: (file: FileRecord, index: number) => {
+                  publishPosition(latest, position);
+                  across.onOpenAsset(file, index);
+                },
+              }),
           position,
         });
 
   return (
     <>
       <div ref={containerRef} className="flex min-h-0 flex-1 flex-col gap-3">
-        <FileBrowserToolbar
-          total={total}
-          filters={filters}
-          showRoleFilter={showRoleFilter}
-          view={view}
-          canClear={hasFilters(showRoleFilter ? filters : { ...filters, role: '' }) || withProposals}
-          onClear={() => {
-            setProposals(false);
-            setFilter(NO_FILE_FILTERS);
-          }}
-          onFilter={setFilter}
-          onSwitchView={switchView}
-          analysis={
-            props.analysis === undefined
-              ? undefined
-              : {
-                  proposals: withProposals,
-                  onToggleProposals: () => {
-                    restore.current = TOP;
-                    setProposals((on) => !on);
-                  },
-                  blocked: props.analysis.blocked,
-                  onAnalyseAll: () => props.analysis?.onAnalyseAll(toFileQuery(scope, effective)),
-                }
-          }
-        />
+        {across === undefined && (
+          <FileBrowserToolbar
+            total={total}
+            filters={filters}
+            showRoleFilter={showRoleFilter}
+            view={view}
+            canClear={hasFilters({ ...shared, query: filters.query }) || withProposals || caption !== ''}
+            onClear={() => setFilter({ ...NO_FILE_FILTERS, proposals: false, caption: '' })}
+            onFilter={setFilter}
+            onSwitchView={switchView}
+            analysis={
+              props.analysis === undefined
+                ? undefined
+                : {
+                    proposals: withProposals,
+                    onToggleProposals: () => setFilter({ proposals: !withProposals }),
+                    caption,
+                    onCaption: (value) => setFilter({ caption: value }),
+                    blocked: props.analysis.blocked,
+                    onAnalyseAll: () => props.analysis?.onAnalyseAll(target()),
+                    ...(props.analysis.onCaptionAll === undefined
+                      ? {}
+                      : { onCaptionAll: () => props.analysis?.onCaptionAll?.(target()) }),
+                  }
+            }
+          />
+        )}
         <FileListBody
           pending={paged.pending}
           failedPage={failedPage}
@@ -281,67 +318,4 @@ export function FileBrowser(props: FileBrowserProps) {
       {viewerList !== null && props.viewer?.render(viewerList)}
     </>
   );
-}
-
-/**
- * Hands the position of the mounted view to the host, when the handle belongs to the current view.
- *
- * @param latest the values of the latest render
- * @param position the handle of the mounted view
- */
-function publishPosition(latest: MutableRefObject<BrowserLatest>, position: MutableRefObject<ViewHandle | null>): void {
-  const { props: current, viewKey } = latest.current;
-  if (current.positionRef && position.current?.viewKey === viewKey)
-    current.positionRef.current = position.current.get();
-}
-
-/** What `fileViewProps` builds the view's props from. */
-interface ViewPropsSource {
-  props: FileBrowserProps;
-  paged: PagedList<FileRecord>;
-  total: number;
-  viewKey: string;
-  restore: ViewRestore;
-  showRole: boolean;
-  showOrigin: boolean;
-  itemAt: ItemAt;
-  onRows(visible: VisibleRows): void;
-  onSelectAll(): void;
-  onOpen(file: FileRecord): void;
-  position: MutableRefObject<ViewHandle | null>;
-}
-
-/**
- * The props of the grid or the table view.
- *
- * @param source the browser's props, the displayed list and the handlers
- * @returns the view's props
- */
-function fileViewProps(source: ViewPropsSource): FileViewProps {
-  const { props, paged, itemAt } = source;
-  const { selection } = props;
-  return {
-    viewKey: source.viewKey,
-    paged: paged.state,
-    total: source.total,
-    restore: source.restore,
-    showRole: source.showRole,
-    showOrigin: source.showOrigin,
-    coverFileId: props.coverFileId ?? null,
-    selected: selection.selected,
-    onClickItem: (index, modifiers) => props.onSelectionChange(clickSelect(selection, index, itemAt, modifiers)),
-    onToggle: (index) => props.onSelectionChange(toggleSelect(selection, index, itemAt)),
-    onSelectAll: source.onSelectAll,
-    onClear: () => {
-      if (selection.selected.size === 0 && selection.anchor === null) return false;
-      props.onSelectionChange(NO_SELECTION);
-      return true;
-    },
-    onOpen: source.onOpen,
-    menuItems: props.menuItems,
-    onRows: source.onRows,
-    onRetry: paged.retry,
-    positionRef: source.position,
-    onDeleteKey: props.onDeleteKey,
-  };
 }

@@ -5,6 +5,7 @@ import {
   type AnalysisTarget,
 } from '@assetforge/contracts';
 import {
+  normalisedAssetFilter,
   tagName,
   type AnalysisFingerprint,
   type AnalysisTargetEntry,
@@ -44,16 +45,21 @@ function normalisedTagNames(names: readonly string[] | undefined): string[] | un
  * @param target the analysis target
  * @returns the condition; null when nothing can match
  */
-function targetWhere(transaction: IndexTransaction, target: AnalysisTarget): { where: SQL | undefined } | null {
+export function targetWhere(transaction: IndexTransaction, target: AnalysisTarget): { where: SQL | undefined } | null {
   switch (target.kind) {
     case 'files':
       return target.fileIds.length === 0 ? null : { where: inArray(file.id, [...new Set(target.fileIds)]) };
     case 'asset':
       return { where: eq(file.assetId, target.assetId) };
     case 'fileFilter': {
-      const { tagNames, ...rest } = target.filter;
+      const { tagNames, asset, ...rest } = target.filter;
       const names = normalisedTagNames(tagNames);
-      return fileListWhere(transaction, { ...rest, ...(names !== undefined && { tagNames: names }) });
+      return fileListWhere(transaction, {
+        ...rest,
+        ...(names !== undefined && { tagNames: names }),
+        // Normalised by the same rule as the file list, so a target selects the files the list showed.
+        ...(asset !== undefined && { asset: normalisedAssetFilter(asset) }),
+      });
     }
     case 'assetFilter':
       return assetFilterWhere(transaction, target.filter);
@@ -88,7 +94,7 @@ function assetFilterWhere(transaction: IndexTransaction, filter: AssetFilterTarg
  * @param mimeTypes the analysable MIME types
  * @returns the condition over the outer `file` row
  */
-function analysableSql(mimeTypes: readonly string[]): SQL {
+export function analysableSql(mimeTypes: readonly string[]): SQL {
   if (mimeTypes.length === 0) return sql`0`;
   return sql`(${qualified(file, file.status)} = 'complete' and ${qualified(file, file.deletedAt)} is null and ${fileSha256} is not null and ${qualified(file, file.mimeType)} in (${sql.join(
     [...new Set(mimeTypes)].map((mimeType) => sql`${mimeType}`),
@@ -151,6 +157,7 @@ async function targetPage(
           fileId: file.id,
           analysable: sql<number>`${analysableSql(request.mimeTypes)}`,
           analysed: sql<number>`${analysedSql(request.fingerprint)}`,
+          queued: sql<number>`${queuedSql}`,
         })
         .from(file)
         .where(and(target.where, request.afterId === null ? undefined : gt(file.id, request.afterId)))
@@ -161,6 +168,7 @@ async function targetPage(
         fileId: row.fileId,
         analysable: row.analysable === 1,
         analysed: row.analysed === 1,
+        queued: row.queued === 1,
       }));
     },
     { behavior: 'deferred' },

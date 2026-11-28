@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { ACTIVE_JOB_STATUSES, ANALYZE_FILE_JOB, IMAGE_GENERATE_JOB, MAX_FILE_ORIGINS } from '@assetforge/contracts';
 import type {
@@ -43,6 +43,7 @@ import { tagName } from '../src/tags.js';
 import {
   ArchiveNotReadableError,
   ArchiveTooLargeError,
+  BackupError,
   InvalidOperationError,
   NotFoundError,
   SourceNotReadableError,
@@ -103,6 +104,11 @@ import type {
   WorkspaceMetaRepository,
 } from '../src/ports/workspace-database.js';
 import type { WorkspaceHost, WorkspaceRegistry } from '../src/ports/workspace-host.js';
+import type { DatabaseSnapshot } from '../src/ports/workspace-backups.js';
+import { FakeWorkspaceBackups } from './memory-backups.js';
+import { InMemoryCaptionTargets, InMemoryCaptions } from './memory-captions.js';
+
+export { FAKE_LINEAGE_ID, FakeWorkspaceBackups, type BackupCall } from './memory-backups.js';
 import { InMemoryGenerationRepository } from './memory-generations.js';
 import { InMemoryJobRepository } from './memory-jobs.js';
 import { InMemorySiteCrawlRepository } from './memory-site-crawls.js';
@@ -256,9 +262,9 @@ class InMemoryMeta implements WorkspaceMetaRepository {
     return this.current;
   }
 
-  async init(meta: WorkspaceMeta): Promise<void> {
+  async init(meta: Omit<WorkspaceMeta, 'lineageId'>): Promise<void> {
     if (this.current !== null) throw new InvalidOperationError('The workspace row already exists');
-    this.current = meta;
+    this.current = { ...meta, lineageId: randomBytes(16).toString('hex') };
   }
 }
 
@@ -532,6 +538,8 @@ class InMemoryFiles implements FileRepository {
       openable: rec.deletedAt === null && rec.openable,
       tags: this.tags.forFile(rec.id),
       hasProposal: this.proposals.has(rec.id),
+      captionOrigin: null,
+      hasCaptionProposal: false,
       trashedAssetName: rec.trashedAssetId === null ? null : this.assetName(rec.trashedAssetId),
     };
   }
@@ -549,6 +557,7 @@ class InMemoryFiles implements FileRepository {
       trashedAssetId: rec.assetId,
       trashedRole: rec.role,
       assetId: null,
+      assetName: null,
       role: null,
       deletedAt: r.deletedAt,
       relativePath: r.relativePath,
@@ -592,6 +601,7 @@ class InMemoryFiles implements FileRepository {
       id: r.id,
       storageId: r.storageId,
       assetId: null,
+      assetName: null,
       role: null,
       originalName: r.originalName,
       relativePath: r.relativePath,
@@ -610,6 +620,8 @@ class InMemoryFiles implements FileRepository {
       durationMs: null,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: null,
       trashedAssetId: null,
       trashedAssetName: null,
@@ -938,12 +950,32 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     mimeTypes: readonly string[];
   }): Promise<AnalysisTargetEntry[]> {
     const ids = [...new Set(await this.fileIdsOf(r.target))].sort();
+    const queued = this.queuedFileIds();
     return ids.map((fileId) => {
       const f = this.files.records.get(fileId)!;
       const analysable =
         f.status === 'complete' && f.deletedAt === null && r.mimeTypes.includes(f.mimeType) && f.sha256 !== null;
-      return { fileId, analysable, analysed: analysable && this.analyses.analysedWith(fileId, r.fingerprint) };
+      return {
+        fileId,
+        analysable,
+        analysed: analysable && this.analyses.analysedWith(fileId, r.fingerprint),
+        queued: queued.has(fileId),
+      };
     });
+  }
+
+  /** The files an active analysis job holds. */
+  private queuedFileIds(): Set<string | null> {
+    return new Set(
+      this.jobs.rows
+        .filter(
+          (j) =>
+            j.type === ANALYZE_FILE_JOB &&
+            j.fileId !== null &&
+            (ACTIVE_JOB_STATUSES as readonly string[]).includes(j.status),
+        )
+        .map((j) => j.fileId),
+    );
   }
 
   async page(r: {
@@ -964,19 +996,9 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     mimeTypes: readonly string[];
   }): Promise<AnalysisPreview> {
     const result: AnalysisPreview = { analysable: 0, alreadyAnalysed: 0, alreadyQueued: 0, notAnalysable: 0 };
-    const queued = new Set(
-      this.jobs.rows
-        .filter(
-          (j) =>
-            j.type === ANALYZE_FILE_JOB &&
-            j.fileId !== null &&
-            (ACTIVE_JOB_STATUSES as readonly string[]).includes(j.status),
-        )
-        .map((j) => j.fileId),
-    );
     for (const e of await this.entries(r)) {
       if (!e.analysable) result.notAnalysable++;
-      else if (queued.has(e.fileId)) result.alreadyQueued++;
+      else if (e.queued) result.alreadyQueued++;
       else if (e.analysed) result.alreadyAnalysed++;
       else result.analysable++;
     }
@@ -1789,6 +1811,8 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly analyses = new InMemoryAnalyses(this.files, this.tags, this.proposals);
   readonly siteCrawls = new InMemorySiteCrawlRepository(this.jobs);
   readonly analysisTargets = new InMemoryAnalysisTargets(this.files, this.assets, this.analyses, this.jobs);
+  readonly captions = new InMemoryCaptions();
+  readonly captionTargets = new InMemoryCaptionTargets();
   readonly prompts = new InMemoryPromptRepository(this.tags);
   readonly generations = new InMemoryGenerationRepository(
     this.jobs,
@@ -1814,12 +1838,13 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     this.files.hasMove = (fileId) => this.fileMoves.rows.has(fileId);
     this.files.hasRunningGeneration = (fileId) =>
       this.jobs.rows.some((j) => j.fileId === fileId && j.type === IMAGE_GENERATE_JOB && j.status === 'running');
-    // The purge transaction: tags, analysis, proposal and jobs of the file go with it.
+    // The purge transaction: tags, analysis, proposal, caption, caption proposal and jobs of the file go with it.
     this.files.onPurge = (fileId) => {
       const tags = this.tags.fileAssignments;
       tags.splice(0, tags.length, ...tags.filter((a) => a.fileId !== fileId));
       this.analyses.rows.delete(fileId);
       this.proposals.delete(fileId);
+      this.captions.purge(fileId);
       const jobs = this.jobs.rows;
       jobs.splice(0, jobs.length, ...jobs.filter((j) => j.fileId !== fileId));
       // `asset.cover_file_id` is `set null` in SQLite.
@@ -1839,7 +1864,46 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     }
   }
 
+  /** What `changeCount` answers; tests raise it to stand for writes. */
+  changes = 0;
+  /** While set, `snapshot` throws it. */
+  snapshotFailure: Error | null = null;
+  /** How often `snapshot` ran. */
+  snapshotCalls = 0;
+  /** While set, every `snapshot` waits for it after it started; an aborted one then still resolves. */
+  snapshotDelay: Promise<void> | null = null;
+  /** Tests record events in order here (`snapshot settled`, `close`). */
+  events: string[] = [];
+  /** Answers the snapshots; shared with the fake host's backups so discards are counted there. */
+  snapshotFake = new FakeWorkspaceBackups();
+
+  changeCount(): number {
+    return this.changes;
+  }
+
+  /** A snapshot of the workspace row with the current change count; needs the row. */
+  async snapshot(options: { signal: AbortSignal }): Promise<DatabaseSnapshot> {
+    this.snapshotCalls++;
+    if (this.snapshotFailure !== null) throw this.snapshotFailure;
+    const meta = this.meta.current;
+    if (meta === null || options.signal.aborted) throw new BackupError('backup_failed');
+    if (this.snapshotDelay !== null) await this.snapshotDelay;
+    const facts = { workspaceId: meta.id, lineageId: meta.lineageId, formatVersion: meta.formatVersion };
+    const snapshot = this.snapshotFake.snapshotOf(
+      { ...facts, appliedMigrations: 0, newerThanApp: false },
+      this.changes,
+    );
+    this.events.push('snapshot settled');
+    const discard = snapshot.discard;
+    snapshot.discard = async () => {
+      this.events.push('snapshot discarded');
+      await discard();
+    };
+    return snapshot;
+  }
+
   async close(): Promise<void> {
+    this.events.push('close');
     this.closed = true;
   }
 }
@@ -2058,14 +2122,28 @@ export function createFakeHost(): {
   sources: FakeSourceFiles;
   archives: FakeArchives;
   trash: { paths: string[]; failNext: boolean };
+  backups: FakeWorkspaceBackups;
+  /** Workspace ids whose local database `databaseExists` reports missing; empty by default. */
+  missingDatabases: Set<string>;
 } {
   const trash = { paths: [] as string[], failNext: false };
+  const backups = new FakeWorkspaceBackups();
+  const missingDatabases = new Set<string>();
   const storages = new Map<string, InMemoryStorage>();
   const databases = new Map<string, InMemoryDatabase>();
   const sources = new FakeSourceFiles();
   const archives = new FakeArchives();
   const probe = new FakeImageProbe();
   const videoProbe = new FakeVideoProbe();
+  // An install makes the database exist; a revert puts a database that was missing before missing again.
+  const missingBeforeInstall = new Set<string>();
+  backups.onInstall = (workspaceId) => {
+    if (missingDatabases.delete(workspaceId)) missingBeforeInstall.add(workspaceId);
+  };
+  backups.onRevert = (workspaceId) => {
+    if (missingBeforeInstall.delete(workspaceId)) missingDatabases.add(workspaceId);
+  };
+  backups.onRecover = (workspaceId) => missingDatabases.delete(workspaceId);
   const host: WorkspaceHost = {
     registry: new InMemoryRegistry(),
     sources,
@@ -2084,14 +2162,21 @@ export function createFakeHost(): {
       let db = databases.get(workspaceId);
       if (!db) {
         db = new InMemoryDatabase();
+        db.snapshotFake = backups;
         databases.set(workspaceId, db);
       }
       db.closed = false;
+      missingDatabases.delete(workspaceId);
       return db;
     },
     async deleteDatabase(workspaceId) {
       databases.delete(workspaceId);
+      missingDatabases.add(workspaceId);
     },
+    async databaseExists(workspaceId) {
+      return !missingDatabases.has(workspaceId);
+    },
+    backups,
     async moveToTrash(rootPath) {
       if (trash.failNext) {
         trash.failNext = false;
@@ -2103,5 +2188,5 @@ export function createFakeHost(): {
     newId: () => crypto.randomUUID(),
     now: () => new Date(),
   };
-  return { host, probe, videoProbe, storages, databases, sources, archives, trash };
+  return { host, probe, videoProbe, storages, databases, sources, archives, trash, backups, missingDatabases };
 }

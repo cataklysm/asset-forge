@@ -23,6 +23,7 @@ export const idleJobHost: JobHost = {
   workspaceClosing: async () => {},
   changes: () => 0,
   changed: () => {},
+  fileChanged: () => {},
   changesSince: () => ({ cursor: 'idle:0', reset: true, jobIds: [], jobs: false, fileIds: [], added: [] }),
   wake: () => {},
   cancel: async () => {},
@@ -88,6 +89,7 @@ export const idleServices: AppServices = {
     cancelAll: async () => {},
     block: () => {},
     unblock: () => {},
+    kept: () => null,
   },
   sites: {
     'sites:list': async () => ({ profiles: [] }),

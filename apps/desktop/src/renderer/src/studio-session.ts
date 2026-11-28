@@ -58,17 +58,17 @@ export type StartKind = 'edit' | 'upscale';
 
 /**
  * What the studio of the workspace keeps beside its dialog (a raise keeps the dialog mounted): the
- * starts in flight, the form of the shown source until the studio closes, and the last start error
- * per source, also of a start that failed after the studio was closed.
+ * starts in flight, the form per source for as long as the workspace is open (also across a close),
+ * and the last start error per source, also of a start that failed after the studio was closed.
  */
 export interface StudioSession {
   /** A start of `kind` for the source `fileId` is in flight. */
   starting(fileId: string, kind: StartKind): boolean;
   /** Runs `start` unless a start of `kind` for `fileId` is in flight; resolves false when it did not run. */
   guardStart(fileId: string, kind: StartKind, start: () => Promise<void>): Promise<boolean>;
-  /** The studio form kept for `fileId`; undefined for another file and after the studio was closed. */
+  /** The studio form kept for `fileId`; undefined while the studio never showed that file in the workspace. */
   draft(fileId: string): StudioForm | undefined;
-  /** Keeps the studio form of `fileId` until the studio closes or shows another file. */
+  /** Keeps the studio form of `fileId` while the workspace is open. */
   keepDraft(fileId: string, form: StudioForm): void;
   /** Why the last edit start for the source `fileId` failed; null when it did not or the studio was closed since it failed. */
   startError(fileId: string): string | null;

@@ -1,11 +1,12 @@
 import { FileKindSchema } from '@assetforge/contracts';
-import type { FileRecord, TagAssignment } from '@assetforge/contracts';
+import type { CaptionOrigin, FileRecord, TagAssignment } from '@assetforge/contracts';
 import { hasThumbnail, isOpenable, isPreviewable } from '@assetforge/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { asset, file, fileAnalysisProposal, fileTag, tag } from './schema.js';
+import { asset, file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
 
-// File rows as records: the row with its tags, its proposal marker and the name of the asset a trashed file left.
+// File rows as records: the row with its tags, its proposal markers, its caption origin, the name of its asset and the
+// name of the asset a trashed file left.
 
 /** A row of the `file` table as Drizzle reads it. */
 type FileRow = typeof file.$inferSelect;
@@ -13,25 +14,34 @@ type FileRow = typeof file.$inferSelect;
 /** A handle that can read: the database or a transaction on it. */
 type FileReader = Pick<BetterSQLite3Database, 'select'>;
 
+/** What a record carries beside its row and its tags, read for a whole page at once. */
+interface RecordMarkers {
+  /** Whether a tag proposal waits for the file. */
+  hasProposal: boolean;
+  /** The origin of the file's caption; null without one. */
+  captionOrigin: CaptionOrigin | null;
+  /** Whether a caption proposal waits for the file. */
+  hasCaptionProposal: boolean;
+  /** The name of the file's asset; null without one. */
+  assetName: string | null;
+  /** The name of the asset a trashed file left; null otherwise. */
+  trashedAssetName: string | null;
+}
+
 /**
- * One row as a record. Row shape equals FileRecord apart from the tags; spelled out so schema drift fails at
- * compile time.
+ * One row as a record. Row shape equals FileRecord apart from the tags and the markers; spelled out so schema drift
+ * fails at compile time.
  *
  * @param row the row
  * @param tags the file's tags
- * @param hasProposal whether a tag proposal waits for the file
- * @param trashedAssetName the name of the asset a trashed file left; null otherwise
+ * @param markers the proposal markers, the caption origin, the asset name and the name of the asset a trashed file left
  * @returns the record
  */
-const toRecord = (
-  row: FileRow,
-  tags: TagAssignment[],
-  hasProposal: boolean,
-  trashedAssetName: string | null,
-): FileRecord => ({
+const toRecord = (row: FileRow, tags: TagAssignment[], markers: RecordMarkers): FileRecord => ({
   id: row.id,
   storageId: row.storageId,
   assetId: row.assetId,
+  assetName: markers.assetName,
   role: row.role,
   originalName: row.originalName,
   relativePath: row.relativePath,
@@ -49,16 +59,19 @@ const toRecord = (
   height: row.height,
   durationMs: row.durationMs,
   tags,
-  hasProposal,
+  hasProposal: markers.hasProposal,
+  captionOrigin: markers.captionOrigin,
+  hasCaptionProposal: markers.hasCaptionProposal,
   deletedAt: row.deletedAt,
   trashedAssetId: row.trashedAssetId,
-  trashedAssetName,
+  trashedAssetName: markers.trashedAssetName,
   trashedRole: row.trashedRole,
 });
 
 /**
- * Turns rows into records; the file tags of all rows come from one query, their proposals from
- * another, and the names of the trashed files' origin assets from a third (only when there are any).
+ * Turns rows into records; the file tags of all rows come from one query, their tag proposals, caption origins and
+ * caption proposals from one query each, and the names of their assets and of the trashed files' origin assets from
+ * another (only when there are any).
  *
  * @param reader the database or the caller's transaction
  * @param rows the rows
@@ -68,14 +81,17 @@ export function toRecords(reader: FileReader, rows: FileRow[]): FileRecord[] {
   if (rows.length === 0) return [];
   const tags = tagsByFile(reader, rows);
   const proposed = proposedFiles(reader, rows);
-  const originNames = originAssetNames(reader, rows);
+  const captionOrigins = captionOriginsByFile(reader, rows);
+  const captionProposed = captionProposedFiles(reader, rows);
+  const names = assetNames(reader, rows);
   return rows.map((row) =>
-    toRecord(
-      row,
-      tags.get(row.id) ?? [],
-      proposed.has(row.id),
-      row.trashedAssetId === null ? null : (originNames.get(row.trashedAssetId) ?? null),
-    ),
+    toRecord(row, tags.get(row.id) ?? [], {
+      hasProposal: proposed.has(row.id),
+      captionOrigin: captionOrigins.get(row.id) ?? null,
+      hasCaptionProposal: captionProposed.has(row.id),
+      assetName: row.assetId === null ? null : (names.get(row.assetId) ?? null),
+      trashedAssetName: row.trashedAssetId === null ? null : (names.get(row.trashedAssetId) ?? null),
+    }),
   );
 }
 
@@ -132,22 +148,71 @@ function proposedFiles(reader: FileReader, rows: FileRow[]): Set<string> {
 }
 
 /**
- * The names of the assets the trashed files left; read only when there are any.
+ * The origins of the files' captions.
+ *
+ * @param reader the database or the caller's transaction
+ * @param rows the files
+ * @returns the origin by file id; a file without a caption is missing
+ */
+function captionOriginsByFile(reader: FileReader, rows: FileRow[]): Map<string, CaptionOrigin> {
+  return new Map(
+    reader
+      .select({ fileId: fileCaption.fileId, origin: fileCaption.origin })
+      .from(fileCaption)
+      .where(
+        inArray(
+          fileCaption.fileId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .all()
+      // The column has no CHECK; anything but `ai` reads as `manual`, so nothing treats it as a model's text.
+      .map((caption) => [caption.fileId, caption.origin === 'ai' ? 'ai' : 'manual'] as const),
+  );
+}
+
+/**
+ * The files a caption proposal waits for.
+ *
+ * @param reader the database or the caller's transaction
+ * @param rows the files
+ * @returns their ids
+ */
+function captionProposedFiles(reader: FileReader, rows: FileRow[]): Set<string> {
+  return new Set(
+    reader
+      .select({ fileId: fileCaptionProposal.fileId })
+      .from(fileCaptionProposal)
+      .where(
+        inArray(
+          fileCaptionProposal.fileId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .all()
+      .map((proposal) => proposal.fileId),
+  );
+}
+
+/**
+ * The names of the files' assets and of the assets the trashed files left; read only when there are any.
  *
  * @param reader the database or the caller's transaction
  * @param rows the files
  * @returns the names by asset id; an asset that is gone is missing
  */
-function originAssetNames(reader: FileReader, rows: FileRow[]): Map<string, string> {
-  const originIds = [...new Set(rows.flatMap((row) => (row.trashedAssetId === null ? [] : [row.trashedAssetId])))];
-  if (originIds.length === 0) return new Map();
+function assetNames(reader: FileReader, rows: FileRow[]): Map<string, string> {
+  const assetIds = [
+    ...new Set(rows.flatMap((row) => [row.assetId, row.trashedAssetId].filter((id): id is string => id !== null))),
+  ];
+  if (assetIds.length === 0) return new Map();
   return new Map(
     reader
       .select({ id: asset.id, name: asset.name })
       .from(asset)
-      .where(inArray(asset.id, originIds))
+      .where(inArray(asset.id, assetIds))
       .all()
-      .map((origin) => [origin.id, origin.name] as const),
+      .map((named) => [named.id, named.name] as const),
   );
 }
 

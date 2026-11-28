@@ -1,16 +1,18 @@
-import { LayoutGrid, List, Sparkles, type LucideIcon } from 'lucide-react';
-import { FILE_KIND_OPTIONS, PROPOSALS_BLOCK_ANALYSE_ALL, PROPOSALS_LABEL, PROPOSALS_TITLE } from '../labels';
+import { LayoutGrid, List, type LucideIcon } from 'lucide-react';
+import { FILE_KIND_OPTIONS, PROPOSALS_BLOCK_ANALYSE_ALL, PROPOSALS_BLOCK_CAPTION_ALL } from '../labels';
 import type { AssetView, FileFilters } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
 import { MAX_SELECTION } from '../selection';
-import { BUTTON, ICON_BUTTON, SELECT } from '../ui';
-import { AnalyseAllButton } from './AnalysisDialogs';
+import { ICON_BUTTON, SELECT } from '../ui';
+import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
+import { CaptionFilter, type CaptionFilterValue } from './CaptionFilter';
 import { FilterBar } from './FilterBar';
+import { ProposalsToggle } from './ProposalsToggle';
 import { SearchField } from './SearchField';
 import { TagFilter } from './TagFilter';
 
-// The filter bar of the file browser: search, role, file type, the proposal filter, "Analyse all", the view switch
-// and the image tag filter.
+// The filter bar of the file browser: search, role, file type, the proposal and caption filters, "Analyse all",
+// "Caption all", the view switch and the image tag filter.
 
 const KINDS = FILE_KIND_OPTIONS;
 
@@ -31,11 +33,16 @@ export interface FileBrowserToolbarProps {
   onClear(): void;
   onFilter(change: Partial<FileFilters>): void;
   onSwitchView(view: AssetView): void;
-  /** The proposal filter and "Analyse all"; absent where the host offers no analysis. */
+  /** The proposal and caption filters, "Analyse all" and "Caption all"; absent where the host offers no analysis. */
   analysis?: {
     /** Whether only files with a tag proposal are shown. */
     proposals: boolean;
     onToggleProposals(): void;
+    /** The Caption filter's value. */
+    caption: CaptionFilterValue;
+    onCaption(value: CaptionFilterValue): void;
+    /** Absent offers no "Caption all". */
+    onCaptionAll?(): void;
     /** Disables "Analyse all" with this tooltip; null enables it. */
     blocked: string | null;
     onAnalyseAll(): void;
@@ -50,6 +57,8 @@ export interface FileBrowserToolbarProps {
  */
 export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
   const { total, filters, analysis } = props;
+  // The proposal filters are list filters only, never part of a target.
+  const listOnly = analysis !== undefined && (analysis.proposals || analysis.caption === 'proposal');
   return (
     <FilterBar
       resultCount={total === null ? null : `${total} ${total === 1 ? 'file' : 'files'}`}
@@ -68,22 +77,20 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
         {props.showRoleFilter && <RoleSelect filters={filters} onFilter={props.onFilter} />}
         <KindSelect filters={filters} onFilter={props.onFilter} />
         {analysis !== undefined && (
-          <button
-            type="button"
-            className={BUTTON}
-            aria-pressed={analysis.proposals}
-            title={PROPOSALS_TITLE}
-            onClick={analysis.onToggleProposals}
-          >
-            <Sparkles size={16} aria-hidden className="text-ai" />
-            {PROPOSALS_LABEL}
-          </button>
+          <ProposalsToggle pressed={analysis.proposals} onToggle={analysis.onToggleProposals} />
         )}
+        {analysis !== undefined && <CaptionFilter value={analysis.caption} onChange={analysis.onCaption} />}
         <div className="ml-auto flex items-center gap-2">
           {analysis !== undefined && (
             <AnalyseAllButton
-              blocked={analysis.proposals ? PROPOSALS_BLOCK_ANALYSE_ALL : analysis.blocked}
+              blocked={listOnly ? PROPOSALS_BLOCK_ANALYSE_ALL : analysis.blocked}
               onClick={analysis.onAnalyseAll}
+            />
+          )}
+          {analysis?.onCaptionAll !== undefined && (
+            <CaptionAllButton
+              blocked={listOnly ? PROPOSALS_BLOCK_CAPTION_ALL : analysis.blocked}
+              onClick={analysis.onCaptionAll}
             />
           )}
           {VIEWS.map(({ view, tooltip, icon: Icon }) => (

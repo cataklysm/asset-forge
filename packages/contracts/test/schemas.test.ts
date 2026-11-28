@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AnalysisPromptListSchema,
+  AnalysisPromptSchema,
+  JobResultSchema,
+  SaveAnalysisPromptSchema,
   AssetAssignmentSchema,
   AssetDetailSchema,
   AssetRelationViewSchema,
@@ -59,6 +63,7 @@ describe('FileRecordSchema', () => {
       id: uuid,
       storageId: uuid,
       assetId: null,
+      assetName: null,
       role: null,
       originalName: 'a.png',
       relativePath: 'files/a.png',
@@ -77,12 +82,16 @@ describe('FileRecordSchema', () => {
       durationMs: null,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: null,
       trashedAssetId: null,
       trashedAssetName: null,
       trashedRole: null,
     };
     expect(FileRecordSchema.parse(record)).toEqual(record);
+    const { assetName: _a, ...withoutAssetName } = record;
+    expect(() => FileRecordSchema.parse(withoutAssetName)).toThrow();
     const { kind: _k, ...withoutKind } = record;
     expect(() => FileRecordSchema.parse(withoutKind)).toThrow();
     const { previewable: _p, ...withoutPreviewable } = record;
@@ -98,6 +107,7 @@ describe('FileRecordSchema', () => {
       id: uuid,
       storageId: uuid,
       assetId: null,
+      assetName: null,
       role: null,
       originalName: 'a.png',
       relativePath: '.assetforge/trash/a.png',
@@ -116,6 +126,8 @@ describe('FileRecordSchema', () => {
       durationMs: null,
       tags: [],
       hasProposal: false,
+      captionOrigin: null,
+      hasCaptionProposal: false,
       deletedAt: now,
       trashedAssetId: uuid,
       trashedAssetName: 'Oak',
@@ -133,6 +145,82 @@ describe('FileScopeSchema', () => {
     expect(
       ipcContract['files:list'].request.safeParse({ limit: 10, offset: 0, scope: { kind: 'trash' } }).success,
     ).toBe(true);
+  });
+});
+
+describe('caption fields', () => {
+  const record = {
+    id: uuid,
+    storageId: uuid,
+    assetId: null,
+    assetName: null,
+    role: null,
+    originalName: 'a.png',
+    relativePath: 'files/a.png',
+    mimeType: 'image/png',
+    sizeBytes: 3,
+    sha256: null,
+    status: 'complete',
+    error: null,
+    importedAt: now,
+    previewable: true,
+    thumbnail: true,
+    openable: true,
+    kind: 'image',
+    width: null,
+    height: null,
+    durationMs: null,
+    tags: [],
+    hasProposal: false,
+    captionOrigin: 'manual',
+    hasCaptionProposal: true,
+    deletedAt: null,
+    trashedAssetId: null,
+    trashedAssetName: null,
+    trashedRole: null,
+  };
+
+  it('a file record needs captionOrigin and hasCaptionProposal', () => {
+    expect(FileRecordSchema.parse(record)).toEqual(record);
+    const { captionOrigin: _c, ...withoutOrigin } = record;
+    expect(FileRecordSchema.safeParse(withoutOrigin).success).toBe(false);
+    const { hasCaptionProposal: _h, ...withoutProposal } = record;
+    expect(FileRecordSchema.safeParse(withoutProposal).success).toBe(false);
+    expect(FileRecordSchema.safeParse({ ...record, captionOrigin: 'bogus' }).success).toBe(false);
+  });
+
+  it('files:list takes hasCaptionProposal true only and the caption filter', () => {
+    const { request } = ipcContract['files:list'];
+    const base = { limit: 10, offset: 0, scope: { kind: 'all' } };
+    expect(request.safeParse({ ...base, hasCaptionProposal: true }).success).toBe(true);
+    expect(request.safeParse({ ...base, hasCaptionProposal: false }).success).toBe(false);
+    expect(request.safeParse({ ...base, caption: 'missing' }).success).toBe(true);
+    expect(request.safeParse({ ...base, caption: 'present' }).success).toBe(true);
+    expect(request.safeParse({ ...base, caption: 'proposal' }).success).toBe(false);
+  });
+
+  it('already_captioned is a job result', () => {
+    expect(JobResultSchema.safeParse('already_captioned').success).toBe(true);
+  });
+
+  it('a caption prompt has no maxTags', () => {
+    const prompt = { id: uuid, purpose: 'caption', name: 'Default', text: 'Describe.' };
+    expect(AnalysisPromptSchema.safeParse(prompt).success).toBe(true);
+    expect(AnalysisPromptSchema.safeParse({ ...prompt, maxTags: 15 }).success).toBe(false);
+    const { id: _id, ...save } = prompt;
+    expect(SaveAnalysisPromptSchema.safeParse(save).success).toBe(true);
+    expect(SaveAnalysisPromptSchema.safeParse({ ...save, maxTags: 15 }).success).toBe(false);
+  });
+
+  it('lastUsed.caption is optional and nullable', () => {
+    const list = { prompts: [], lastUsed: { tagging: null, imagePrompt: null } };
+    expect(AnalysisPromptListSchema.safeParse(list).success).toBe(true);
+    expect(AnalysisPromptListSchema.safeParse({ ...list, lastUsed: { ...list.lastUsed, caption: null } }).success).toBe(
+      true,
+    );
+    expect(AnalysisPromptListSchema.safeParse({ ...list, lastUsed: { ...list.lastUsed, caption: uuid } }).success).toBe(
+      true,
+    );
   });
 });
 
@@ -542,6 +630,35 @@ describe('normalizeTagName', () => {
     expect(normalizeTagName('c++')).toBe('c++');
     expect(normalizeTagName('3d')).toBe('3d');
     expect(normalizeTagName('ÄÖ')).toBe('äö');
+  });
+
+  it('keeps a zero-width joiner or non-joiner inside a word, so a joined emoji or a Persian word stays intact', () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    const family =
+      String.fromCodePoint(0x1f468) + joiner + String.fromCodePoint(0x1f469) + joiner + String.fromCodePoint(0x1f467);
+    expect(cleanTagText(`family ${family}`)).toBe(`family ${family}`);
+    expect(normalizeTagName(`Family ${family}`)).toBe(`family ${family}`);
+    const persian = `می${nonJoiner}خواهم`;
+    expect(normalizeTagName(persian)).toBe(persian);
+  });
+
+  it('strips joiners at the start and end of the tag and of each word, and every other format character', () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    expect(cleanTagText(`${joiner}${nonJoiner}robot${joiner}`)).toBe('robot');
+    expect(cleanTagText(` ${joiner} robot ${nonJoiner} arm ${joiner}`)).toBe('robot arm');
+    expect(cleanTagText(`robot${joiner} arm`)).toBe('robot arm');
+    expect(cleanTagText(`ro${String.fromCodePoint(0x200b)}${joiner}bot`)).toBe(`ro${joiner}bot`);
+    expect(cleanTagText(`a${String.fromCodePoint(0x202e)}${joiner}\tb`)).toBe('a b');
+  });
+
+  it('a tag made only of joiners stays invalid', () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    expect(normalizeTagName(`${joiner}${nonJoiner}${joiner}`)).toBeNull();
+    expect(normalizeTagName(` ${joiner} ${nonJoiner} `)).toBeNull();
+    expect(cleanTagText(`${joiner}${nonJoiner}`)).toBe('');
   });
 
   it('removes control and format characters (stored names are cleaned by the derived-data step)', () => {

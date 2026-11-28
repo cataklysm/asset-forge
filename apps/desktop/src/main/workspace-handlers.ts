@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import {
+  BackupError,
   errorLogLine,
   SerialQueue,
   workspaceFolderName,
@@ -10,6 +11,8 @@ import {
 import { createAnalysisHandlers } from './analysis-handlers.js';
 import type { AnalysisPromptHandlers } from './analysis-prompt-handlers.js';
 import type { AnalysisPromptStore } from './analysis-prompts.js';
+import { createBackupHandlers, type BackupWiring } from './backup-handlers.js';
+import { createCaptionHandlers } from './caption-handlers.js';
 import type { DescribeController } from './describe-controller.js';
 import { createFileHandlers } from './file-handlers.js';
 import { createGenerationHandlers } from './generation-handlers.js';
@@ -18,7 +21,7 @@ import type { IpcHandlers, IpcRequest, IpcResponse } from './ipc.js';
 import { createJobHandlers } from './job-handlers.js';
 import type { JobHost } from './job-host.js';
 import { createLibraryHandlers } from './library-handlers.js';
-import { consoleLog } from './main-log.js';
+import { mainLog } from './main-log.js';
 import { createPromptHandlers } from './prompt-handlers.js';
 import type { ProviderHandlers } from './provider-handlers.js';
 import type { ProviderStore } from './provider-store.js';
@@ -44,6 +47,8 @@ export interface AppServices {
   sites: SiteHandlers;
   /** Whether a download lane is the site of a site profile; without it no lane is. */
   isSiteLane?: (host: string) => boolean;
+  /** The host side of the backup channels; without it the backup place cannot be changed. */
+  backup?: BackupWiring;
 }
 
 /**
@@ -72,9 +77,22 @@ export function createWorkspaceHandlers(
     'workspace:open': (request) => lifecycle.run(() => manager.open(request)),
     'workspace:remove': (request) => lifecycle.remove(request),
     'workspace:close': () => lifecycle.close(),
+    ...createBackupHandlers({
+      manager,
+      dialogs,
+      runLifecycle: (step) => lifecycle.run(step),
+      ...(services.backup === undefined ? {} : { wiring: services.backup }),
+    }),
     ...createFileHandlers({ manager, host, jobs }),
     ...createLibraryHandlers({ manager, dialogs, host }),
     ...createAnalysisHandlers({
+      manager,
+      jobs,
+      describe: services.describe,
+      prompts: services.prompts,
+      providers: services.providerStore,
+    }),
+    ...createCaptionHandlers({
       manager,
       jobs,
       describe: services.describe,
@@ -147,7 +165,9 @@ class WorkspaceLifecycle {
   }
 
   /**
-   * Removes a workspace after the user chose how.
+   * Removes a workspace after the user chose how. When its final backup fails, the user is asked whether to remove
+   * it anyway. Declining leaves the workspace as it is and never reopens it; from the UI this only arises for a
+   * workspace that is not open.
    *
    * @param request the workspace's id
    * @returns whether it was removed and its folder trashed
@@ -157,12 +177,30 @@ class WorkspaceLifecycle {
     if (!workspace) return { removed: false, folderTrashed: false };
     const choice = await this.dialogs.confirmRemoveWorkspace(workspace);
     if (choice === 'cancel') return { removed: false, folderTrashed: false };
-    const remove = () => this.manager.remove({ id, trashFolder: choice === 'forget_and_trash_folder' });
-    // Only the open workspace is closed by a remove; a foreign one must not stop the scheduler.
-    const { folderTrashed } = await this.queue.run(() =>
-      this.manager.current()?.id === id ? this.withNotifications(remove) : remove(),
-    );
-    return { removed: true, folderTrashed };
+    const trashFolder = choice === 'forget_and_trash_folder';
+    try {
+      return { removed: true, ...(await this.removeOnce(id, trashFolder, false)) };
+    } catch (error) {
+      if (!(error instanceof BackupError)) throw error;
+      if (!(await this.dialogs.confirmRemoveWithoutBackup(workspace, error.message))) {
+        return { removed: false, folderTrashed: false };
+      }
+      return { removed: true, ...(await this.removeOnce(id, trashFolder, true)) };
+    }
+  }
+
+  /**
+   * One remove attempt in the queue. Only the open workspace is closed by a remove, with the notifications around
+   * it; a foreign one must not stop the scheduler.
+   *
+   * @param id the workspace's id
+   * @param trashFolder whether its folder goes to the trash
+   * @param skipFinalBackup whether to remove it without the final backup
+   * @returns whether the folder was trashed
+   */
+  private removeOnce(id: string, trashFolder: boolean, skipFinalBackup: boolean): Promise<{ folderTrashed: boolean }> {
+    const remove = () => this.manager.remove({ id, trashFolder, skipFinalBackup });
+    return this.queue.run(() => (this.manager.current()?.id === id ? this.withNotifications(remove) : remove()));
   }
 
   /**
@@ -186,6 +224,6 @@ async function notify(host: HostActions, hook: 'workspaceOpened' | 'workspaceClo
   try {
     await host[hook]();
   } catch (error) {
-    writeLine(consoleLog, errorLogLine('Workspace lifecycle hook failed', { hook }, error));
+    writeLine(mainLog, errorLogLine('Workspace lifecycle hook failed', { hook }, error));
   }
 }

@@ -6,6 +6,7 @@ import {
   ANALYSIS_SCHEMA,
   addFileTag,
   builtInAnalysisPrompt,
+  CAPTION_PROMPT,
   cleanAnalysisTags,
   composeTaggingRequest,
   IMAGE_PROMPT,
@@ -23,6 +24,7 @@ describe('isAnalysable', () => {
     id: '22222222-2222-4222-8222-222222222222',
     storageId: '33333333-3333-4333-8333-333333333333',
     assetId: null,
+    assetName: null,
     role: null,
     originalName: 'a.png',
     relativePath: 'inbox/a.png',
@@ -41,6 +43,8 @@ describe('isAnalysable', () => {
     durationMs: null,
     tags: [],
     hasProposal: false,
+    captionOrigin: null,
+    hasCaptionProposal: false,
     deletedAt: null,
     trashedAssetId: null,
     trashedAssetName: null,
@@ -148,6 +152,14 @@ describe('builtInAnalysisPrompt', () => {
 
   it('returns the image prompt without a tag limit', () => {
     expect(builtInAnalysisPrompt('image_prompt')).toEqual({ text: IMAGE_PROMPT, maxTags: null });
+  });
+
+  it('the built-in caption prompt is the spec text without a tag limit', () => {
+    const text =
+      'Describe this image in one paragraph of plain prose: the subject, what it is doing, clothing, setting, lighting and ' +
+      'composition. Do not use lists, headings or quotation marks, and do not start with "This image".';
+    expect(CAPTION_PROMPT).toBe(text);
+    expect(builtInAnalysisPrompt('caption')).toEqual({ text, maxTags: null });
   });
 
   it('leaves the legacy prompt of v1 and v2 jobs unchanged', () => {

@@ -10,6 +10,7 @@ import {
 import { call } from './api';
 import { FileDetailDialog } from './components/FileDetailDialog';
 import { GenerationStudio } from './components/GenerationStudio';
+import type { CaptionLeaveQuestion } from './hooks/useCaptionLeave';
 import { useDialogStack } from './hooks/useDialogStack';
 import { useStartGuard } from './hooks/useStartGuard';
 import { useStudioDrafts } from './hooks/useStudioDrafts';
@@ -43,6 +44,24 @@ async function readLinked(fileId: string): Promise<Linked> {
   // An asset that cannot be read does not keep the file from showing; it shows without one.
   const asset = file.assetId === null ? null : await call('assets:get', { id: file.assetId }).catch(() => null);
   return { file, asset: asset === null ? null : { id: asset.id, name: asset.name, tags: asset.tags } };
+}
+
+/**
+ * Whether the linked dialog may show `fileId`: another file than the shown one asks first before unsaved caption
+ * text of the shown one is dropped; the same file or no shown one never asks.
+ *
+ * @param fileId the file to show
+ * @param shownId the file the linked dialog shows; null while it is closed
+ * @param question the linked dialog's question; null without one
+ * @returns true when the file may replace the shown one
+ */
+async function mayReplaceLinked(
+  fileId: string,
+  shownId: string | null,
+  question: CaptionLeaveQuestion | null,
+): Promise<boolean> {
+  if (shownId === null || shownId === fileId || question === null) return true;
+  return question();
 }
 
 /** What an upscale from outside the studio does after an accepted start. */
@@ -100,6 +119,10 @@ export function StudioProvider({ children, onOpenPrompt }: StudioProviderProps) 
   const [linked, setLinked] = useState<Linked | null>(null);
   // Only the newest link may open; an older answer arriving later is dropped.
   const linkRequest = useRef(0);
+  // The file the linked dialog shows, and its question before unsaved caption text is dropped.
+  const shownLinkedId = useRef<string | null>(null);
+  shownLinkedId.current = linked?.file.id ?? null;
+  const linkedQuestion = useRef<CaptionLeaveQuestion | null>(null);
   const { studioRaise, linkedRaise, raise, lower, clear } = useDialogStack();
   const { starting, guardStart } = useStartGuard();
   const { draft, keepDraft, startError, setStartError, forget } = useStudioDrafts();
@@ -121,6 +144,8 @@ export function StudioProvider({ children, onOpenPrompt }: StudioProviderProps) 
     async (fileId: string) => {
       const request = ++linkRequest.current;
       const next = await readLinked(fileId);
+      if (request !== linkRequest.current) return;
+      if (!(await mayReplaceLinked(fileId, shownLinkedId.current, linkedQuestion.current))) return;
       if (request !== linkRequest.current) return;
       raise('linked');
       setLinked(next);
@@ -200,6 +225,7 @@ export function StudioProvider({ children, onOpenPrompt }: StudioProviderProps) 
             onFileChange={(next) => changeLinked(next.id, () => next)}
             onMeasured={(id, size) => changeLinked(id, (file) => ({ ...file, ...size }))}
             list={null}
+            leaveQuestionRef={linkedQuestion}
             onClose={closeLinked}
           />
         )}

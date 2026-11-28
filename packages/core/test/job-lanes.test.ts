@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ANALYZE_FILE_JOB, type JobStatus } from '@assetforge/contracts';
+import { ANALYZE_FILE_JOB, CAPTION_FILE_JOB, type JobStatus } from '@assetforge/contracts';
 import {
   assignUnroutedJobs,
   countActiveAnalysisJobs,
@@ -222,5 +222,96 @@ describe('countActiveAnalysisJobs and listJobs', () => {
     expect(page.total).toBe(1);
     expect(page.items.map((j) => j.id)).toEqual([a]);
     expect(page.items[0]).toMatchObject({ providerId: A, providerName: 'L', model: 'old' });
+  });
+});
+
+/** A caption payload of the entry `providerId` named `name`. */
+const caption = (name: string, providerId = A) => ({
+  v: 1,
+  providerId,
+  providerName: name,
+  model: 'old',
+  prompt: { name: 'Caption', text: 'Describe this image.' },
+  force: true,
+});
+
+describe('both vision job types', () => {
+  it('reroute rewrites analysis and caption payloads', async () => {
+    const c = await setup();
+    const analysis = await addJob(c, { lane: A, payload: v4('Local') });
+    const captionJob = await addJob(c, { lane: A, payload: caption('Local'), type: CAPTION_FILE_JOB });
+    const running = await addJob(c, {
+      lane: A,
+      payload: caption('Local'),
+      type: CAPTION_FILE_JOB,
+      status: 'running',
+    });
+    expect(await rerouteJobs(c.session, { fromLane: A, to: { id: B, name: 'Beta' }, model: 'm2' })).toEqual({
+      moved: 2,
+    });
+    const row = (id: string) => c.db.jobs.rows.find((j) => j.id === id)!;
+    expect(row(analysis)).toMatchObject({
+      lane: B,
+      payload: { version: 4, model: 'm2', mode: 'apply', prompt: PROMPT, providerName: 'Beta' },
+    });
+    expect(row(captionJob)).toMatchObject({
+      lane: B,
+      status: 'queued',
+      payload: { ...caption('Beta', B), model: 'm2' },
+    });
+    expect(row(running)).toMatchObject({ lane: A, payload: caption('Local') });
+  });
+
+  it('moves a caption job whose payload does not parse and keeps its payload', async () => {
+    const c = await setup();
+    const broken = await addJob(c, { lane: A, payload: { v: 9 }, type: CAPTION_FILE_JOB });
+    await addJob(c, { lane: A, payload: caption('Local'), type: CAPTION_FILE_JOB });
+    expect(await rerouteJobs(c.session, { fromLane: A, to: { id: B, name: 'Beta' }, model: 'm2' })).toEqual({
+      moved: 2,
+    });
+    expect(c.db.jobs.rows.find((j) => j.id === broken)).toMatchObject({ lane: B, payload: { v: 9 } });
+  });
+
+  it('listWaitingLanes counts both types', async () => {
+    const c = await setup();
+    await addJob(c, { lane: A, payload: v4('Old') });
+    await addJob(c, {
+      lane: A,
+      payload: caption('Newest'),
+      type: CAPTION_FILE_JOB,
+      createdAt: '2026-01-02T00:00:00.000Z',
+    });
+    expect(await listWaitingLanes(c.session)).toEqual([{ lane: A, payloadName: 'Newest', waiting: 2 }]);
+  });
+
+  it('countActiveAnalysisJobs counts both types', async () => {
+    const c = await setup();
+    await addJob(c, { lane: A, payload: v4('L') });
+    await addJob(c, { lane: A, payload: caption('L'), type: CAPTION_FILE_JOB, status: 'running' });
+    await addJob(c, { lane: A, payload: caption('L'), type: CAPTION_FILE_JOB, status: 'succeeded' });
+    expect(await countActiveAnalysisJobs(c.session, A)).toBe(2);
+  });
+
+  it('laneName reads the latest payload of either type', async () => {
+    const c = await setup();
+    await addJob(c, { lane: A, payload: v4('Analysis') });
+    expect(await laneName(c.session, A)).toBe('Analysis');
+    await addJob(c, {
+      lane: A,
+      payload: caption('Caption'),
+      type: CAPTION_FILE_JOB,
+      status: 'failed',
+      createdAt: '2026-01-02T00:00:00.000Z',
+    });
+    expect(await laneName(c.session, A)).toBe('Caption');
+  });
+
+  it('assignUnroutedJobs leaves caption jobs alone', async () => {
+    const c = await setup();
+    const captionJob = await addJob(c, { lane: null, payload: caption('Local'), type: CAPTION_FILE_JOB });
+    const analysis = await addJob(c, { lane: null, payload: v3() });
+    expect(await assignUnroutedJobs(c.session, { id: B, name: 'Beta', taggingModel: 'llava' })).toBe(1);
+    expect(c.db.jobs.rows.find((j) => j.id === captionJob)).toMatchObject({ lane: null, payload: caption('Local') });
+    expect(c.db.jobs.rows.find((j) => j.id === analysis)!.lane).toBe(B);
   });
 });

@@ -14,8 +14,8 @@ export const ANALYSIS_TAG_LIMIT_DEFAULT = 15;
 /** Most analysis prompts kept per purpose. */
 export const ANALYSIS_PROMPTS_PER_PURPOSE = 50;
 
-/** `tagging` drives the tag analysis, `image_prompt` the Image to prompt description. */
-export const AnalysisPromptPurposeSchema = z.enum(['tagging', 'image_prompt']);
+/** `tagging` drives the tag analysis, `image_prompt` the Image to prompt description, `caption` the caption jobs. */
+export const AnalysisPromptPurposeSchema = z.enum(['tagging', 'image_prompt', 'caption']);
 /** What an analysis prompt is used for. */
 export type AnalysisPromptPurpose = z.infer<typeof AnalysisPromptPurposeSchema>;
 
@@ -26,7 +26,7 @@ export const AnalysisPromptTextSchema = z.string().trim().min(1).max(ANALYSIS_PR
 /** How many tags a tagging prompt asks for and the answer is cut at. */
 export const AnalysisTagLimitSchema = z.number().int().min(ANALYSIS_TAG_LIMIT_MIN).max(ANALYSIS_TAG_LIMIT_MAX);
 
-/** Discriminated on `purpose`: only a tagging prompt has `maxTags`. */
+/** Discriminated on `purpose`: only a tagging prompt has `maxTags`; a caption prompt refuses it (strict). */
 export const AnalysisPromptSchema = z.discriminatedUnion('purpose', [
   z.object({
     id: IdSchema,
@@ -41,11 +41,19 @@ export const AnalysisPromptSchema = z.discriminatedUnion('purpose', [
     name: AnalysisPromptNameSchema,
     text: AnalysisPromptTextSchema,
   }),
+  z
+    .object({
+      id: IdSchema,
+      purpose: z.literal('caption'),
+      name: AnalysisPromptNameSchema,
+      text: AnalysisPromptTextSchema,
+    })
+    .strict(),
 ]);
 /** A stored analysis prompt. */
 export type AnalysisPrompt = z.infer<typeof AnalysisPromptSchema>;
 
-/** The same two shapes as `AnalysisPromptSchema`; without an id the prompt is created. */
+/** The same three shapes as `AnalysisPromptSchema`; without an id the prompt is created. */
 export const SaveAnalysisPromptSchema = z.discriminatedUnion('purpose', [
   z.object({
     id: IdSchema.optional(),
@@ -60,6 +68,14 @@ export const SaveAnalysisPromptSchema = z.discriminatedUnion('purpose', [
     name: AnalysisPromptNameSchema,
     text: AnalysisPromptTextSchema,
   }),
+  z
+    .object({
+      id: IdSchema.optional(),
+      purpose: z.literal('caption'),
+      name: AnalysisPromptNameSchema,
+      text: AnalysisPromptTextSchema,
+    })
+    .strict(),
 ]);
 /** The request of `analysisPrompts:save`. */
 export type SaveAnalysisPrompt = z.infer<typeof SaveAnalysisPromptSchema>;
@@ -67,7 +83,11 @@ export type SaveAnalysisPrompt = z.infer<typeof SaveAnalysisPromptSchema>;
 /** All analysis prompts and, per purpose, the id of the one used last (null when none was used yet). */
 export const AnalysisPromptListSchema = z.object({
   prompts: z.array(AnalysisPromptSchema),
-  lastUsed: z.object({ tagging: IdSchema.nullable(), imagePrompt: IdSchema.nullable() }),
+  lastUsed: z.object({
+    tagging: IdSchema.nullable(),
+    imagePrompt: IdSchema.nullable(),
+    caption: IdSchema.nullable().optional(),
+  }),
 });
 /** The answer of `analysisPrompts:list`. */
 export type AnalysisPromptList = z.infer<typeof AnalysisPromptListSchema>;

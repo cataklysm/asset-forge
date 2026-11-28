@@ -2,7 +2,10 @@ import type {
   AnalysisPrompt,
   AnalysisPromptList,
   AssetDetail,
+  BackupStatus,
+  CaptionView,
   Changes,
+  FileCaption,
   ErrorCode,
   FileOrigin,
   ImportResult,
@@ -18,7 +21,12 @@ import type {
   UrlImportResult,
 } from '@assetforge/contracts';
 import {
+  CAPTION_CHANGED_MESSAGE,
+  CAPTION_DESCRIBE_AGAIN_MESSAGE,
+  CAPTION_NO_PROPOSAL_MESSAGE,
+  CAPTION_PROPOSAL_STALE_MESSAGE,
   DEFAULT_PROVIDER_OPTIONS,
+  cleanCaptionText,
   buildPromptVariables,
   cleanTagText,
   extraParametersMessage,
@@ -26,7 +34,14 @@ import {
   normalizeTagName,
   parseExtraParameters,
 } from '@assetforge/contracts';
-import { BUILT_IN_IMAGE_PROMPT_TEXT, BUILT_IN_TAGGING_TEXT, imagePrompt, nextId, taggingPrompt } from './fixtures';
+import {
+  BUILT_IN_CAPTION_TEXT,
+  BUILT_IN_IMAGE_PROMPT_TEXT,
+  BUILT_IN_TAGGING_TEXT,
+  imagePrompt,
+  nextId,
+  taggingPrompt,
+} from './fixtures';
 
 export type FakeHandlers = {
   [C in IpcChannel]?: (request: IpcRequest<C>) => IpcResponse<C> | Promise<IpcResponse<C>>;
@@ -121,6 +136,7 @@ export function fakeAnalysisPrompts(seed?: Partial<AnalysisPromptList>): {
       state.prompts = state.prompts.filter((p) => p.id !== id);
       if (state.lastUsed.tagging === id) state.lastUsed.tagging = null;
       if (state.lastUsed.imagePrompt === id) state.lastUsed.imagePrompt = null;
+      if (state.lastUsed.caption === id) state.lastUsed.caption = null;
       return {};
     },
     'analysisPrompts:reset': ({ id }) => {
@@ -128,7 +144,7 @@ export function fakeAnalysisPrompts(seed?: Partial<AnalysisPromptList>): {
       return replace(
         prompt.purpose === 'tagging'
           ? { ...prompt, text: BUILT_IN_TAGGING_TEXT, maxTags: 15 }
-          : { ...prompt, text: BUILT_IN_IMAGE_PROMPT_TEXT },
+          : { ...prompt, text: prompt.purpose === 'caption' ? BUILT_IN_CAPTION_TEXT : BUILT_IN_IMAGE_PROMPT_TEXT },
       );
     },
   };
@@ -323,6 +339,71 @@ export function fakeFileOrigins(origins: Record<string, FileOrigin[]>): {
   return { state, handlers };
 }
 
+type CaptionChannel =
+  'captions:get' | 'captions:save' | 'captions:saveDescribed' | 'captions:acceptProposal' | 'captions:discardProposal';
+
+/**
+ * In-memory handlers for the caption channels of single files, keyed by file id; a file not given has neither a
+ * caption nor a proposal. `described` holds the text `captions:saveDescribed` stores per file (as the main process
+ * keeps the last Image to prompt answer). Every write gets a later `updatedAt`.
+ */
+export function fakeCaptions(
+  seed: Record<string, Partial<FileCaption>> = {},
+  described: Record<string, CaptionView> = {},
+): {
+  state: { captions: Record<string, FileCaption>; described: Record<string, CaptionView> };
+  handlers: { [C in CaptionChannel]: NonNullable<FakeHandlers[C]> };
+} {
+  const captions: Record<string, FileCaption> = {};
+  for (const [id, value] of Object.entries(seed))
+    captions[id] = { caption: value.caption ?? null, proposal: value.proposal ?? null };
+  const state = { captions, described: { ...described } };
+  let clock = Date.parse('2026-02-01T00:00:00.000Z');
+  const stamp = () => new Date((clock += 1000)).toISOString();
+  const read = (fileId: string): FileCaption =>
+    structuredClone(state.captions[fileId] ?? { caption: null, proposal: null });
+  const write = (fileId: string, value: FileCaption) => {
+    state.captions[fileId] = value;
+    return structuredClone(value);
+  };
+  const handlers: { [C in CaptionChannel]: NonNullable<FakeHandlers[C]> } = {
+    'captions:get': ({ fileId }) => read(fileId),
+    'captions:save': ({ fileId, text, baseUpdatedAt }) => {
+      const current = read(fileId);
+      if ((current.caption?.updatedAt ?? null) !== baseUpdatedAt)
+        throw fakeError('invalid_operation', CAPTION_CHANGED_MESSAGE);
+      const cleaned = cleanCaptionText(text);
+      if (cleaned === '') return write(fileId, { caption: null, proposal: null });
+      const caption: CaptionView = {
+        text: cleaned,
+        origin: 'manual',
+        providerName: null,
+        model: null,
+        promptName: null,
+        updatedAt: stamp(),
+      };
+      return write(fileId, { caption, proposal: current.proposal });
+    },
+    'captions:saveDescribed': ({ fileId }) => {
+      const kept = state.described[fileId];
+      if (kept === undefined) throw fakeError('invalid_operation', CAPTION_DESCRIBE_AGAIN_MESSAGE);
+      return write(fileId, { caption: { ...kept, origin: 'ai', updatedAt: stamp() }, proposal: null });
+    },
+    'captions:acceptProposal': ({ fileId, createdAt }) => {
+      const { proposal } = read(fileId);
+      if (proposal === null) throw fakeError('not_found', CAPTION_NO_PROPOSAL_MESSAGE);
+      if (proposal.createdAt !== createdAt) throw fakeError('invalid_operation', CAPTION_PROPOSAL_STALE_MESSAGE);
+      const { text, providerName, model, promptName } = proposal;
+      return write(fileId, {
+        caption: { text, origin: 'ai', providerName, model, promptName, updatedAt: stamp() },
+        proposal: null,
+      });
+    },
+    'captions:discardProposal': ({ fileId }) => write(fileId, { ...read(fileId), proposal: null }),
+  };
+  return { state, handlers };
+}
+
 type LibraryChannel =
   | 'prompts:list'
   | 'prompts:get'
@@ -501,11 +582,27 @@ export function noChanges(p: Partial<Changes> = {}): Changes {
   return { cursor: 'fake-cursor', reset: false, jobIds: [], jobs: false, fileIds: [], added: [], ...p };
 }
 
+/** A `backup:status` answer: the default place, reachable, no attempt and no copies; `p` sets the rest. */
+export function backupStatus(p: Partial<BackupStatus> = {}): BackupStatus {
+  return {
+    location: { kind: 'workspace', path: null },
+    reachable: true,
+    running: false,
+    last: null,
+    count: 0,
+    totalBytes: 0,
+    otherLineages: [],
+    ...p,
+  };
+}
+
 /**
  * Every handler not given falls back to an `internal_error`, except the `analysisPrompts:*` ones (see
  * `fakeAnalysisPrompts`), the `providers:*` ones with no entry (see `fakeProviders`), the
  * `generations:*` ones (see `fakeGenerationDefaults`), the origin channels of files without
- * origins (see `fakeFileOrigins`) and `changes:since`, which answers no change (see `noChanges`).
+ * origins (see `fakeFileOrigins`), `changes:since`, which answers no change (see `noChanges`),
+ * `workspace:backups`, which answers no backups, `backup:state`, which answers no open workspace,
+ * and `backup:status`, which answers `backupStatus()`.
  */
 export function installFakeApi(handlers: FakeHandlers): {
   calls: { channel: IpcChannel; request: unknown }[];
@@ -516,7 +613,11 @@ export function installFakeApi(handlers: FakeHandlers): {
     ...fakeProviders().handlers,
     ...fakeGenerationDefaults(),
     ...fakeFileOrigins({}).handlers,
+    ...fakeCaptions().handlers,
     'changes:since': () => noChanges(),
+    'workspace:backups': () => ({ databaseExists: true, backups: [], unreachable: false }),
+    'backup:state': () => ({ workspaceId: null, running: false, last: null }),
+    'backup:status': () => backupStatus(),
     ...handlers,
   };
   const calls: { channel: IpcChannel; request: unknown }[] = [];

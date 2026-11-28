@@ -206,6 +206,19 @@ describe('provider store: upgrade and start', () => {
     expect(readSettings().adoptLegacyKey).toBeNull();
   });
 
+  it('adopts the legacy key when the marked entry differs from its origin only by a trailing dot', () => {
+    writeV2({
+      baseUrl: 'http://ollama.example.test.:11434',
+      marker: { id: PREPARED, origin: 'http://ollama.example.test:11434' },
+    });
+    writeLegacyKey();
+    const s = store();
+    expect(s.list().providers).toMatchObject([{ id: PREPARED, hasApiKey: true }]);
+    expect(s.apiKeyFor(PREPARED, 'http://ollama.example.test.:11434')).toBe(KEY);
+    expect(existsSync(legacyKeyFile())).toBe(false);
+    expect(readSettings().adoptLegacyKey).toBeNull();
+  });
+
   it('deletes the legacy key when the marked entry is gone', () => {
     writeV2({ baseUrl: 'http://192.168.1.20:11434', marker: { id: UNKNOWN, origin: 'http://192.168.1.20:11434' } });
     writeLegacyKey();
@@ -339,6 +352,16 @@ describe('provider store: save', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it('refuses a save that breaks the schema with validation_failed and writes nothing', () => {
+    const s = store();
+    const broken = { ...input(), timeoutSeconds: 'soon' } as unknown as SaveProvider;
+    expect(errorOf(() => s.save(broken))).toEqual({
+      code: 'validation_failed',
+      message: 'The provider settings are not valid',
+    });
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it('refuses a duplicate name regardless of case; the same name on the entry itself is fine', () => {
     const s = store();
     const a = s.save(input({ name: 'RunPod' }));
@@ -391,8 +414,8 @@ describe('provider store: save', () => {
 
   it('refuses values outside the contract and writes nothing', () => {
     const s = store();
-    expect(codeOf(() => s.save(input({ timeoutSeconds: 5 })))).toBe('invalid_operation');
-    expect(codeOf(() => s.save(input({ apiKey: '' })))).toBe('invalid_operation');
+    expect(codeOf(() => s.save(input({ timeoutSeconds: 5 })))).toBe('validation_failed');
+    expect(codeOf(() => s.save(input({ apiKey: '' })))).toBe('validation_failed');
     expect(readdirSync(dir)).toEqual([]);
   });
 
@@ -1284,7 +1307,7 @@ describe('provider store: version 4 and options', () => {
     const o = s.save(input());
     const before = readFileSync(settingsFile(), 'utf8');
     expect(codeOf(() => s.save(input({ id: o.id, options: { ...DEFAULT_PROVIDER_OPTIONS, parallelRequests } })))).toBe(
-      'invalid_operation',
+      'validation_failed',
     );
     expect(readFileSync(settingsFile(), 'utf8')).toBe(before);
     expect(s.get(o.id)?.options?.parallelRequests).toBe(1);
@@ -1675,6 +1698,22 @@ describe('provider store: key bound to its origin', () => {
     codec.encrypt = encrypt;
     expect(store().apiKeyFor(PREPARED, ORIGIN)).toBe(KEY);
     expect(stored()).toBe(encodeKeyPayload(ORIGIN, KEY));
+  });
+
+  it('keeps an unbound bare key usable across a trailing dot of the host', () => {
+    const host = 'http://ollama.example.test:11434';
+    const dotted = 'http://ollama.example.test.:11434';
+    writeV2({ baseUrl: host, marker: null });
+    writeKey(codec.encrypt(KEY));
+    const encrypt = codec.encrypt.bind(codec);
+    codec.encrypt = () => {
+      throw new Error('encrypt failed');
+    };
+    const s = store();
+    expect(s.apiKeyFor(PREPARED, host)).toBe(KEY);
+    codec.encrypt = encrypt;
+    expect(s.save(input({ id: PREPARED, name: 'O', baseUrl: dotted })).hasApiKey).toBe(true);
+    expect(s.apiKeyFor(PREPARED, dotted)).toBe(KEY);
   });
 
   it('still removes the key on an origin change through save, whatever its form', () => {

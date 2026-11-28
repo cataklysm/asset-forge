@@ -3,11 +3,15 @@ import { IdSchema } from './ipc-shared';
 import { AnalysisModeSchema, type AnalysisMode } from './analysis';
 import { AnalysisPromptNameSchema, AnalysisPromptTextSchema, AnalysisTagLimitSchema } from './analysis-prompts';
 import { FileTargetSchema } from './files';
-import { ModelNameSchema, ProviderNameSchema } from './provider-ref';
+import { ModelNameSchema, ProviderIdSchema, ProviderNameSchema } from './provider-ref';
 import { SiteFilterSchema } from './site-import';
 
 /** The job type of the tag analysis of one file. */
 export const ANALYZE_FILE_JOB = 'vision.analyze_file';
+/** The job type of the caption of one file. */
+export const CAPTION_FILE_JOB = 'vision.caption_file';
+/** The job types that run in the lane of a vision provider; reroute, the waiting counts and delete cover all. */
+export const VISION_JOB_TYPES = [ANALYZE_FILE_JOB, CAPTION_FILE_JOB] as const;
 /** The job type of one image generation. */
 export const IMAGE_GENERATE_JOB = 'image.generate';
 /** The job type of one download of the URL or site import. */
@@ -115,4 +119,31 @@ export function analysisJobMode(payload: unknown): AnalysisMode | null {
   const parsed = AnalyzeFilePayloadSchema.safeParse(payload);
   if (!parsed.success) return null;
   return parsed.data.version === 1 ? 'apply' : parsed.data.mode;
+}
+
+/**
+ * The payload of a `vision.caption_file` job: a copy of the provider name and of the prompt, so later edits never
+ * reach a waiting job. `force` replaces an AI caption and proposes over a manual one.
+ */
+export const CaptionFilePayloadSchema = z.object({
+  v: z.literal(1),
+  providerId: ProviderIdSchema,
+  providerName: ProviderNameSchema,
+  model: ModelNameSchema,
+  prompt: z.object({ name: AnalysisPromptNameSchema, text: AnalysisPromptTextSchema }),
+  force: z.boolean(),
+});
+/** The payload of a `vision.caption_file` job. */
+export type CaptionFilePayload = z.infer<typeof CaptionFilePayloadSchema>;
+
+/**
+ * The provider name and model of a caption job, for the job list.
+ *
+ * @param payload the stored payload of any job
+ * @returns the provider name and model of a caption payload; nulls otherwise or when unparsable
+ */
+export function captionJobFields(payload: unknown): { providerName: string | null; model: string | null } {
+  const parsed = CaptionFilePayloadSchema.safeParse(payload);
+  if (!parsed.success) return { providerName: null, model: null };
+  return { providerName: parsed.data.providerName, model: parsed.data.model };
 }
