@@ -5,10 +5,12 @@ export const PROMPTS_TITLE = 'Analysis prompts';
 export const PROMPT_PURPOSE_LABELS: Record<AnalysisPromptPurpose, string> = {
   tagging: 'Tagging',
   image_prompt: 'Image to prompt',
+  caption: 'Caption',
 };
 export const PROMPT_PURPOSE_TITLES: Record<AnalysisPromptPurpose, string> = {
   tagging: 'Prompts the tag analysis can send with an image',
   image_prompt: 'Prompts Image to prompt can send with an image',
+  caption: 'Caption',
 };
 export const PROMPTS_LOAD_FAILED = 'The analysis prompts could not be read';
 /** The retry beside the prompt select of the analysis dialogs after a failed load. */

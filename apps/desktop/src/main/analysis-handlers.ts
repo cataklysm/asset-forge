@@ -204,6 +204,8 @@ async function describeImage(
     model: request.model,
     prompt: prompt.text,
     providerId: entry.id,
+    providerName: entry.name,
+    promptName: prompt.name,
   });
   // A busy answer never ran; every other answer, including a cancelled one, counts as an accepted request.
   if (result.ok || result.code !== 'busy') {

@@ -57,6 +57,7 @@ describe('analysis prompt store', () => {
     expect(list.prompts).toEqual([
       { id: expect.any(String), purpose: 'tagging', name: DEFAULT_PROMPT_NAME, text: TAGGING_TEXT, maxTags: 15 },
       { id: expect.any(String), purpose: 'image_prompt', name: DEFAULT_PROMPT_NAME, text: IMAGE_TEXT },
+      { id: expect.any(String), purpose: 'caption', name: DEFAULT_PROMPT_NAME, text: IMAGE_TEXT },
     ]);
     expect(list.lastUsed).toEqual({ tagging: null, imagePrompt: null });
     expect(existsSync(filePath())).toBe(true);
@@ -73,15 +74,16 @@ describe('analysis prompt store', () => {
     expect(list.prompts).toEqual([
       existing,
       { id: expect.any(String), purpose: 'tagging', name: DEFAULT_PROMPT_NAME, text: TAGGING_TEXT, maxTags: 15 },
+      { id: expect.any(String), purpose: 'caption', name: DEFAULT_PROMPT_NAME, text: IMAGE_TEXT },
     ]);
     expect(list.lastUsed).toEqual({ tagging: null, imagePrompt: UNKNOWN });
-    expect(JSON.parse(readFileSync(filePath(), 'utf8')).prompts).toHaveLength(2);
+    expect(JSON.parse(readFileSync(filePath(), 'utf8')).prompts).toHaveLength(3);
   });
 
   it.each([['not json'], [JSON.stringify({ version: 2 })]])('sets a corrupt file aside and reseeds: %s', (content) => {
     writeFileSync(filePath(), content);
     const list = open().list();
-    expect(list.prompts.map((p) => p.name)).toEqual([DEFAULT_PROMPT_NAME, DEFAULT_PROMPT_NAME]);
+    expect(list.prompts.map((p) => p.name)).toEqual([DEFAULT_PROMPT_NAME, DEFAULT_PROMPT_NAME, DEFAULT_PROMPT_NAME]);
     const corrupt = readdirSync(dir).filter((name) => name.startsWith(`${ANALYSIS_PROMPTS_FILE}.corrupt-`));
     expect(corrupt).toHaveLength(1);
     expect(readFileSync(join(dir, corrupt[0]!), 'utf8')).toBe(content);
@@ -111,6 +113,7 @@ describe('analysis prompt store', () => {
     expect(store.list().prompts.map((p) => p.id)).toEqual([
       tagDefault.id,
       store.list().prompts[1]!.id,
+      store.list().prompts[2]!.id,
       general.id,
       scenes.id,
     ]);
@@ -118,7 +121,7 @@ describe('analysis prompt store', () => {
       open()
         .list()
         .prompts.map((p) => p.name),
-    ).toEqual(['Renamed', DEFAULT_PROMPT_NAME, 'General', 'Scenes']);
+    ).toEqual(['Renamed', DEFAULT_PROMPT_NAME, DEFAULT_PROMPT_NAME, 'General', 'Scenes']);
   });
 
   it('refuses a duplicate name within a purpose, compared without case and outer spaces', () => {
@@ -175,7 +178,7 @@ describe('analysis prompt store', () => {
 
   it('removes prompts, but never the last one of a purpose', () => {
     const store = open();
-    const [tagging, image] = store.list().prompts;
+    const [tagging, image, caption] = store.list().prompts;
     expectError(
       () => store.remove(tagging!.id),
       InvalidOperationError,
@@ -191,7 +194,7 @@ describe('analysis prompt store', () => {
       open()
         .list()
         .prompts.map((p) => p.id),
-    ).toEqual([tagging!.id, image!.id]);
+    ).toEqual([tagging!.id, image!.id, caption!.id]);
     expect(JSON.parse(readFileSync(filePath(), 'utf8')).lastUsed.imagePrompt).toBeNull();
   });
 

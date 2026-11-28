@@ -22,6 +22,24 @@ export interface DescribeRequest {
   prompt: string;
   /** The provider entry. */
   providerId: string;
+  /** The provider entry's name, kept with the answer for a caption save. */
+  providerName: string;
+  /** The prompt's name, kept with the answer for a caption save. */
+  promptName: string;
+}
+
+/** The answer of the last successful Image2Prompt request of a file, kept for `captions:saveDescribed`. */
+export interface KeptDescription {
+  /** The described file. */
+  fileId: string;
+  /** The answer as it was shown. */
+  text: string;
+  /** The provider entry's name. */
+  providerName: string;
+  /** The model. */
+  model: string;
+  /** The prompt's name. */
+  promptName: string;
 }
 
 /** Runs the Image2Prompt requests one at a time. */
@@ -51,6 +69,13 @@ export interface DescribeController {
   block(): void;
   /** Takes new requests again. */
   unblock(): void;
+  /**
+   * The answer kept from the last successful request of a file.
+   *
+   * @param fileId the file
+   * @returns the kept answer; null when there is none
+   */
+  kept(fileId: string): KeptDescription | null;
 }
 
 /** What the describe controller runs with. */
@@ -91,6 +116,7 @@ export function createDescribeController(dependencies: DescribeControllerDepende
     cancelAll: () => requests.cancelAll(),
     block: () => requests.block(),
     unblock: () => requests.unblock(),
+    kept: () => null,
   };
 }
 

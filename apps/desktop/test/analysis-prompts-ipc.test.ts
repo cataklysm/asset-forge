@@ -18,6 +18,7 @@ describe('analysis prompt IPC', () => {
     expect(listed.prompts.map((p) => [p.purpose, p.name])).toEqual([
       ['tagging', 'Default'],
       ['image_prompt', 'Default'],
+      ['caption', 'Default'],
     ]);
     expect(listed.lastUsed).toEqual({ tagging: null, imagePrompt: null });
 

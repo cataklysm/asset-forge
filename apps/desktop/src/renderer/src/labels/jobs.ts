@@ -63,6 +63,7 @@ export function laneLabel(id: string | null, name: string | null): string {
 
 /** The status text of a succeeded job that names a result, in place of `Succeeded`. */
 export const JOB_RESULT_LABELS: Record<JobResult, string> = {
+  already_captioned: 'Already captioned',
   already_present: ALREADY_PRESENT_LABEL,
   filtered: FILTERED_LABEL,
   filtered_kind: FILTERED_KIND_LABEL,
@@ -74,4 +75,5 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   'vision.analyze_file': 'Analysis',
   'image.generate': 'Generation',
   'file.download': 'Download',
+  'vision.caption_file': 'Describe image',
 };

@@ -88,6 +88,7 @@ export const idleServices: AppServices = {
     cancelAll: async () => {},
     block: () => {},
     unblock: () => {},
+    kept: () => null,
   },
   sites: {
     'sites:list': async () => ({ profiles: [] }),

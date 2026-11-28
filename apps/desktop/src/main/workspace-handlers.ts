@@ -12,6 +12,7 @@ import { createAnalysisHandlers } from './analysis-handlers.js';
 import type { AnalysisPromptHandlers } from './analysis-prompt-handlers.js';
 import type { AnalysisPromptStore } from './analysis-prompts.js';
 import { createBackupHandlers, type BackupWiring } from './backup-handlers.js';
+import { createCaptionHandlers } from './caption-handlers.js';
 import type { DescribeController } from './describe-controller.js';
 import { createFileHandlers } from './file-handlers.js';
 import { createGenerationHandlers } from './generation-handlers.js';
@@ -85,6 +86,13 @@ export function createWorkspaceHandlers(
     ...createFileHandlers({ manager, host, jobs }),
     ...createLibraryHandlers({ manager, dialogs, host }),
     ...createAnalysisHandlers({
+      manager,
+      jobs,
+      describe: services.describe,
+      prompts: services.prompts,
+      providers: services.providerStore,
+    }),
+    ...createCaptionHandlers({
       manager,
       jobs,
       describe: services.describe,

@@ -325,7 +325,7 @@ class AnalysisPrompts {
    */
   private lastUsedId(purpose: AnalysisPromptPurpose): string | null {
     const { prompts, lastUsed } = this.load();
-    const id = lastUsed[lastUsedKey(purpose)];
+    const id = lastUsed[lastUsedKey(purpose)] ?? null;
     return prompts.some((prompt) => prompt.id === id && prompt.purpose === purpose) ? id : null;
   }
 }
