@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_FILE_ORIGINS } from '@assetforge/contracts';
 import { RemoteFileError, type PageLoader, type PageLoadResult, type RemoteFileSource } from '@assetforge/core';
 import type { SiteSessions } from '../src/main/site-sessions';
 import { createHarness, type Harness } from './analysis-harness';
@@ -71,6 +72,99 @@ describe('durable gallery discovery', () => {
     }
     throw new Error('Discovery did not finish');
   }
+
+  it.each([1001, 5000])(
+    'queues every selected URL of a %i-file extraction before it can become completed',
+    async (count) => {
+      const saved = await open();
+      await h!.ok('sites:save', { ...saved, maxFiles: count });
+      const { crawlId } = await h!.ok('sites:enqueueCrawl', { profileId: saved.id, url: URL, target: null });
+      const task = await ready(crawlId);
+      const urls = Array.from({ length: count }, (_, index) => `https://example.com/large-${index}.jpg`);
+      await h!.manager.read((session) =>
+        session.database.siteCrawls.update(crawlId, {
+          result: { ...task.result!, files: urls },
+          progress: { pages: 1, files: count, cancelling: false },
+          now: session.now().toISOString(),
+        }),
+      );
+      h!.services.pause.pause('io', saved.site, 'download_browser_check');
+      const imported = await h!.ok('sites:import', { crawlId, selectedUrls: urls, skipExistingNames: true });
+      expect(imported).toEqual({ queued: count, alreadyImported: 0, alreadyQueued: 0, invalid: [] });
+      expect(await h!.ok('sites:getCrawl', { crawlId })).toMatchObject({
+        status: 'imported',
+        downloads: { total: count, queued: count, succeeded: 0 },
+      });
+      expect((await h!.ok('jobs:summary', {})).queued).toBe(count);
+      expect(await h!.ok('jobs:list', { offset: count - 1, limit: 1 })).toMatchObject({
+        total: count + 1,
+        items: [{ type: 'file.download', status: 'queued' }],
+      });
+      expect(await h!.ok('sites:clearCompletedCrawls', {})).toEqual({ removed: 0 });
+    },
+  );
+
+  it.each([1246, 1774])(
+    'explains %i globally known URLs in another asset instead of claiming a completed download',
+    async (count) => {
+      const saved = await open();
+      await h!.ok('sites:save', { ...saved, maxFiles: count });
+      const [type] = await h!.ok('assetTypes:list', {});
+      const source = await h!.ok('assets:create', { name: 'Existing owner', typeId: type!.id });
+      const target = await h!.ok('assets:create', { name: 'Requested target', typeId: type!.id });
+      const urls = Array.from({ length: count }, (_, index) => `https://example.com/known-${index}.jpg`);
+      for (let offset = 0; offset < count; offset += MAX_FILE_ORIGINS) {
+        const fileId = await h!.importPng({
+          name: `existing-${offset}.png`,
+          width: 8,
+          height: 8,
+          shade: offset / MAX_FILE_ORIGINS,
+          target: { assetId: source.id, role: 'concept' },
+        });
+        await h!.manager.read(async (session) => {
+          for (const url of urls.slice(offset, offset + MAX_FILE_ORIGINS))
+            await session.database.fileOrigins.insert({
+              id: session.newId(),
+              fileId,
+              url,
+              createdAt: session.now().toISOString(),
+            });
+        });
+      }
+      const { crawlId } = await h!.ok('sites:enqueueCrawl', {
+        profileId: saved.id,
+        url: URL,
+        target: { assetId: target.id, role: 'reference' },
+      });
+      const task = await ready(crawlId);
+      await h!.manager.read((session) =>
+        session.database.siteCrawls.update(crawlId, {
+          result: { ...task.result!, files: urls },
+          progress: { pages: 1, files: count, cancelling: false },
+          now: session.now().toISOString(),
+        }),
+      );
+      h!.services.pause.pause('io', saved.site, 'download_browser_check');
+      const imported = await h!.ok('sites:import', { crawlId, selectedUrls: urls });
+      expect(imported).toEqual({ queued: 0, alreadyImported: count, alreadyQueued: 0, invalid: [] });
+      const result = await h!.ok('sites:getCrawl', { crawlId });
+      expect(result).toMatchObject({
+        status: 'already_imported',
+        downloads: { total: count, alreadyPresent: count, queued: 0 },
+      });
+      expect(
+        result.candidates.every(
+          (candidate) =>
+            candidate.existingFile?.assetId === source.id && candidate.existingFile.assetName === 'Existing owner',
+        ),
+      ).toBe(true);
+      expect((await h!.ok('jobs:summary', {})).queued).toBe(0);
+      expect(
+        (await h!.ok('files:list', { scope: { kind: 'asset', assetId: target.id }, offset: 0, limit: 1 })).total,
+      ).toBe(0);
+    },
+    15_000,
+  );
 
   it('reports import completion durably and clears completed reviews without touching profiles or files', async () => {
     const saved = await open();

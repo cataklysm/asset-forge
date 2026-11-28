@@ -231,6 +231,34 @@ it('shows a completed import and clears completed entries in one click without a
   expect(screen.queryByRole('button', { name: `Select extraction ${saved.galleryUrl}` })).toBeNull();
 });
 
+it('distinguishes globally existing files from completed downloads and names the asset holding them', async () => {
+  const saved = task('existing', 'already_imported');
+  Object.assign(saved, {
+    downloads: {
+      total: 1,
+      queued: 0,
+      running: 0,
+      waiting: 0,
+      succeeded: 1,
+      failed: 0,
+      cancelled: 0,
+      alreadyPresent: 1,
+    },
+  });
+  Object.assign(saved.candidates[0]!, {
+    existingFile: { fileId: nextId(), assetId: nextId(), assetName: 'Existing owner', trashed: false },
+  });
+  const { user, api } = setup([saved]);
+  await waitFor(() => expect(card(saved)).toBeTruthy());
+  await user.click(card(saved));
+  expect(await screen.findByText('Already present in workspace')).toBeTruthy();
+  expect(screen.queryByText('Import complete')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Review extracted files' }));
+  expect(await screen.findByText('In Existing owner')).toBeTruthy();
+  expect((screen.getByRole('checkbox', { name: 'Select a.png' }) as HTMLInputElement).disabled).toBe(true);
+  expect(api.calls.some((call) => call.channel === 'sites:import')).toBe(false);
+});
+
 it('opens creation separately and submits new galleries to the inbox', async () => {
   const { api, user } = setup([], { 'sites:enqueueCrawl': () => ({ crawlId: nextId() }) });
   await user.click(screen.getByRole('button', { name: 'New extraction' }));
