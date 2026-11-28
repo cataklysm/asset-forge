@@ -17,16 +17,17 @@ async function insert(request: QueueInsertionRequest): Promise<string[]> {
     sqlite.pragma('foreign_keys = ON');
     registerSqlFunctions(sqlite);
     const database = drizzle(sqlite);
-    if (request.crawl !== undefined)
-      return await enqueueCrawlDownloads(
-        database,
-        request.crawl.id,
-        request.jobs,
-        request.crawl.knownUrls,
-        request.now,
-      );
-    return await createJobRepository(database).enqueue({ jobs: request.jobs, now: request.now });
+    // Acquire the writer lock before reading dedupe keys; upgrading a deferred read transaction can fail
+    // immediately with SQLITE_BUSY_SNAPSHOT instead of honoring the worker connection's busy timeout.
+    sqlite.exec('BEGIN IMMEDIATE');
+    const ids =
+      request.crawl === undefined
+        ? await createJobRepository(database).enqueue({ jobs: request.jobs, now: request.now })
+        : await enqueueCrawlDownloads(database, request.crawl.id, request.jobs, request.crawl.knownUrls, request.now);
+    sqlite.exec('COMMIT');
+    return ids;
   } finally {
+    if (sqlite.inTransaction) sqlite.exec('ROLLBACK');
     sqlite.close();
   }
 }
