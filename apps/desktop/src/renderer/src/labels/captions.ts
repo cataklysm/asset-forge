@@ -89,6 +89,17 @@ export const REVIEW_ACCEPT_TITLE = 'Replace the caption with the proposal';
 /** The tooltip of Discard in the review dialog. */
 export const REVIEW_DISCARD_TITLE = 'Drop the proposal and keep the caption';
 
+/** The button of Image to prompt that stores the shown text as the image's caption. */
+export const SAVE_AS_CAPTION_LABEL = 'Save as caption';
+/** Its tooltip. */
+export const SAVE_AS_CAPTION_TITLE = 'Store this text as the caption of the image; asks first over an existing caption';
+/** Its tooltip once the shown text was stored. */
+export const SAVED_AS_CAPTION_TITLE = 'This text is the caption of the image';
+/** The question before Save as caption replaces an existing caption. */
+export const REPLACE_CAPTION_QUESTION = 'Replace the caption of this image?';
+/** The confirm button of that question. */
+export const REPLACE_CAPTION_LABEL = 'Replace';
+
 /**
  * The record line of a proposal in the review dialog.
  *

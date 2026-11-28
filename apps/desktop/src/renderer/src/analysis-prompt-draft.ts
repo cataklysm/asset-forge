@@ -96,7 +96,7 @@ export function saveInputOf(prompt: AnalysisPrompt, draft: AnalysisPromptDraft):
   const text = draft.text.trim();
   return prompt.purpose === 'tagging'
     ? { id: prompt.id, purpose: 'tagging', name, text, maxTags: tagLimitOf(draft.maxTags)! }
-    : { id: prompt.id, purpose: 'image_prompt', name, text };
+    : { id: prompt.id, purpose: prompt.purpose, name, text };
 }
 
 /**
@@ -109,7 +109,7 @@ export function saveInputOf(prompt: AnalysisPrompt, draft: AnalysisPromptDraft):
 export function copyInputOf(first: AnalysisPrompt, name: string): SaveAnalysisPrompt {
   return first.purpose === 'tagging'
     ? { purpose: 'tagging', name, text: first.text, maxTags: first.maxTags }
-    : { purpose: 'image_prompt', name, text: first.text };
+    : { purpose: first.purpose, name, text: first.text };
 }
 
 /**

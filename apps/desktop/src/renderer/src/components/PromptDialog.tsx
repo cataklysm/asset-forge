@@ -28,6 +28,7 @@ import { Dialog } from './Dialog';
 import { ModelSelect } from './ModelSelect';
 import { ProviderSelect } from './ProviderSelect';
 import { PromptSelect } from './PromptSelect';
+import { SaveAsCaption } from './SaveAsCaption';
 import { SettingsButton } from './SettingsButton';
 
 /** The props of `PromptDialog`. */
@@ -45,7 +46,7 @@ interface Props {
 export { PROMPT_BUSY_MESSAGE } from '../labels';
 
 /**
- * Image2Prompt: describes one image with a chosen provider and model and shows the text to copy.
+ * Image2Prompt: describes one image with a chosen provider and model and shows the text to copy or save as caption.
  * The text lives only in this dialog's state; it is dropped when the dialog closes or another file
  * is shown, and a request still running then is cancelled.
  *
@@ -306,6 +307,9 @@ function PromptBody({ file, onClose, onOpenSettings, settingsBlocked = null }: O
         className={`h-48 w-full resize-none rounded-control border border-line bg-surface p-2.5 text-text ${FOCUS}`}
       />
       <div className="flex justify-end gap-2">
+        {file !== null && (
+          <SaveAsCaption fileId={file.id} disabled={text === null || running} onError={setError} onSaved={() => {}} />
+        )}
         <button
           type="button"
           className={BUTTON}

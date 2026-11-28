@@ -256,6 +256,7 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
       types={typeItems}
       analysisBlocked={analysis.blocked}
       onAnalyseAll={() => analysis.start({ kind: 'assetFilter', filter: toAssetQuery(effective) })}
+      onCaptionAll={() => analysis.captionStart({ kind: 'assetFilter', filter: toAssetQuery(effective) })}
       view={view}
       onSwitchView={switchView}
       total={total}
@@ -292,6 +293,7 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
           onOpen={openSelected}
           analyseBlocked={analysis.blocked}
           onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
+          onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
         />
       }
     >

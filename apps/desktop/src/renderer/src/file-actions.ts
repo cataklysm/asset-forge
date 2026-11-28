@@ -6,6 +6,8 @@ import type { StudioState } from './studio-session';
 import {
   ANALYSE_LABEL,
   ANALYSE_TITLE,
+  CAPTION_LABEL,
+  CAPTION_TITLE,
   DELETE_LABEL,
   DELETE_TITLE,
   GENERATE_LABEL,
@@ -62,7 +64,7 @@ export interface FileActionContext {
   onImageToPrompt?(): void;
   /** Opens the caption start dialog for the file; offered only for analysable images. */
   onCaption?(): void;
-  /** Why the provider cannot be used (e.g. not configured): Analyse and Image to prompt are disabled with it as tooltip. */
+  /** Why the provider cannot be used (e.g. not configured): Analyse, Image to prompt and Caption are disabled with it. */
   analysisBlocked?: string | null;
   /** Receives the message when opening or revealing the file fails. */
   onError?(message: string): void;
@@ -92,7 +94,7 @@ function blockable(blocked: string | null, label: string, title: string, onSelec
 }
 
 /**
- * Analyse, Review tags (with a proposal) and Image to prompt, for an analysable image.
+ * Analyse, Review tags (with a proposal), Image to prompt and Caption, for an analysable image.
  *
  * @param file the file
  * @param context what the host offers
@@ -109,6 +111,7 @@ function analysisItems(file: FileRecord, context: FileActionContext): MenuItem[]
   }
   if (onImageToPrompt !== undefined)
     items.push(blockable(blocked, IMAGE_TO_PROMPT_LABEL, IMAGE_TO_PROMPT_TITLE, onImageToPrompt));
+  if (context.onCaption !== undefined) items.push(blockable(blocked, CAPTION_LABEL, CAPTION_TITLE, context.onCaption));
   return items;
 }
 

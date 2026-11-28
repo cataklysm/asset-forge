@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import {
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   type Changes,
@@ -1057,4 +1058,20 @@ it('a file trashed after the list was read turns into plain text when followed a
   expect(screen.getByText('oak.png')).not.toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(api.calls.filter((c) => c.channel === 'files:measure')).toHaveLength(0);
+});
+
+it('a caption job is named Describe image and shows its provider and model', async () => {
+  const caption = job({
+    type: CAPTION_FILE_JOB,
+    fileName: 'fox.png',
+    providerId: RUNPOD.id,
+    providerName: 'RunPod',
+    model: 'big-vision',
+  });
+  withProviders({ 'jobs:list': listOf([caption]) });
+  renderScreen();
+  await screen.findByText('fox.png');
+  const cells = within(rowOf('fox.png')).getAllByRole('gridcell');
+  expect(cells.some((cell) => cell.textContent === 'Describe image')).toBe(true);
+  await waitFor(() => expect(cells[2]!.textContent).toBe('RunPod · big-vision'));
 });

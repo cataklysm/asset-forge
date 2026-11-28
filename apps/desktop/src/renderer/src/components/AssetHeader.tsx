@@ -2,7 +2,16 @@ import { AssetStatusSchema, FileRoleSchema, type AssetDetail, type FileRole } fr
 import { ApiError, call, describeError } from '../api';
 import { distinct } from '../format';
 import type { ImportProgressState } from '../import-progress';
-import { ANALYSE_ASSET_TITLE, ANALYSE_LABEL, label, RETRY_LABEL, SITE_IMPORT_LABEL, URL_IMPORT_LABEL } from '../labels';
+import {
+  ANALYSE_ASSET_TITLE,
+  ANALYSE_LABEL,
+  CAPTION_ASSET_TITLE,
+  CAPTION_LABEL,
+  label,
+  RETRY_LABEL,
+  SITE_IMPORT_LABEL,
+  URL_IMPORT_LABEL,
+} from '../labels';
 import { roleOptions } from '../role-options';
 import { ALERT, BUTTON, PAGE_TITLE, SELECT } from '../ui';
 import { CommitInput } from './CommitInput';
@@ -48,6 +57,8 @@ interface ImportControlsProps {
   analysisBlocked: string | null;
   /** Starts the analysis of the asset. */
   onAnalyse(): void;
+  /** Opens the caption start dialog for the asset. */
+  onCaption(): void;
 }
 
 /** The props of the header. */
@@ -140,13 +151,13 @@ export function AssetHeader(props: Props) {
 }
 
 /**
- * The role for imported files, Import files, the URL and site import, the import progress and Analyse.
+ * The role for imported files, Import files, the URL and site import, the import progress, Analyse and Caption.
  *
  * @param props the import and analysis state and actions
  * @returns the controls
  */
 function ImportControls(props: ImportControlsProps) {
-  const { importRole, importing, importProgress, analysisBlocked } = props;
+  const { importRole, importing, importProgress } = props;
   return (
     <div className="ml-auto flex items-center gap-2">
       <select
@@ -168,16 +179,39 @@ function ImportControls(props: ImportControlsProps) {
         {SITE_IMPORT_LABEL}
       </button>
       <ImportStatus state={importProgress} />
+      <AnalysisButtons {...props} />
+    </div>
+  );
+}
+
+/**
+ * Analyse and Caption of the asset, both disabled with the provider's blocked reason.
+ *
+ * @param props the blocked reason and the two actions
+ * @returns the buttons
+ */
+function AnalysisButtons({ analysisBlocked, onAnalyse, onCaption }: ImportControlsProps) {
+  return (
+    <>
       <button
         type="button"
         className={BUTTON}
         disabled={analysisBlocked !== null}
         title={analysisBlocked ?? ANALYSE_ASSET_TITLE}
-        onClick={props.onAnalyse}
+        onClick={onAnalyse}
       >
         {ANALYSE_LABEL}
       </button>
-    </div>
+      <button
+        type="button"
+        className={BUTTON}
+        disabled={analysisBlocked !== null}
+        title={analysisBlocked ?? CAPTION_ASSET_TITLE}
+        onClick={onCaption}
+      >
+        {CAPTION_LABEL}
+      </button>
+    </>
   );
 }
 

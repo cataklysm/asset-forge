@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  CAPTION_DESCRIBE_AGAIN_MESSAGE,
   JOB_ERROR_MESSAGES,
   type DescribeResult,
   type FileRecord,
@@ -15,6 +16,9 @@ import {
   MODEL_NOT_LISTED,
   PROMPTS_LOAD_FAILED,
   PROVIDER_STATE_LABELS,
+  REPLACE_CAPTION_LABEL,
+  REPLACE_CAPTION_QUESTION,
+  SAVED_AS_CAPTION_TITLE,
   SETTINGS_LOAD_FAILED,
 } from '../../src/renderer/src/labels';
 import { ProviderSettingsProvider, useProviders, type ProvidersState } from '../../src/renderer/src/provider-context';
@@ -22,6 +26,7 @@ import { BUTTON, BUTTON_INLINE, ICON_BUTTON } from '../../src/renderer/src/ui';
 import {
   deferred,
   fakeAnalysisPrompts,
+  fakeCaptions,
   fakeError,
   fakeProviders,
   installFakeApi,
@@ -725,5 +730,67 @@ describe('provider choice', () => {
     await screen.findByRole('button', { name: 'Settings' });
     expect(optionTexts(providerSelect())).toEqual(['No provider']);
     expect(button('Generate').title).toBe(JOB_ERROR_MESSAGES.provider_not_configured);
+  });
+});
+
+describe('Save as caption', () => {
+  const described = {
+    text: TEXT,
+    origin: 'ai' as const,
+    providerName: 'Local',
+    model: 'vision-a',
+    promptName: 'Describe',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  async function generated(captions: ReturnType<typeof fakeCaptions>) {
+    const user = userEvent.setup();
+    const api = install(CONFIGURED, MODELS, captions.handlers);
+    render(ui({}));
+    await ready();
+    expect(button('Save as caption').disabled).toBe(true);
+    await user.click(button('Generate'));
+    await waitFor(() => expect(promptField().value).toBe(TEXT));
+    return { user, api };
+  }
+
+  it('sends only the file id and stays disabled once saved', async () => {
+    const captions = fakeCaptions({}, { [FILE.id]: described });
+    const { user, api } = await generated(captions);
+    await user.click(button('Save as caption'));
+    await waitFor(() => expect(callsOf(api, 'captions:saveDescribed')).toEqual([{ fileId: FILE.id }]));
+    expect(screen.queryByRole('dialog', { name: REPLACE_CAPTION_QUESTION })).toBeNull();
+    await waitFor(() => expect(button('Save as caption').disabled).toBe(true));
+    expect(button('Save as caption').title).toBe(SAVED_AS_CAPTION_TITLE);
+    expect(button('Save as caption').className).toBe(BUTTON);
+    expect(captions.state.captions[FILE.id]?.caption?.text).toBe(TEXT);
+  });
+
+  it('asks before an existing caption is replaced; Cancel sends nothing, Replace stores', async () => {
+    const existing = { ...described, text: 'Old', origin: 'manual' as const };
+    const captions = fakeCaptions({ [FILE.id]: { caption: existing } }, { [FILE.id]: described });
+    const { user, api } = await generated(captions);
+    await user.click(button('Save as caption'));
+    const question = await screen.findByRole('dialog', { name: REPLACE_CAPTION_QUESTION });
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(callsOf(api, 'captions:saveDescribed')).toEqual([]);
+    await user.click(button('Save as caption'));
+    const again = await screen.findByRole('dialog', { name: REPLACE_CAPTION_QUESTION });
+    await user.click(within(again).getByRole('button', { name: REPLACE_CAPTION_LABEL }));
+    await waitFor(() => expect(callsOf(api, 'captions:saveDescribed')).toEqual([{ fileId: FILE.id }]));
+    expect(captions.state.captions[FILE.id]?.caption?.text).toBe(TEXT);
+  });
+
+  it('shows the refusal when the main process kept no text', async () => {
+    const { user } = await generated(fakeCaptions());
+    await user.click(button('Save as caption'));
+    expect((await screen.findByRole('alert')).textContent).toContain(CAPTION_DESCRIBE_AGAIN_MESSAGE);
+    expect(button('Save as caption').disabled).toBe(false);
+  });
+
+  it('is not shown without a file', async () => {
+    install();
+    render(ui({ file: null }));
+    expect(screen.queryByRole('button', { name: 'Save as caption' })).toBeNull();
   });
 });

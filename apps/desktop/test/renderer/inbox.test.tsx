@@ -1432,3 +1432,31 @@ it('the next import after a cancelled one has no cancelled title', async () => {
   await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
   expect(await screen.findByText('1 imported, 0 failed, 0 duplicates')).toBeTruthy();
 });
+
+it('the tile menu Caption and Caption all open the caption start dialog for the inbox files', async () => {
+  const user = userEvent.setup();
+  const { c1 } = files();
+  const api = install([c1], {
+    ...analysisHandlers(),
+    'captions:preview': () => ({
+      toCaption: 1,
+      toReplace: 0,
+      toPropose: 0,
+      alreadyCaptioned: 0,
+      alreadyQueued: 0,
+      notAnalysable: 0,
+    }),
+  });
+  renderWithProvider();
+  await screen.findByText('c1.png');
+  await openMenu(user, 'c1.png');
+  await user.click(screen.getByRole('menuitem', { name: 'Caption' }));
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(1));
+  expect(callsOf(api, 'captions:preview')[0]).toMatchObject({ target: { kind: 'files', fileIds: [c1.id] } });
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'Caption all' }));
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(2));
+  expect(callsOf(api, 'captions:preview')[1]).toMatchObject({ target: { kind: 'fileFilter' } });
+});

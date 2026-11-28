@@ -1,18 +1,18 @@
 import { LayoutGrid, List, type LucideIcon } from 'lucide-react';
 import { AssetStatusSchema, type AssetType } from '@assetforge/contracts';
 import { distinct } from '../format';
-import { ANALYSE_ASSETS_TITLE, FILE_KIND_OPTIONS, label } from '../labels';
+import { ANALYSE_ASSETS_TITLE, CAPTION_ASSETS_TITLE, FILE_KIND_OPTIONS, label } from '../labels';
 import { hasFilters, NO_FILTERS, type AssetFilters, type AssetView } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
 import { ALERT, ICON_BUTTON, SELECT } from '../ui';
-import { AnalyseAllButton } from './AnalysisDialogs';
+import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
 import { FilterBar } from './FilterBar';
 import { ProjectFilter } from './ProjectFilter';
 import { ResultStrip } from './ResultStrip';
 import { SearchField } from './SearchField';
 import { TagFilter } from './TagFilter';
 
-// The toolbar of the asset gallery: the two filter rows, Analyse all, the view switch, errors and the start strip.
+// The toolbar of the asset gallery: the two filter rows, Analyse all, Caption all, the view switch, errors and the start strip.
 
 const STATUSES = AssetStatusSchema.options;
 const KINDS = FILE_KIND_OPTIONS;
@@ -30,10 +30,12 @@ interface SearchRowProps {
   onFilterChange(change: Partial<AssetFilters>): void;
   /** The asset types for the type filter. */
   types: readonly AssetType[];
-  /** Why Analyse all is blocked; null when it is not. */
+  /** Why Analyse all and Caption all are blocked; null when they are not. */
   analysisBlocked: string | null;
   /** Starts the analysis of the assets the filters match. */
   onAnalyseAll(): void;
+  /** Opens the caption start dialog for the assets the filters match. */
+  onCaptionAll(): void;
   /** The shown view. */
   view: AssetView;
   /** Switches to another view. */
@@ -80,7 +82,7 @@ export function AssetToolbar(props: Props) {
 }
 
 /**
- * Search, type, status and project, then Analyse all and the view switch.
+ * Search, type, status and project, then Analyse all, Caption all and the view switch.
  *
  * @param props the filters, the types and projects, the analysis and the view
  * @returns the row's controls
@@ -91,6 +93,7 @@ function SearchRow({
   types,
   analysisBlocked,
   onAnalyseAll,
+  onCaptionAll,
   view,
   onSwitchView,
 }: SearchRowProps) {
@@ -131,6 +134,7 @@ function SearchRow({
       <ProjectFilter projectId={filters.projectId} onChange={(projectId) => onFilterChange({ projectId })} />
       <div className="ml-auto flex items-center gap-2">
         <AnalyseAllButton blocked={analysisBlocked} title={ANALYSE_ASSETS_TITLE} onClick={onAnalyseAll} />
+        <CaptionAllButton blocked={analysisBlocked} title={CAPTION_ASSETS_TITLE} onClick={onCaptionAll} />
         {VIEWS.map(({ view: option, tooltip, icon: Icon }) => (
           <button
             key={option}

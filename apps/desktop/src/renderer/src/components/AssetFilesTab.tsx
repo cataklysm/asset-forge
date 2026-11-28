@@ -246,6 +246,7 @@ export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChang
     onAnalyse: () => analysis.analyseFiles([file]),
     onReviewTags: () => analysis.review(file),
     onImageToPrompt: () => analysis.prompt(file),
+    onCaption: () => analysis.captionFiles([file]),
     analysisBlocked: analysis.blocked,
     studio,
     actionBusy: actingBusy,
@@ -339,6 +340,7 @@ export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChang
         }}
         analysis={{
           onAnalyseAll: (filter) => analysis.start({ kind: 'fileFilter', filter }),
+          onCaptionAll: (filter) => analysis.captionStart({ kind: 'fileFilter', filter }),
           blocked: analysis.blocked,
         }}
         emptyText="No files"

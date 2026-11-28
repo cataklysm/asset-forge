@@ -314,6 +314,7 @@ export function AssetScreen({ id, tab, onTabChange, onBack, onOpenAsset, onOpenP
         onSiteImport={() => setSiteImportTarget({ assetId: id, role: importRole })}
         analysisBlocked={analysis.blocked}
         onAnalyse={() => analysis.start({ kind: 'asset', assetId: id })}
+        onCaption={() => analysis.captionStart({ kind: 'asset', assetId: id })}
       />
 
       {result !== null && (

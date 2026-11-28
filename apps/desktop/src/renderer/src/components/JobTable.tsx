@@ -3,6 +3,7 @@ import { useRef, type RefObject } from 'react';
 import {
   ACTIVE_JOB_STATUSES,
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   MAX_ATTEMPTS,
@@ -283,7 +284,7 @@ function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob, file
 }
 
 /**
- * The provider of an analysis or generation job: the current entry name (or the stored one) and the
+ * The provider of an analysis, caption or generation job: the current entry name (or the stored one) and the
  * model when there is one (an upscale has none); the host of a download; '—' for other jobs.
  *
  * @param list the provider list; null while it is not loaded
@@ -292,7 +293,7 @@ function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob, file
  */
 function providerText(list: ProviderList | null, job: JobView): string {
   if (job.type === FILE_DOWNLOAD_JOB) return job.host ?? '—';
-  if (job.type !== ANALYZE_FILE_JOB && job.type !== IMAGE_GENERATE_JOB) return '—';
+  if (job.type !== ANALYZE_FILE_JOB && job.type !== CAPTION_FILE_JOB && job.type !== IMAGE_GENERATE_JOB) return '—';
   const name = laneName(list, job.providerId, job.providerName);
   return job.model === null ? name : `${name} · ${job.model}`;
 }

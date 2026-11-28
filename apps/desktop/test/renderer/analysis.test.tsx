@@ -81,6 +81,25 @@ describe('analysis', () => {
     expect(byLabel('Review tags').disabled).toBeUndefined();
   });
 
+  it('the menu adds Caption last for an analysable image when the host gives onCaption; a block disables it', () => {
+    const onCaption = vi.fn();
+    const ctx: FileActionContext = { cover: null, onDetails: () => {}, onAnalyse: () => {}, onCaption };
+    const items = fileMenuItems(fileRecord(), ctx);
+    expect(items.map((item) => item.label)).toEqual([
+      'Details',
+      'Open externally',
+      'Show in folder',
+      'Analyse',
+      'Caption',
+    ]);
+    expect(items.at(-1)!.title).toBe('Write a caption for this image with the vision model');
+    items.at(-1)!.onSelect();
+    expect(onCaption).toHaveBeenCalledTimes(1);
+    expect(labels(ctx, nonImageRecord('tree.blend'))).not.toContain('Caption');
+    const blocked = fileMenuItems(fileRecord(), { ...ctx, analysisBlocked: 'Not configured' });
+    expect(blocked.find((item) => item.label === 'Caption')).toMatchObject({ disabled: true, title: 'Not configured' });
+  });
+
   it('singleAnalysable is the only selected file when it is an analysable image', () => {
     const png = fileRecord();
     expect(singleAnalysable(selectAll([png]))).toBe(png);

@@ -883,3 +883,46 @@ it('a project filter from the list state shows the project name even when no pag
   expect(await screen.findByRole('button', { name: 'Remove project Forest' })).toBeTruthy();
   expect(api.calls.filter((c) => c.channel === 'projects:get').map((c) => c.request)).toEqual([{ id: forest.id }]);
 });
+
+const CAPTIONS: FakeHandlers = {
+  ...ANALYSIS,
+  'captions:preview': () => ({
+    toCaption: 3,
+    toReplace: 0,
+    toPropose: 0,
+    alreadyCaptioned: 0,
+    alreadyQueued: 0,
+    notAnalysable: 0,
+  }),
+};
+
+const captionPreviewOf = (api: ReturnType<typeof installFakeApi>) =>
+  api.calls.find((c) => c.channel === 'captions:preview')?.request;
+
+it('Caption all opens the caption start dialog for the current asset filter', async () => {
+  const user = userEvent.setup();
+  const api = install({ 'assets:list': listOf(many(2)), ...CAPTIONS });
+  renderWithProvider({ ...INITIAL, filters: { ...NO_FILTERS, status: 'in_review', tagNames: ['oak'] } });
+  await screen.findByText('Asset 0');
+  const all = screen.getByRole('button', { name: 'Caption all' });
+  expect(all.title).toBe('Write captions for the images of the assets in this list');
+  await user.click(all);
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(captionPreviewOf(api)).toBeDefined());
+  expect(captionPreviewOf(api)).toMatchObject({
+    target: { kind: 'assetFilter', filter: { status: 'in_review', tagNames: ['oak'] } },
+    providerId: PROVIDER.id,
+  });
+});
+
+it('Caption in the Selection column opens the caption start dialog for the selected asset', async () => {
+  const user = userEvent.setup();
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
+  const api = install({ 'assets:list': listOf([oak]), ...CAPTIONS });
+  renderWithProvider();
+  await user.click(await screen.findByText('Oak tree'));
+  await user.click(within(selectionColumn()).getByRole('button', { name: 'Caption' }));
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(captionPreviewOf(api)).toBeDefined());
+  expect(captionPreviewOf(api)).toMatchObject({ target: { kind: 'asset', assetId: oak.id } });
+});

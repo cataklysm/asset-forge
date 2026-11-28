@@ -15,6 +15,9 @@ import {
   ANALYSE_TITLE,
   CAPTION_ALL_LABEL,
   CAPTION_ALL_TITLE,
+  CAPTION_LABEL,
+  CAPTION_SELECTION_TITLE,
+  CAPTION_TITLE,
   IMAGE_TO_PROMPT_LABEL,
   IMAGE_TO_PROMPT_TITLE,
   REVIEW_TAGS_LABEL,
@@ -67,10 +70,12 @@ export function CaptionAllButton({ blocked, title = CAPTION_ALL_TITLE, onClick }
 /**
  * The analysis buttons of a selection bar: Analyse (enabled when the selection holds an analysable
  * image; exactly one selected file opens the single-image dialog, more the start dialog for all of
- * them), and for exactly one analysable image Review tags (with a proposal) and Image to prompt.
+ * them), for exactly one analysable image Review tags (with a proposal) and Image to prompt, and Caption (the
+ * caption start dialog for all selected files).
  *
  * @param props.analysis the analysis dialogs of the screen
  * @param props.selection the file selection
+ * @returns the buttons
  */
 export function SelectionAnalysisButtons({
   analysis,
@@ -82,6 +87,7 @@ export function SelectionAnalysisButtons({
   const none = analysableFiles(selection).length === 0;
   const single = singleAnalysable(selection);
   const title = selection.selected.size > 1 ? ANALYSE_SELECTION_TITLE : ANALYSE_TITLE;
+  const captionTitle = selection.selected.size > 1 ? CAPTION_SELECTION_TITLE : CAPTION_TITLE;
   return (
     <>
       <button
@@ -109,6 +115,15 @@ export function SelectionAnalysisButtons({
           {IMAGE_TO_PROMPT_LABEL}
         </button>
       )}
+      <button
+        type="button"
+        className={BUTTON}
+        disabled={none || analysis.blocked !== null}
+        title={none ? NONE_ANALYSABLE : (analysis.blocked ?? captionTitle)}
+        onClick={() => analysis.captionFiles([...selection.selected.values()])}
+      >
+        {CAPTION_LABEL}
+      </button>
     </>
   );
 }

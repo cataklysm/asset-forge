@@ -31,7 +31,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { SettingsLoadState } from './SettingsLoadState';
 
 /** The purposes, in the order the section lists them. */
-const PURPOSES: readonly AnalysisPromptPurpose[] = ['tagging', 'image_prompt'];
+const PURPOSES: readonly AnalysisPromptPurpose[] = ['tagging', 'image_prompt', 'caption'];
 
 /** The action the confirmation dialog asks about. */
 type ConfirmedAction = 'delete' | 'reset';

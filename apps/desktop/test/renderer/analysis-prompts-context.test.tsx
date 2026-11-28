@@ -8,7 +8,7 @@ import {
 } from '../../src/renderer/src/analysis-prompts-context';
 import type { AnalysisPromptList } from '@assetforge/contracts';
 import { deferred, fakeAnalysisPrompts, fakeError, installFakeApi } from './fake-api';
-import { imagePrompt, taggingPrompt } from './fixtures';
+import { captionPrompt, imagePrompt, taggingPrompt } from './fixtures';
 
 const DEFAULT_TAGGING = taggingPrompt();
 const DETAILED = taggingPrompt({ name: 'Detailed', maxTags: 25 });
@@ -206,4 +206,13 @@ it('defaultPromptId prefers the prompt used last, falls back to the first of the
   expect(
     defaultPromptId({ prompts: null, lastUsed: { tagging: DETAILED.id, imagePrompt: null, caption: null } }, 'tagging'),
   ).toBeNull();
+});
+
+it('noteUsed of a caption prompt records it as the caption prompt used last', async () => {
+  const caption = captionPrompt();
+  installFakeApi(fakeAnalysisPrompts({ prompts: [DEFAULT_TAGGING, DEFAULT_IMAGE, caption] }).handlers);
+  const state = mount();
+  await screen.findByText('3 prompts');
+  act(() => state().noteUsed('caption', caption.id));
+  await waitFor(() => expect(state().lastUsed).toMatchObject({ caption: caption.id, imagePrompt: null }));
 });

@@ -16,7 +16,7 @@ import {
   providerView,
   type FakeHandlers,
 } from './fake-api';
-import { BUILT_IN_TAGGING_TEXT, imagePrompt, taggingPrompt } from './fixtures';
+import { BUILT_IN_TAGGING_TEXT, captionPrompt, imagePrompt, taggingPrompt } from './fixtures';
 
 const DEFAULT_TAGGING = taggingPrompt();
 const DETAILED = taggingPrompt({ name: 'Detailed', text: 'Describe the person precisely', maxTags: 25 });
@@ -391,4 +391,25 @@ it('the section is there when the provider settings cannot be read', async () =>
   await waitFor(() => expect(within(section('Vision providers')).getByRole('button', { name: 'Retry' })).toBeTruthy());
   await loaded();
   expect(within(section('Analysis prompts')).queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
+it('lists the caption prompts as a third group whose save and copy keep the purpose', async () => {
+  const caption = captionPrompt({ text: 'Caption this image' });
+  const fake = fakeAnalysisPrompts({ prompts: [DEFAULT_TAGGING, DEFAULT_IMAGE, caption] });
+  const api = installFakeApi(fake.handlers);
+  renderSection();
+  await waitFor(() => expect(entry('Caption', 'Default')).toBeTruthy());
+  await userEvent.click(entry('Caption', 'Default'));
+  expect(field('Text').value).toBe('Caption this image');
+  expect(screen.queryByLabelText('Tag limit')).toBeNull();
+  await userEvent.clear(field('Text'));
+  await userEvent.type(field('Text'), 'Short caption');
+  await userEvent.click(button('Save'));
+  await waitFor(() =>
+    expect(requestsOf(api, 'analysisPrompts:save')).toEqual([
+      { id: caption.id, purpose: 'caption', name: 'Default', text: 'Short caption' },
+    ]),
+  );
+  await userEvent.click(within(group('Caption')).getByRole('button', { name: 'New' }));
+  await waitFor(() => expect(requestsOf(api, 'analysisPrompts:save')[1]).toMatchObject({ purpose: 'caption' }));
 });

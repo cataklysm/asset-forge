@@ -17,7 +17,7 @@ import {
 import { expect, it, vi } from 'vitest';
 import { NONE_ANALYSABLE } from '../../src/renderer/src/analysis';
 import { JOB_POLL_MS, JobsProvider } from '../../src/renderer/src/jobs-context';
-import { ANALYSE_ASSET_TITLE, FILE_COUNT_FAILED_TITLE } from '../../src/renderer/src/labels';
+import { ANALYSE_ASSET_TITLE, CAPTION_ASSET_TITLE, FILE_COUNT_FAILED_TITLE } from '../../src/renderer/src/labels';
 import type { AssetTab } from '../../src/renderer/src/list-state';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
 import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts-context';
@@ -1877,4 +1877,83 @@ it('a failed load of the asset types is named in the header and Retry loads them
   await waitFor(() => expect(select.value).toBe(TYPE.id));
   expect(within(header).queryByRole('alert')).toBeNull();
   expect(api.calls.filter((entry) => entry.channel === 'assetTypes:list')).toHaveLength(2);
+});
+
+/** The handlers of the caption start dialog on top of the analysis ones. */
+function captionHandlers(): FakeHandlers {
+  return {
+    ...analysisHandlers(),
+    'captions:preview': () => ({
+      toCaption: 1,
+      toReplace: 0,
+      toPropose: 0,
+      alreadyCaptioned: 0,
+      alreadyQueued: 0,
+      notAnalysable: 0,
+    }),
+  };
+}
+
+/** The Caption button of the selection bar (the header has one for the whole asset). */
+function selectionCaption(): HTMLButtonElement {
+  const button = screen
+    .getAllByRole('button', { name: 'Caption' })
+    .find((b) => b.title !== CAPTION_ASSET_TITLE && b.closest('header') === null);
+  if (button === undefined) throw new Error('no selection Caption');
+  return button as HTMLButtonElement;
+}
+
+it('the asset header Caption opens the caption start dialog for the asset', async () => {
+  const user = userEvent.setup();
+  const asset = assetDetail();
+  const leaf = fileRecord({ originalName: 'leaf.png', assetId: asset.id, role: 'reference' });
+  const api = install(asset, { 'files:list': listOf([leaf]), ...captionHandlers() });
+  renderWithProvider(asset.id);
+  await screen.findByText('leaf.png');
+  const header = screen.getAllByRole('button', { name: 'Caption' }).find((b) => b.title === CAPTION_ASSET_TITLE)!;
+  await user.click(header);
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(1));
+  expect(callsOf(api, 'captions:preview')[0]).toMatchObject({ target: { kind: 'asset', assetId: asset.id } });
+});
+
+it('files tab: the tile menu Caption and the selection bar Caption open the caption start dialog for the files', async () => {
+  const user = userEvent.setup();
+  const asset = assetDetail();
+  const leaf = fileRecord({ originalName: 'leaf.png', assetId: asset.id, role: 'reference' });
+  const blend = nonImageRecord('tree.blend', { assetId: asset.id, role: 'working' });
+  const api = install(asset, { 'files:list': listOf([leaf, blend]), ...captionHandlers() });
+  renderWithProvider(asset.id);
+  await screen.findByText('tree.blend');
+  await user.click(within(tile('tree.blend')).getByRole('button', { name: 'File actions' }));
+  expect(screen.queryByRole('menuitem', { name: 'Caption' })).toBeNull();
+  await user.keyboard('{Escape}');
+  await user.click(within(tile('leaf.png')).getByRole('button', { name: 'File actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Caption' }));
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(1));
+  expect(callsOf(api, 'captions:preview')[0]).toMatchObject({ target: { kind: 'files', fileIds: [leaf.id] } });
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  await user.click(tile('leaf.png'));
+  expect(selectionCaption().disabled).toBe(false);
+  await user.click(selectionCaption());
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(2));
+  expect(callsOf(api, 'captions:preview')[1]).toMatchObject({ target: { kind: 'files', fileIds: [leaf.id] } });
+});
+
+it('files tab: Caption all sends the asset scope', async () => {
+  const user = userEvent.setup();
+  const asset = assetDetail();
+  const leaf = fileRecord({ originalName: 'leaf.png', assetId: asset.id, role: 'texture' });
+  const api = install(asset, { 'files:list': listOf([leaf]), ...captionHandlers() });
+  renderWithProvider(asset.id);
+  await screen.findByText('leaf.png');
+  await user.click(screen.getByRole('button', { name: 'Caption all' }));
+  await screen.findByRole('dialog', { name: 'Caption' });
+  await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(1));
+  expect(callsOf(api, 'captions:preview')[0]).toMatchObject({
+    target: { kind: 'fileFilter', filter: { scope: { kind: 'asset', assetId: asset.id } } },
+  });
 });
