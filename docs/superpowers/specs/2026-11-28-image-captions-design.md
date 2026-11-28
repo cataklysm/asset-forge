@@ -1,6 +1,6 @@
 # Image captions
 
-Status: draft for the owner's approval (2026-11-28).
+Status: approved by the owner (2026-11-28).
 
 ## Intent
 
