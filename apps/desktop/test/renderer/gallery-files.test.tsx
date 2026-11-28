@@ -163,6 +163,38 @@ it('Any shows the asset tiles again at their kept position', async () => {
   expect(screen.queryByText('Asset 2', { selector: '[role=gridcell] *' })).toBeNull();
 });
 
+/** The `assets:list` requests for list pages; the library count of the page title asks with `limit: 1`. */
+function assetPageCalls(api: ReturnType<typeof install>) {
+  return callsOf(api, 'assets:list').filter((request) => (request as AssetListRequest).limit !== 1);
+}
+
+it('a mount in file view asks the asset list for nothing', async () => {
+  const api = install({});
+  render(<Harness initial={withFilters({ fileKind: 'image' })} />);
+  await screen.findByText('File 0.png');
+  await waitFor(() => expect(callsOf(api, 'assets:list')).toHaveLength(1));
+  expect(assetPageCalls(api)).toEqual([]);
+});
+
+it('a filter change in file view asks the asset list for nothing, and Any loads it', async () => {
+  const user = userEvent.setup();
+  const api = install({});
+  render(<Harness initial={withFilters({ fileKind: 'image' })} />);
+  await screen.findByText('File 0.png');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'reference');
+  await user.type(screen.getByRole('searchbox'), 'oak');
+  await waitFor(() =>
+    expect(callsOf(api, 'files:list').some((request) => 'asset' in request && request.asset.query === 'oak')).toBe(
+      true,
+    ),
+  );
+  expect(assetPageCalls(api)).toEqual([]);
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'All file types');
+  await within(await screen.findByRole('grid', { name: 'Assets' })).findByText('Oak');
+  expect(assetPageCalls(api)).toContainEqual({ limit: 60, offset: 0, query: 'oak', fileRole: 'reference' });
+});
+
 it('the files:list request carries the mapped filter', async () => {
   const api = install({});
   render(

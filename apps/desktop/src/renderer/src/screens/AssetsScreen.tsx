@@ -137,7 +137,8 @@ export function AssetsScreen(props: Props) {
   // of the rows the mounted view renders. Rows reported by another view or list do not count.
   const bootPage = Math.floor((restore.current.index ?? 0) / PAGE_SIZE);
   const [wanted, setWanted] = useState<readonly number[]>([bootPage]);
-  const paged = usePagedList<AssetSummary>(key, fetchPage, wanted);
+  // Hidden in the file view, the asset list requests nothing; it loads when the kind goes back to `Any`.
+  const paged = usePagedList<AssetSummary>(key, fetchPage, wanted, !fileView);
   const total = paged.state.total;
   // Keyed by the displayed list: while a new search loads, the old view stays mounted where it was.
   const viewKey = `${paged.state.key}|${view}`;
