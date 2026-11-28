@@ -21,3 +21,13 @@ export const OPEN_EXTERNALLY_LABEL = 'Open externally';
 export const DURATION_LABEL = 'Duration';
 /** The empty text of a file list whose filters match nothing. */
 export const NO_MATCHING_FILES_TEXT = 'No matching files';
+/** The asset column of the gallery's file table. */
+export const ASSET_COLUMN_LABEL = 'Asset';
+/** The tooltip of the asset link on the tiles and rows of the gallery's file view. */
+export const OPEN_ASSET_TITLE = 'Open the asset';
+/** The tooltip of the tag filter in the gallery's file view. */
+export const FILE_VIEW_TAGS_TITLE = 'Files that carry all these tags, on the file or on its asset';
+/** The tooltip of the role filter in the gallery's file view. */
+export const FILE_VIEW_ROLE_TITLE = 'Files in this role';
+/** The tooltip of the file type filter in the gallery's file view. */
+export const FILE_VIEW_KIND_TITLE = 'Files of this type';

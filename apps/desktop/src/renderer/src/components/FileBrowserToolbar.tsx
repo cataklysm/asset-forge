@@ -1,18 +1,13 @@
-import { LayoutGrid, List, Sparkles, type LucideIcon } from 'lucide-react';
-import {
-  FILE_KIND_OPTIONS,
-  PROPOSALS_BLOCK_ANALYSE_ALL,
-  PROPOSALS_BLOCK_CAPTION_ALL,
-  PROPOSALS_LABEL,
-  PROPOSALS_TITLE,
-} from '../labels';
+import { LayoutGrid, List, type LucideIcon } from 'lucide-react';
+import { FILE_KIND_OPTIONS, PROPOSALS_BLOCK_ANALYSE_ALL, PROPOSALS_BLOCK_CAPTION_ALL } from '../labels';
 import type { AssetView, FileFilters } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
 import { MAX_SELECTION } from '../selection';
-import { BUTTON, ICON_BUTTON, SELECT } from '../ui';
+import { ICON_BUTTON, SELECT } from '../ui';
 import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
 import { CaptionFilter, type CaptionFilterValue } from './CaptionFilter';
 import { FilterBar } from './FilterBar';
+import { ProposalsToggle } from './ProposalsToggle';
 import { SearchField } from './SearchField';
 import { TagFilter } from './TagFilter';
 
@@ -82,16 +77,7 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
         {props.showRoleFilter && <RoleSelect filters={filters} onFilter={props.onFilter} />}
         <KindSelect filters={filters} onFilter={props.onFilter} />
         {analysis !== undefined && (
-          <button
-            type="button"
-            className={BUTTON}
-            aria-pressed={analysis.proposals}
-            title={PROPOSALS_TITLE}
-            onClick={analysis.onToggleProposals}
-          >
-            <Sparkles size={16} aria-hidden className="text-ai" />
-            {PROPOSALS_LABEL}
-          </button>
+          <ProposalsToggle pressed={analysis.proposals} onToggle={analysis.onToggleProposals} />
         )}
         {analysis !== undefined && <CaptionFilter value={analysis.caption} onChange={analysis.onCaption} />}
         <div className="ml-auto flex items-center gap-2">
