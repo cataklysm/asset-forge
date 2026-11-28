@@ -27,8 +27,12 @@ export interface AssetFilters {
   tagLabels?: TagLabels;
   /** A role one of the asset's files must have. */
   fileRole: Choice<FileRole>;
-  /** A kind one of the asset's files must have. */
+  /** A kind one of the asset's files must have; when set, the gallery lists the matching files instead. */
   fileKind: Choice<FileKind>;
+  /** The Caption filter of the file view; '' or absent = all. Never part of the asset query. */
+  caption?: CaptionFilterValue;
+  /** Only files with a tag proposal, in the file view; never part of the asset query. */
+  proposals?: boolean;
 }
 
 /** The asset gallery's kept state. */
@@ -202,13 +206,14 @@ function setValues<T extends object>(values: T): Partial<{ [K in keyof T]: Exclu
 }
 
 /**
- * The `assets:list` filter of the gallery's filters.
+ * The `assets:list` filter of the gallery's filters, without the file view's caption and proposal choices.
  *
  * @param filters the filters
  * @returns the request without paging
  */
 export function toAssetQuery(filters: AssetFilters): Omit<IpcRequest<'assets:list'>, 'limit' | 'offset'> {
-  return setValues(restricting(filters));
+  const { caption: _caption, proposals: _proposals, ...shared } = restricting(filters);
+  return setValues(shared);
 }
 
 /**

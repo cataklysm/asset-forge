@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { NO_FILTERS, renameInFilters, type AssetListState } from '../../src/renderer/src/list-state';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
 import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts-context';
+import { NO_GALLERY_FILES } from '../../src/renderer/src/gallery-file-view';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { deferred, fakeError, fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
@@ -81,9 +82,12 @@ function install(handlers: FakeHandlers) {
 
 function Harness(props: { initial?: AssetListState; onState?(s: AssetListState): void; onOpen?(id: string): void }) {
   const [state, setState] = useState(props.initial ?? INITIAL);
+  const [files, setFiles] = useState(NO_GALLERY_FILES);
   return (
     <AssetsScreen
       state={state}
+      files={files}
+      onFilesChange={setFiles}
       onStateChange={(next) => {
         props.onState?.(next);
         setState(next);
@@ -281,7 +285,7 @@ it('Analyse all carries every gallery filter into the asset filter target', asyn
     query: '  oak  ',
     tagNames: ['oak'],
     fileRole: 'reference' as const,
-    fileKind: 'image' as const,
+    fileKind: '' as const,
   };
   renderWithProvider({ ...INITIAL, filters });
   await screen.findByText('Asset 0');
@@ -298,7 +302,6 @@ it('Analyse all carries every gallery filter into the asset filter target', asyn
         query: 'oak',
         tagNames: ['oak'],
         fileRole: 'reference',
-        fileKind: 'image',
       },
     },
     model: 'vision-a',
@@ -418,8 +421,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
 
   await user.type(screen.getByRole('searchbox', { name: 'Search assets' }), 'oak');
   await user.type(screen.getByRole('combobox', { name: 'Tags' }), 'Bark{Enter}');
-  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'Image');
-  const expected = { limit: 60, offset: 0, query: 'oak', tagNames: ['bark'], fileKind: 'image' };
+  const expected = { limit: 60, offset: 0, query: 'oak', tagNames: ['bark'] };
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual(expected));
   // The last request only proves it was sent: wait until the list has settled on the new page,
   // so the click cannot hit a stale tile that is about to be replaced.
@@ -433,7 +435,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
   unmount();
   const saved = onState.mock.lastCall![0] as AssetListState;
   expect(saved).toEqual({
-    filters: { ...NO_FILTERS, query: 'oak', tagNames: ['bark'], tagLabels: { bark: 'Bark' }, fileKind: 'image' },
+    filters: { ...NO_FILTERS, query: 'oak', tagNames: ['bark'], tagLabels: { bark: 'Bark' } },
     scrollOffset: 4400,
     openedIndex: null,
     selectedId: items[2]!.id,
@@ -681,10 +683,11 @@ it('a failed create shows the error in the dialog and Cancel returns focus', asy
 /** The gallery inside a `TagsProvider` whose renames rewrite the filters, as the workspace shell does. */
 function RenamingHarness(props: { initial: AssetListState }) {
   const [state, setState] = useState(props.initial);
+  const [files, setFiles] = useState(NO_GALLERY_FILES);
   return (
     <TagsProvider onRenamed={(change) => setState((s) => ({ ...s, filters: renameInFilters(s.filters, change) }))}>
       <RenameTrigger tag={{ name: 'front view', displayName: 'Front View' }} />
-      <AssetsScreen state={state} onStateChange={setState} onOpen={() => {}} />
+      <AssetsScreen state={state} onStateChange={setState} files={files} onFilesChange={setFiles} onOpen={() => {}} />
     </TagsProvider>
   );
 }
@@ -805,8 +808,8 @@ it('an asset selected before a remount stays in the Selection column when a filt
   expect(within(selectionColumn()).getByText('Oak tree')).toBeTruthy();
 });
 
-it('the file type filter offers Video and asks for assets with a video', async () => {
-  const api = install({ 'assets:list': listOf(many(2)) });
+it('the file type filter offers Video and lists the video files of all assets', async () => {
+  const api = install({ 'assets:list': listOf(many(2)), 'files:list': () => pageOf([]) });
   render(<Harness />);
   await screen.findByText('Asset 0');
   const select = screen.getByRole('combobox', { name: 'File type' });
@@ -816,7 +819,16 @@ it('the file type filter offers Video and asks for assets with a video', async (
       .map((o) => o.textContent),
   ).toEqual(['All file types', 'Image', 'Video', '3D model', 'Document', 'Other']);
   await userEvent.setup().selectOptions(select, 'Video');
-  await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0, fileKind: 'video' }));
+  await waitFor(() =>
+    expect(api.calls.filter((c) => c.channel === 'files:list').at(-1)?.request).toEqual({
+      limit: 60,
+      offset: 0,
+      scope: { kind: 'all' },
+      kind: 'video',
+      asset: {},
+    }),
+  );
+  expect(screen.queryByRole('grid', { name: 'Assets' })).toBeNull();
 });
 
 it('the project filter searches projects by the typed text, shows the pick as a chip and clears it', async () => {
