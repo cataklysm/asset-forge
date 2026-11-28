@@ -184,13 +184,30 @@ it('New creates "New prompt", then "New prompt 2", with the built-in content, an
   expect(screen.queryByLabelText('Tag limit')).toBeNull();
 });
 
-it('Reset calls the channel without asking and shows the returned text', async () => {
+it('Cancel in the reset question keeps the unsaved text and sends nothing', async () => {
   const { api } = install();
   renderSection();
   await loaded();
   await userEvent.click(entry('Tagging', 'Detailed'));
   await userEvent.type(field('Text'), ' unsaved');
   await userEvent.click(button('Reset'));
+  const dialog = await screen.findByRole('dialog', { name: 'Reset the prompt Detailed?' });
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(field('Text').value).toBe('Describe the person precisely unsaved');
+  expect(requestsOf(api, 'analysisPrompts:reset')).toHaveLength(0);
+});
+
+it('Reset asks first, then calls the channel and shows the returned text', async () => {
+  const { api } = install();
+  renderSection();
+  await loaded();
+  await userEvent.click(entry('Tagging', 'Detailed'));
+  await userEvent.type(field('Text'), ' unsaved');
+  await userEvent.click(button('Reset'));
+  const dialog = await screen.findByRole('dialog', { name: 'Reset the prompt Detailed?' });
+  expect(requestsOf(api, 'analysisPrompts:reset')).toHaveLength(0);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
   await waitFor(() => expect(field('Text').value).toBe(BUILT_IN_TAGGING_TEXT));
   expect(field('Tag limit').value).toBe('15');
   expect(field('Name').value).toBe('Detailed');
@@ -210,6 +227,7 @@ it('the fields are read-only while a reset runs, and the answer is shown afterwa
   await userEvent.clear(field('Tag limit'));
   await userEvent.type(field('Tag limit'), '30');
   await userEvent.click(button('Reset'));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset' }));
   expect(field('Name').readOnly).toBe(true);
   expect(field('Text').readOnly).toBe(true);
   expect(field('Tag limit').readOnly).toBe(true);

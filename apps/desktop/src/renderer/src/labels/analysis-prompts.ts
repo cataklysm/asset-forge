@@ -24,7 +24,7 @@ export const PROMPT_TAG_LIMIT_TITLE = `At most this many tags are kept from one 
 export const ANALYSIS_PROMPT_TEXT_LABEL = 'Text';
 export const ANALYSIS_PROMPT_TEXT_TITLE = 'Sent to the vision model together with the image';
 export const RESET_LABEL = 'Reset';
-export const RESET_PROMPT_TITLE = 'Replaces the text with the built-in one; the name stays';
+export const RESET_PROMPT_TITLE = 'Replaces the text with the built-in one; the name stays; asks first';
 export const ANALYSIS_DELETE_PROMPT_TITLE = 'Deletes the prompt; asks first';
 export const LAST_PROMPT_TITLE = 'The last prompt cannot be deleted';
 export const UNSAVED_CHANGES = 'Unsaved changes';
@@ -41,4 +41,14 @@ export const TAG_LIMIT_INVALID = `The tag limit must be a whole number from ${AN
  */
 export function deletePromptTitle(name: string): string {
   return `Delete the prompt ${name}?`;
+}
+
+/**
+ * 'Reset the prompt Detailed?'.
+ *
+ * @param name the analysis prompt's name
+ * @returns the title of the reset confirmation
+ */
+export function resetPromptTitle(name: string): string {
+  return `Reset the prompt ${name}?`;
 }

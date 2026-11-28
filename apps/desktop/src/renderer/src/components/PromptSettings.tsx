@@ -20,8 +20,10 @@ import {
   PROMPT_PURPOSE_TITLES,
   PROMPTS_LOAD_FAILED,
   PROMPTS_TITLE,
+  RESET_LABEL,
   UNSAVED_CHANGES,
   deletePromptTitle,
+  resetPromptTitle,
 } from '../labels';
 import { ALERT, BUTTON, BUTTON_INLINE, PANEL_TITLE, SECTION_TITLE } from '../ui';
 import { AnalysisPromptEditor } from './AnalysisPromptEditor';
@@ -30,6 +32,9 @@ import { SettingsLoadState } from './SettingsLoadState';
 
 /** The purposes, in the order the section lists them. */
 const PURPOSES: readonly AnalysisPromptPurpose[] = ['tagging', 'image_prompt'];
+
+/** The action the confirmation dialog asks about. */
+type ConfirmedAction = 'delete' | 'reset';
 
 /** The save and reset of the analysis prompts context. */
 interface PromptWrites {
@@ -181,7 +186,7 @@ export function PromptSettings() {
   const { prompts, loading, failed, reload, save, remove, reset } = useAnalysisPrompts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, AnalysisPromptDraft>>({});
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<ConfirmedAction | null>(null);
   const { busy, error, setError, run } = useExclusiveRun(describeError);
   const headingId = useId();
 
@@ -221,13 +226,19 @@ export function PromptSettings() {
   };
 
   /**
-   * Resets the selected prompt; its draft goes, so the editor shows the answer. The fields are read-only
-   * while the reset runs, so nothing typed meanwhile is lost.
+   * Resets the selected prompt after the confirmation, which closes either way; its draft goes, so the
+   * editor shows the answer. The fields are read-only while the reset runs, so nothing typed meanwhile
+   * is lost.
    *
-   * @param prompt the selected prompt
+   * @param prompt the prompt the confirmation was shown for
    * @returns when the reset ended
    */
-  const resetPrompt = (prompt: AnalysisPrompt) => run(() => reset(prompt.id).then(() => dropDraft(prompt.id)));
+  const confirmReset = (prompt: AnalysisPrompt) =>
+    run(() =>
+      reset(prompt.id)
+        .then(() => dropDraft(prompt.id))
+        .finally(() => setConfirming(null)),
+    );
 
   /**
    * Selects a prompt; the message of an action on another prompt goes.
@@ -250,7 +261,7 @@ export function PromptSettings() {
       deletePrompt(
         remove,
         target,
-        () => setConfirming(false),
+        () => setConfirming(null),
         () => {
           dropDraft(target.id);
           setSelectedId(next);
@@ -299,19 +310,29 @@ export function PromptSettings() {
                 }))
               }
               onSave={(draft) => savePrompt(selected, draft)}
-              onReset={() => resetPrompt(selected)}
-              onDelete={() => setConfirming(true)}
+              onReset={() => setConfirming('reset')}
+              onDelete={() => setConfirming('delete')}
             />
           )}
         </div>
         <ConfirmDialog
-          open={confirming && selected !== null}
+          open={confirming === 'delete' && selected !== null}
           title={selected === null ? '' : deletePromptTitle(selected.name)}
           confirmLabel={DELETE_LABEL}
           busy={busy}
-          onCancel={() => setConfirming(false)}
+          onCancel={() => setConfirming(null)}
           onConfirm={() => {
             if (selected !== null) confirmDelete(selected);
+          }}
+        />
+        <ConfirmDialog
+          open={confirming === 'reset' && selected !== null}
+          title={selected === null ? '' : resetPromptTitle(selected.name)}
+          confirmLabel={RESET_LABEL}
+          busy={busy}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            if (selected !== null) void confirmReset(selected);
           }}
         />
       </div>
