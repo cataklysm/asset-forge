@@ -6,6 +6,12 @@ import { ModelNameSchema } from './provider-ref';
 /** Longest caption, after the trim and the removal of control characters. */
 export const CAPTION_TEXT_MAX = 8000;
 
+/**
+ * Longest caption a save may send before cleaning. Padding and control characters may take a text past
+ * `CAPTION_TEXT_MAX`; the core checks the cleaned text against that limit (`validation_failed`).
+ */
+export const CAPTION_RAW_TEXT_MAX = 2 * CAPTION_TEXT_MAX;
+
 /** `ai` was written by a vision provider, `manual` was saved by the owner (also when it started as an AI text). */
 export const CaptionOriginSchema = z.enum(['ai', 'manual']);
 /** Who wrote a caption. */
@@ -35,8 +41,11 @@ export function canCarryCaption(file: Pick<FileRecord, 'previewable' | 'status'>
   return file.previewable && file.status === 'complete';
 }
 
-/** A caption as the renderer sends it: 0 to 8000 characters; empty (after cleaning) removes the caption. */
-export const CaptionTextSchema = z.string().max(CAPTION_TEXT_MAX);
+/**
+ * A caption as the renderer sends it: 0 to `CAPTION_RAW_TEXT_MAX` characters as typed; empty after cleaning removes
+ * the caption, and longer than `CAPTION_TEXT_MAX` after cleaning is refused by the core.
+ */
+export const CaptionTextSchema = z.string().max(CAPTION_RAW_TEXT_MAX);
 
 /** The caption of a file; the record of provider, model and prompt is set only on an AI caption. */
 export const CaptionViewSchema = z.object({

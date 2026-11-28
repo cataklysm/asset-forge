@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   CAPTION_FILE_JOB,
+  CAPTION_RAW_TEXT_MAX,
   CAPTION_TEXT_MAX,
   CaptionFilePayloadSchema,
   CaptionPreviewSchema,
@@ -36,10 +37,13 @@ describe('caption text', () => {
     expect(cleanCaptionText('line one\nline two')).toBe('line one\nline two');
   });
 
-  test('CaptionTextSchema refuses 8001 characters', () => {
+  test('CaptionTextSchema takes a raw text up to CAPTION_RAW_TEXT_MAX; the stored limit is checked after cleaning', () => {
     expect(CAPTION_TEXT_MAX).toBe(8000);
-    expect(CaptionTextSchema.safeParse('a'.repeat(8001)).success).toBe(false);
-    expect(CaptionTextSchema.safeParse('a'.repeat(8000)).success).toBe(true);
+    expect(CAPTION_RAW_TEXT_MAX).toBe(16000);
+    // A text that is only too long before cleaning (padding, control characters) passes the schema.
+    expect(CaptionTextSchema.safeParse(` ${'a'.repeat(8000)} `).success).toBe(true);
+    expect(CaptionTextSchema.safeParse('a'.repeat(16000)).success).toBe(true);
+    expect(CaptionTextSchema.safeParse('a'.repeat(16001)).success).toBe(false);
     expect(CaptionTextSchema.safeParse('').success).toBe(true);
   });
 

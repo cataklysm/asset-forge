@@ -63,6 +63,22 @@ describe('caption use cases', () => {
     expect(c.db.captions.captions.get(c.fileId)!.text).toBe('ab');
   });
 
+  it('the length is checked after cleaning: padding over the limit is saved, a cleaned text over it is refused', async () => {
+    const c = await captionSetup();
+    const padded = `  ${'a'.repeat(8000)}\u0007\u0007  `;
+    const view = await saveCaption(c.session, { fileId: c.fileId, text: padded, baseUpdatedAt: null });
+    expect(view.caption!.text).toBe('a'.repeat(8000));
+    const tooLong = await errorOf(
+      saveCaption(c.session, {
+        fileId: c.fileId,
+        text: ` ${'b'.repeat(8001)} `,
+        baseUpdatedAt: view.caption!.updatedAt,
+      }),
+    );
+    expect(tooLong).toMatchObject({ code: 'validation_failed', message: 'The caption is too long' });
+    expect(c.db.captions.captions.get(c.fileId)!.text).toBe('a'.repeat(8000));
+  });
+
   it('an empty text after cleaning removes the caption', async () => {
     const c = await captionSetup();
     const saved = await saveCaption(c.session, { fileId: c.fileId, text: 'Text', baseUpdatedAt: null });
