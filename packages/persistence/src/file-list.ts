@@ -1,7 +1,9 @@
-import type { FileScope } from '@assetforge/contracts';
+import type { FileAssetFilter, FileScope } from '@assetforge/contracts';
 import { foldSearchWord, PREVIEWABLE_MIME_TYPES, searchWords, type FileQuery } from '@assetforge/core';
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { hasAssetTag } from './asset-filters.js';
+import { matchingAssetIds } from './asset-search.js';
 import { qualified } from './qualified.js';
 import { file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
 import { filterTags } from './tag-lookup.js';
@@ -52,8 +54,8 @@ function scopeMatches(scope: FileScope) {
 
 /**
  * The WHERE of a file list: scope, role, kind, a waiting proposal or none, a caption or none, a waiting caption
- * proposal or none, every tag on the file
- * itself, and every query word a substring of the folded file name or a word prefix of one of the
+ * proposal or none, the properties of the file's asset, every tag on the file itself (with the asset filter: on the
+ * file or its asset), and every query word a substring of the folded file name or a word prefix of one of the
  * file's tags (Plan decision 2). Null when a requested tag does not exist, so nothing can match.
  * Written against the outer `file` row; also the file filter of analysis targets.
  *
@@ -69,11 +71,39 @@ export function fileListWhere(reader: ListTransaction, filter: FileListFilter): 
   if (filter.hasProposal !== undefined) conditions.push(proposalMatches(filter.hasProposal));
   if (filter.caption !== undefined) conditions.push(captionMatches(filter.caption));
   if (filter.hasCaptionProposal !== undefined) conditions.push(captionProposalMatches(filter.hasCaptionProposal));
-  const tagConditions = tagsMatch(reader, filter.tagNames);
+  const assetConditions = assetMatches(reader, filter.asset);
+  if (assetConditions === null) return null;
+  conditions.push(...assetConditions);
+  const tagConditions = tagsMatch(reader, filter.tagNames, filter.asset !== undefined);
   if (tagConditions === null) return null;
   conditions.push(...tagConditions);
   conditions.push(...wordsMatch(filter.query));
   return { where: and(...conditions) };
+}
+
+/**
+ * The conditions of the asset filter: a complete file outside the trash whose asset has the type, status, project
+ * and search of the filter, decided by the asset list's own rule (`matchingAssetIds`, an uncorrelated subquery read
+ * once per statement), and carries every tag of the filter itself.
+ *
+ * @param reader the caller's transaction
+ * @param assetFilter the asset filter; undefined for none
+ * @returns the conditions; none without the filter; null when a requested tag does not exist
+ */
+function assetMatches(reader: ListTransaction, assetFilter: FileAssetFilter | undefined): SQL[] | null {
+  if (assetFilter === undefined) return [];
+  const { tagNames, ...properties } = assetFilter;
+  const assetId = qualified(file, file.assetId);
+  const conditions = [sql`${qualified(file, file.status)} = 'complete'`, sql`${assetId} is not null`, live()];
+  if (Object.values(properties).some((value) => value !== undefined)) {
+    const assetIds = matchingAssetIds(reader, properties);
+    if (assetIds === null) return null;
+    conditions.push(sql`${assetId} in (${assetIds})`);
+  }
+  const tags = filterTags(reader, tagNames ?? []);
+  if (tags === null) return null;
+  conditions.push(...tags.map(({ id }) => hasAssetTag(assetId, id)));
+  return conditions;
 }
 
 /**
@@ -118,20 +148,21 @@ function captionProposalMatches(hasCaptionProposal: boolean): SQL {
 }
 
 /**
- * One condition per requested tag: the file carries it itself.
+ * One condition per requested tag: the file carries it itself or, when `orAsset` is set, its asset carries it.
  *
  * @param reader the caller's transaction
  * @param tagNames the normalised tag names
+ * @param orAsset whether a tag on the file's asset also counts
  * @returns the conditions; null when a requested tag does not exist
  */
-function tagsMatch(reader: ListTransaction, tagNames: readonly string[] | undefined): SQL[] | null {
+function tagsMatch(reader: ListTransaction, tagNames: readonly string[] | undefined, orAsset: boolean): SQL[] | null {
   const tags = filterTags(reader, tagNames ?? []);
   if (tags === null) return null;
   const fileId = qualified(file, file.id);
-  return tags.map(
-    ({ id }) =>
-      sql`exists (select 1 from ${fileTag} where ${qualified(fileTag, fileTag.fileId)} = ${fileId} and ${qualified(fileTag, fileTag.tagId)} = ${id})`,
-  );
+  return tags.map(({ id }) => {
+    const onFile = sql`exists (select 1 from ${fileTag} where ${qualified(fileTag, fileTag.fileId)} = ${fileId} and ${qualified(fileTag, fileTag.tagId)} = ${id})`;
+    return orAsset ? sql`(${onFile} or ${hasAssetTag(qualified(file, file.assetId), id)})` : onFile;
+  });
 }
 
 /**

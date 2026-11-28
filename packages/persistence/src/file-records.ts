@@ -5,8 +5,8 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { asset, file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
 
-// File rows as records: the row with its tags, its proposal markers, its caption origin and the name of the asset a
-// trashed file left.
+// File rows as records: the row with its tags, its proposal markers, its caption origin, the name of its asset and the
+// name of the asset a trashed file left.
 
 /** A row of the `file` table as Drizzle reads it. */
 type FileRow = typeof file.$inferSelect;
@@ -22,6 +22,8 @@ interface RecordMarkers {
   captionOrigin: CaptionOrigin | null;
   /** Whether a caption proposal waits for the file. */
   hasCaptionProposal: boolean;
+  /** The name of the file's asset; null without one. */
+  assetName: string | null;
   /** The name of the asset a trashed file left; null otherwise. */
   trashedAssetName: string | null;
 }
@@ -32,15 +34,14 @@ interface RecordMarkers {
  *
  * @param row the row
  * @param tags the file's tags
- * @param markers the proposal markers, the caption origin and the name of the asset a trashed file left
+ * @param markers the proposal markers, the caption origin, the asset name and the name of the asset a trashed file left
  * @returns the record
  */
 const toRecord = (row: FileRow, tags: TagAssignment[], markers: RecordMarkers): FileRecord => ({
   id: row.id,
   storageId: row.storageId,
   assetId: row.assetId,
-  // TODO(gallery-file-view task 2): the name of the asset.
-  assetName: null,
+  assetName: markers.assetName,
   role: row.role,
   originalName: row.originalName,
   relativePath: row.relativePath,
@@ -69,8 +70,8 @@ const toRecord = (row: FileRow, tags: TagAssignment[], markers: RecordMarkers): 
 
 /**
  * Turns rows into records; the file tags of all rows come from one query, their tag proposals, caption origins and
- * caption proposals from one query each, and the names of the trashed files' origin assets from another (only when
- * there are any).
+ * caption proposals from one query each, and the names of their assets and of the trashed files' origin assets from
+ * another (only when there are any).
  *
  * @param reader the database or the caller's transaction
  * @param rows the rows
@@ -82,13 +83,14 @@ export function toRecords(reader: FileReader, rows: FileRow[]): FileRecord[] {
   const proposed = proposedFiles(reader, rows);
   const captionOrigins = captionOriginsByFile(reader, rows);
   const captionProposed = captionProposedFiles(reader, rows);
-  const originNames = originAssetNames(reader, rows);
+  const names = assetNames(reader, rows);
   return rows.map((row) =>
     toRecord(row, tags.get(row.id) ?? [], {
       hasProposal: proposed.has(row.id),
       captionOrigin: captionOrigins.get(row.id) ?? null,
       hasCaptionProposal: captionProposed.has(row.id),
-      trashedAssetName: row.trashedAssetId === null ? null : (originNames.get(row.trashedAssetId) ?? null),
+      assetName: row.assetId === null ? null : (names.get(row.assetId) ?? null),
+      trashedAssetName: row.trashedAssetId === null ? null : (names.get(row.trashedAssetId) ?? null),
     }),
   );
 }
@@ -193,22 +195,24 @@ function captionProposedFiles(reader: FileReader, rows: FileRow[]): Set<string> 
 }
 
 /**
- * The names of the assets the trashed files left; read only when there are any.
+ * The names of the files' assets and of the assets the trashed files left; read only when there are any.
  *
  * @param reader the database or the caller's transaction
  * @param rows the files
  * @returns the names by asset id; an asset that is gone is missing
  */
-function originAssetNames(reader: FileReader, rows: FileRow[]): Map<string, string> {
-  const originIds = [...new Set(rows.flatMap((row) => (row.trashedAssetId === null ? [] : [row.trashedAssetId])))];
-  if (originIds.length === 0) return new Map();
+function assetNames(reader: FileReader, rows: FileRow[]): Map<string, string> {
+  const assetIds = [
+    ...new Set(rows.flatMap((row) => [row.assetId, row.trashedAssetId].filter((id): id is string => id !== null))),
+  ];
+  if (assetIds.length === 0) return new Map();
   return new Map(
     reader
       .select({ id: asset.id, name: asset.name })
       .from(asset)
-      .where(inArray(asset.id, originIds))
+      .where(inArray(asset.id, assetIds))
       .all()
-      .map((origin) => [origin.id, origin.name] as const),
+      .map((named) => [named.id, named.name] as const),
   );
 }
 
