@@ -21,6 +21,8 @@ export const FileRecordSchema = z.object({
   id: IdSchema,
   storageId: IdSchema,
   assetId: IdSchema.nullable(),
+  /** The name of the file's asset; null for a file without an asset. */
+  assetName: z.string().nullable(),
   role: FileRoleSchema.nullable(),
   originalName: z.string(),
   relativePath: z.string(),

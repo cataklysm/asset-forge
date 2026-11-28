@@ -7,8 +7,22 @@ import { CountSchema, IdSchema } from './ipc-shared';
 
 const TagNameSchema = z.string().max(200);
 
-/** The filter part of `files:list`: which files a list shows, without paging. */
-export const FileListFilterSchema = z.object({
+/** Properties the asset of a listed file must have; an empty object means any asset. */
+export const FileAssetFilterSchema = z.object({
+  typeId: IdSchema.optional(),
+  status: AssetStatusSchema.optional(),
+  projectId: IdSchema.optional(),
+  query: z.string().max(200).optional(),
+  tagNames: z.array(TagNameSchema).max(10).optional(),
+});
+/** Properties the asset of a listed file must have. */
+export type FileAssetFilter = z.infer<typeof FileAssetFilterSchema>;
+
+/**
+ * The fields of a file list filter without the cross-field rule. Zod drops refinements on `.shape`, so schemas that
+ * extend the filter build on this object and apply `refineFileListFilter` themselves.
+ */
+export const FileListFilterBaseSchema = z.object({
   scope: FileScopeSchema,
   query: z.string().max(200).optional(),
   tagNames: z.array(TagNameSchema).max(10).optional(),
@@ -16,7 +30,25 @@ export const FileListFilterSchema = z.object({
   kind: FileKindSchema.optional(),
   /** `missing`: files that can carry a caption and have none; `present`: files with a caption. */
   caption: z.enum(['missing', 'present']).optional(),
+  /** Asset properties the file's asset must have; only valid with the scope `all`. */
+  asset: FileAssetFilterSchema.optional(),
 });
+
+/**
+ * Adds the rule that `asset` is only valid with the scope `all` to an object schema that carries the file filter fields.
+ *
+ * @param schema an object schema that includes `scope` and `asset`
+ * @returns the schema with the refinement
+ */
+export function refineFileListFilter<T extends z.ZodType<{ scope: { kind: string }; asset?: unknown }>>(schema: T): T {
+  return schema.refine((value) => value.asset === undefined || value.scope.kind === 'all', {
+    message: 'The asset filter needs the scope all',
+    path: ['asset'],
+  }) as unknown as T;
+}
+
+/** The filter part of `files:list`: which files a list shows, without paging. */
+export const FileListFilterSchema = refineFileListFilter(FileListFilterBaseSchema);
 /** Which files a list shows. */
 export type FileListFilter = z.infer<typeof FileListFilterSchema>;
 

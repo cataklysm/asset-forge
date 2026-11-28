@@ -42,6 +42,7 @@ export function fileRecord(p: Partial<FileRecord> = {}): FileRecord {
     id: nextId(),
     storageId: nextId(),
     assetId: null,
+    assetName: null,
     role: null,
     originalName: 'file.png',
     relativePath: 'files/file.png',

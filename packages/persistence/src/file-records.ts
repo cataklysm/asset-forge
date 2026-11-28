@@ -39,6 +39,8 @@ const toRecord = (row: FileRow, tags: TagAssignment[], markers: RecordMarkers): 
   id: row.id,
   storageId: row.storageId,
   assetId: row.assetId,
+  // TODO(gallery-file-view task 2): the name of the asset.
+  assetName: null,
   role: row.role,
   originalName: row.originalName,
   relativePath: row.relativePath,

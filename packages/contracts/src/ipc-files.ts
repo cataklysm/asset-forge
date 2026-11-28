@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FileListFilterSchema } from './analysis';
+import { FileListFilterBaseSchema, refineFileListFilter } from './analysis';
 import { FileBatchResultSchema, FileIdsSchema, FileListSchema, FileRecordSchema, FileRecordsSchema } from './files';
 import { FileRoleSchema } from './library';
 import { PageRequestSchema } from './paging';
@@ -12,11 +12,13 @@ export const fileChannels = {
      * `hasProposal`, `hasCaptionProposal` and `ids` are list filters only; they are not part of `FileListFilter` in
      * an analysis target.
      */
-    request: PageRequestSchema.extend(FileListFilterSchema.shape).extend({
-      hasProposal: z.boolean().optional(),
-      hasCaptionProposal: z.literal(true).optional(),
-      ids: ChosenIdsSchema.optional(),
-    }),
+    request: refineFileListFilter(
+      PageRequestSchema.extend(FileListFilterBaseSchema.shape).extend({
+        hasProposal: z.boolean().optional(),
+        hasCaptionProposal: z.literal(true).optional(),
+        ids: ChosenIdsSchema.optional(),
+      }),
+    ),
     response: FileListSchema,
   },
   'files:assign': {
