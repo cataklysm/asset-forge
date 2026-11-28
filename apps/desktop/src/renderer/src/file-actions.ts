@@ -60,6 +60,8 @@ export interface FileActionContext {
   onReviewTags?(): void;
   /** Opens Image2Prompt for the file; offered only for analysable images. */
   onImageToPrompt?(): void;
+  /** Opens the caption start dialog for the file; offered only for analysable images. */
+  onCaption?(): void;
   /** Why the provider cannot be used (e.g. not configured): Analyse and Image to prompt are disabled with it as tooltip. */
   analysisBlocked?: string | null;
   /** Receives the message when opening or revealing the file fails. */

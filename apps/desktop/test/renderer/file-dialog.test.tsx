@@ -213,7 +213,7 @@ it('the details column shows its sections in order with one heading style', asyn
     <Harness file={fileRecord({ assetId: ASSET.id, role: 'reference' })} onOpenAsset={() => {}} />,
   );
   await openDialog();
-  expect(headings(3)).toEqual(['Image details', 'Role', 'Image tags', 'Asset', 'Asset tags']);
+  expect(headings(3)).toEqual(['Image details', 'Role', 'Image tags', 'Caption', 'Asset', 'Asset tags']);
   const styles = new Set(screen.getAllByRole('heading', { level: 3 }).map((h) => h.className));
   expect(styles.size).toBe(1);
   expect(screen.getByText('role control')).toBeTruthy();
@@ -225,14 +225,14 @@ it('the details column shows its sections in order with one heading style', asyn
   // An asset without tags has no "Asset tags" heading; the inbox shows "Assign to asset" and no asset part.
   render(<Harness file={fileRecord({ assetId: ASSET.id, role: 'reference' })} asset={{ ...ASSET, tags: [] }} />);
   await openDialog();
-  expect(headings(3)).toEqual(['Image details', 'Role', 'Image tags', 'Asset']);
+  expect(headings(3)).toEqual(['Image details', 'Role', 'Image tags', 'Caption', 'Asset']);
 });
 
 it('the inbox shows Assign, and a non-image file is described as a file', async () => {
   install();
   const { unmount } = render(<Harness file={fileRecord()} asset={null} />);
   await openDialog();
-  expect(headings(3)).toEqual(['Image details', 'Assign to asset', 'Image tags']);
+  expect(headings(3)).toEqual(['Image details', 'Assign to asset', 'Image tags', 'Caption']);
   unmount();
 
   const text = fileRecord({ originalName: 'notes.txt', mimeType: 'text/plain', previewable: false, kind: 'document' });

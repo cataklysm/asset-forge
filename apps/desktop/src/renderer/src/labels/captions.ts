@@ -34,3 +34,43 @@ export const CAPTION_ASSETS_TITLE = 'Write captions for the images of the assets
 export const PROPOSALS_BLOCK_CAPTION_ALL = 'Turn off the proposal filter to caption all';
 /** The skip reason of a caption start, as the result strip names it. */
 export const ALREADY_CAPTIONED_SKIP = 'already captioned';
+
+/** The heading and the accessible name of the caption section and its text field. */
+export const CAPTION_HEADING = 'Caption';
+/** The tooltip of Save in the caption section. */
+export const CAPTION_SAVE_TITLE = 'Save the caption; an empty text removes it';
+/** The tooltip of the copy button in the caption section. */
+export const CAPTION_COPY_TITLE = 'Copy the caption';
+/** The origin mark of a caption a vision provider wrote. */
+export const CAPTION_AI_LABEL = 'AI';
+/** The origin mark of a caption saved by hand. */
+export const CAPTION_MANUAL_LABEL = 'Manual';
+/** The tooltip of the Manual mark. */
+export const CAPTION_MANUAL_TITLE = 'Written or edited by hand';
+/** The label of the button that starts a caption run for the shown image. */
+export const CAPTION_GENERATE_LABEL = 'Generate';
+/** The label of the button and dialog that compare a caption proposal with the caption. */
+export const REVIEW_CAPTION_LABEL = 'Review caption';
+/** Its tooltip. */
+export const REVIEW_CAPTION_TITLE = 'Compare the caption proposal with the caption';
+/** The question before unsaved caption text is dropped. */
+export const DISCARD_CAPTION_QUESTION = 'Discard the unsaved changes?';
+
+/**
+ * The tooltip of the AI mark: who wrote the caption.
+ *
+ * @param record the provider name, model and prompt name; each may be missing
+ * @returns e.g. "Written by Local with qwen, prompt Default"
+ */
+export function captionAiTitle(record: {
+  providerName: string | null;
+  model: string | null;
+  promptName: string | null;
+}): string {
+  const parts = [
+    record.providerName === null ? null : `by ${record.providerName}`,
+    record.model === null ? null : `with ${record.model}`,
+  ].filter((part) => part !== null);
+  const written = parts.length > 0 ? `Written ${parts.join(' ')}` : 'Written by a vision model';
+  return record.promptName === null ? written : `${written}, prompt ${record.promptName}`;
+}

@@ -2,14 +2,17 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
 import { call, describeError } from '../api';
-import { fileMenuItems, showsProposal, type FileActionContext } from '../file-actions';
-import { label } from '../labels';
+import { fileMenuItems, showsCaptionProposal, showsProposal, type FileActionContext } from '../file-actions';
+import { DISCARD_CAPTION_QUESTION, DISCARD_LABEL, label } from '../labels';
+import { useCaptionEditor } from '../hooks/useCaptionEditor';
 import { formatLabel } from '../media-url';
 import { BORDER, ICON_BUTTON, MUTED, SECTION_TITLE } from '../ui';
 import { exitFullscreen, useFullscreen } from '../hooks/useFullscreen';
 import { useMeasuredFile, type Measured } from '../hooks/useMeasuredFile';
 import { useStageFocus } from '../hooks/useStageFocus';
 import { useViewerKeys } from '../hooks/useViewerKeys';
+import { CaptionMarker } from './CaptionMarker';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { FileDetailsPanel, type DialogAsset } from './FileDetailsPanel';
 import { FilmStrip } from './FilmStrip';
@@ -123,17 +126,28 @@ export function FileDetailDialog({
   const playable = complete && file.kind === 'video';
   const staged = viewable || playable;
 
+  // Unsaved caption text: stepping to another file and closing ask first; deleting does not.
+  const caption = useCaptionEditor(file);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leave = (action: () => void) => {
+    if (caption.dirty) setLeaving(() => action);
+    else action();
+  };
+  const steps = guardedList(list, leave);
+  // The file whose caption proposal is being reviewed; the review of another file is left behind.
+  const [, setReviewing] = useState<string | null>(null);
+
   // Fullscreen shows the toolbar and the stage.
   const rootRef = useRef<HTMLDivElement>(null);
   const stageBox = useRef<HTMLDivElement>(null);
   const fullscreen = useFullscreen(stageBox);
-  // Esc and Close leave fullscreen first.
+  // Esc and Close leave fullscreen first, then ask before unsaved caption text is dropped.
   const close = () => {
     if (document.fullscreenElement) {
       exitFullscreen();
       return;
     }
-    onClose();
+    leave(onClose);
   };
   const stageFocus = useStageFocus();
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -141,8 +155,8 @@ export function FileDetailDialog({
   // The Delete key does what the More menu offers: Delete, or Delete permanently (which asks) in the trash.
   const removeAction = removeActionOf(file, actions);
   useViewerKeys(rootRef, {
-    previous: () => list?.show(list.index - 1),
-    next: () => list?.show(list.index + 1),
+    previous: () => steps?.show(steps.index - 1),
+    next: () => steps?.show(steps.index + 1),
     zoomIn: () => controls?.zoomIn(),
     zoomOut: () => controls?.zoomOut(),
     fit: () => controls?.fit(),
@@ -181,11 +195,7 @@ export function FileDetailDialog({
     call('files:openExternal', { fileId: file.id }).catch((error: unknown) => report(describeError(error)));
   };
 
-  async function changeTag(channel: 'files:addTag' | 'files:removeTag', name: string) {
-    onFileChange(await call(channel, { fileId: file.id, name }));
-  }
-
-  const browsing = list !== null && list.total >= 2 ? list : null;
+  const browsing = steps !== null && steps.total >= 2 ? steps : null;
 
   return (
     <Dialog open title={title} onClose={close} initialFocusRef={closeRef} size="detail" raise={raise}>
@@ -194,7 +204,7 @@ export function FileDetailDialog({
           file={file}
           assetName={asset?.name ?? null}
           title={title}
-          list={list}
+          list={steps}
           closeRef={closeRef}
           stageRef={stageFocus.areaRef}
           onClose={close}
@@ -206,9 +216,15 @@ export function FileDetailDialog({
             roleControl={roleControl}
             error={error}
             items={items}
-            onChangeTag={changeTag}
+            onChangeTag={(channel, name) => changeFileTag(file.id, channel, name, onFileChange)}
             onOpenAsset={onOpenAsset}
             focusFallbackRef={stageFocus.areaRef}
+            caption={{
+              editor: caption,
+              onGenerate: actions.onCaption,
+              generateBlocked: actions.analysisBlocked ?? null,
+              onReview: () => setReviewing(file.id),
+            }}
           />
           <div ref={stageBox} className="flex min-w-0 flex-1 flex-col bg-surface">
             {staged && (
@@ -267,8 +283,52 @@ export function FileDetailDialog({
           </div>
         </div>
       </div>
+      {/* Outside the viewer keys' area: an arrow key in the question must not step on. */}
+      <ConfirmDialog
+        open={leaving !== null}
+        title={DISCARD_CAPTION_QUESTION}
+        confirmLabel={DISCARD_LABEL}
+        busy={false}
+        onConfirm={() => {
+          const action = leaving;
+          setLeaving(null);
+          caption.discard();
+          action?.();
+        }}
+        onCancel={() => setLeaving(null)}
+      />
     </Dialog>
   );
+}
+
+/**
+ * Adds or removes a file tag and hands the changed record on.
+ *
+ * @param fileId the file
+ * @param channel add or remove
+ * @param name the tag
+ * @param onFileChange receives the changed record
+ * @returns resolves once handed on; rejects with the failure
+ */
+async function changeFileTag(
+  fileId: string,
+  channel: 'files:addTag' | 'files:removeTag',
+  name: string,
+  onFileChange: (file: FileRecord) => void,
+): Promise<void> {
+  onFileChange(await call(channel, { fileId, name }));
+}
+
+/**
+ * The list the dialog steps through, asking before each step that would drop unsaved text.
+ *
+ * @param list the list of the file browser; null without one
+ * @param leave runs a step, asking first while the caption holds unsaved text
+ * @returns the guarded list; null without one
+ */
+function guardedList(list: ViewerList | null, leave: (action: () => void) => void): ViewerList | null {
+  if (list === null) return null;
+  return { ...list, show: (index: number) => leave(() => list.show(index)) };
 }
 
 /** The props of the dialog's header. */
@@ -290,7 +350,7 @@ interface DetailHeaderProps {
 }
 
 /**
- * The header: the file name with the proposal marker and the asset's name, the position in the list, the step
+ * The header: the file name with the proposal markers and the asset's name, the position in the list, the step
  * buttons and Close.
  *
  * @param props the file, the asset's name, the title, the list, the Close and stage refs and the close action
@@ -303,6 +363,7 @@ function DetailHeader({ file, assetName, title, list, closeRef, stageRef, onClos
       <h2 title={title} aria-label={title} className={`${SECTION_TITLE} flex min-w-0 flex-1 items-center gap-3`}>
         <span className="truncate">{file.originalName}</span>
         {showsProposal(file) && <ProposalMarker />}
+        {showsCaptionProposal(file) && <CaptionMarker />}
         {assetName !== null && (
           <>
             <span aria-hidden className={`h-5 shrink-0 border-l ${BORDER}`} />

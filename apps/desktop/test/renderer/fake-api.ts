@@ -3,7 +3,9 @@ import type {
   AnalysisPromptList,
   AssetDetail,
   BackupStatus,
+  CaptionView,
   Changes,
+  FileCaption,
   ErrorCode,
   FileOrigin,
   ImportResult,
@@ -19,7 +21,12 @@ import type {
   UrlImportResult,
 } from '@assetforge/contracts';
 import {
+  CAPTION_CHANGED_MESSAGE,
+  CAPTION_DESCRIBE_AGAIN_MESSAGE,
+  CAPTION_NO_PROPOSAL_MESSAGE,
+  CAPTION_PROPOSAL_STALE_MESSAGE,
   DEFAULT_PROVIDER_OPTIONS,
+  cleanCaptionText,
   buildPromptVariables,
   cleanTagText,
   extraParametersMessage,
@@ -324,6 +331,71 @@ export function fakeFileOrigins(origins: Record<string, FileOrigin[]>): {
   return { state, handlers };
 }
 
+type CaptionChannel =
+  'captions:get' | 'captions:save' | 'captions:saveDescribed' | 'captions:acceptProposal' | 'captions:discardProposal';
+
+/**
+ * In-memory handlers for the caption channels of single files, keyed by file id; a file not given has neither a
+ * caption nor a proposal. `described` holds the text `captions:saveDescribed` stores per file (as the main process
+ * keeps the last Image to prompt answer). Every write gets a later `updatedAt`.
+ */
+export function fakeCaptions(
+  seed: Record<string, Partial<FileCaption>> = {},
+  described: Record<string, CaptionView> = {},
+): {
+  state: { captions: Record<string, FileCaption>; described: Record<string, CaptionView> };
+  handlers: { [C in CaptionChannel]: NonNullable<FakeHandlers[C]> };
+} {
+  const captions: Record<string, FileCaption> = {};
+  for (const [id, value] of Object.entries(seed))
+    captions[id] = { caption: value.caption ?? null, proposal: value.proposal ?? null };
+  const state = { captions, described: { ...described } };
+  let clock = Date.parse('2026-02-01T00:00:00.000Z');
+  const stamp = () => new Date((clock += 1000)).toISOString();
+  const read = (fileId: string): FileCaption =>
+    structuredClone(state.captions[fileId] ?? { caption: null, proposal: null });
+  const write = (fileId: string, value: FileCaption) => {
+    state.captions[fileId] = value;
+    return structuredClone(value);
+  };
+  const handlers: { [C in CaptionChannel]: NonNullable<FakeHandlers[C]> } = {
+    'captions:get': ({ fileId }) => read(fileId),
+    'captions:save': ({ fileId, text, baseUpdatedAt }) => {
+      const current = read(fileId);
+      if ((current.caption?.updatedAt ?? null) !== baseUpdatedAt)
+        throw fakeError('invalid_operation', CAPTION_CHANGED_MESSAGE);
+      const cleaned = cleanCaptionText(text);
+      if (cleaned === '') return write(fileId, { caption: null, proposal: null });
+      const caption: CaptionView = {
+        text: cleaned,
+        origin: 'manual',
+        providerName: null,
+        model: null,
+        promptName: null,
+        updatedAt: stamp(),
+      };
+      return write(fileId, { caption, proposal: current.proposal });
+    },
+    'captions:saveDescribed': ({ fileId }) => {
+      const kept = state.described[fileId];
+      if (kept === undefined) throw fakeError('invalid_operation', CAPTION_DESCRIBE_AGAIN_MESSAGE);
+      return write(fileId, { caption: { ...kept, origin: 'ai', updatedAt: stamp() }, proposal: null });
+    },
+    'captions:acceptProposal': ({ fileId, createdAt }) => {
+      const { proposal } = read(fileId);
+      if (proposal === null) throw fakeError('not_found', CAPTION_NO_PROPOSAL_MESSAGE);
+      if (proposal.createdAt !== createdAt) throw fakeError('invalid_operation', CAPTION_PROPOSAL_STALE_MESSAGE);
+      const { text, providerName, model, promptName } = proposal;
+      return write(fileId, {
+        caption: { text, origin: 'ai', providerName, model, promptName, updatedAt: stamp() },
+        proposal: null,
+      });
+    },
+    'captions:discardProposal': ({ fileId }) => write(fileId, { ...read(fileId), proposal: null }),
+  };
+  return { state, handlers };
+}
+
 type LibraryChannel =
   | 'prompts:list'
   | 'prompts:get'
@@ -533,6 +605,7 @@ export function installFakeApi(handlers: FakeHandlers): {
     ...fakeProviders().handlers,
     ...fakeGenerationDefaults(),
     ...fakeFileOrigins({}).handlers,
+    ...fakeCaptions().handlers,
     'changes:since': () => noChanges(),
     'workspace:backups': () => ({ databaseExists: true, backups: [], unreachable: false }),
     'backup:state': () => ({ workspaceId: null, running: false, last: null }),
