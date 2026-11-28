@@ -95,6 +95,8 @@ export interface ImportOptions {
    * @param error the error the source stream emitted
    */
   onStreamError?(error: unknown): void;
+  /** The message of an import that failed because the source stream emitted an error; otherwise `Import failed`. */
+  streamFailureMessage?: string;
   /**
    * Passed on to `Storage.writeStream`: the cumulative number of bytes written to staging.
    *
@@ -239,7 +241,7 @@ function startRun(context: ImportContext, source: ImportSource, options: ImportO
     streamError: null,
     isMoved: false,
   };
-  if (options.onStreamError !== undefined) {
+  if (options.onStreamError !== undefined || options.streamFailureMessage !== undefined) {
     source.stream.on('error', (error: unknown) => {
       run.streamError ??= { error };
     });
@@ -345,10 +347,14 @@ async function deletePendingQuietly(run: ImportRun): Promise<void> {
  */
 async function failRun(run: ImportRun, error: unknown): Promise<ImportResult> {
   const { context, source, options } = run;
-  const message = messageOf(error);
   logImportFailure(context.log, operationOf(run), { file: run.id }, error);
   // Read before our own destroy, which ends the stream without an error.
   const ended = run.streamError ?? (source.stream.errored == null ? null : { error: source.stream.errored });
+  // The pipe also destroys the source with a destination's error; the source failed on its own only when its error
+  // is the one that ended the import.
+  const isSourceFailure = ended !== null && ended.error === error;
+  const message =
+    isSourceFailure && options.streamFailureMessage !== undefined ? options.streamFailureMessage : messageOf(error);
   source.stream.destroy();
   await removeQuietly(context.storage, run.isMoved ? [run.staging, run.finalPath] : [run.staging]);
   if (ended !== null) options.onStreamError?.(ended.error);

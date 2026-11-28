@@ -1006,8 +1006,8 @@ describe('ZIP import acceptance', () => {
         ['liar.png', 'failed'],
         ['honest.png', 'complete'],
       ]);
-      // The size check fails while the entry is streamed, which the import answers with its generic fixed text.
-      expect(results[0]!.error).toBe('Import failed');
+      // The size check fails while the entry is streamed; the entry could not be read to the end.
+      expect(results[0]!.error).toBe('This archive could not be read to the end');
       expect(results[0]!.error).not.toContain(base);
       expect(results[1]!.error).toBeNull();
       expect(await readFile(join(workspaceRoot, results[1]!.file!.relativePath), 'utf8')).toBe('honest pixels');

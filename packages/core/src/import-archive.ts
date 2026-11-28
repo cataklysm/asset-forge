@@ -18,7 +18,7 @@ export const ARCHIVE_EMPTY_MESSAGE: string = new ValidationFailedError('This arc
 /** The result of an entry that is a symlink, unsupported, or has an unusable name. */
 export const ARCHIVE_ENTRY_REFUSED_MESSAGE: string = new ValidationFailedError('This archive entry cannot be imported')
   .message;
-/** The result of an entry that could not be opened. */
+/** The result of an entry that could not be opened or whose stream failed part-way. */
 export const ARCHIVE_TRUNCATED_MESSAGE: string = new ValidationFailedError('This archive could not be read to the end')
   .message;
 
@@ -142,7 +142,9 @@ export async function importArchive(
   }
 
   try {
-    const options: ImportOptions = hooks.onProgress === undefined ? {} : { onProgress: hooks.onProgress };
+    // An entry stream that fails part-way (a wrong declared size, a broken block) was not readable to the end.
+    const options: ImportOptions = { streamFailureMessage: ARCHIVE_TRUNCATED_MESSAGE };
+    if (hooks.onProgress !== undefined) options.onProgress = hooks.onProgress;
     return await unpackArchive({ context, sourcePath, archive, options, onImported, hooks }, budget);
   } finally {
     try {
