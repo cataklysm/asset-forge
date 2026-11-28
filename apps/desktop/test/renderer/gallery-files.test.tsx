@@ -1,7 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type SetStateAction } from 'react';
-import type { AssetSummary, AssetType, FileRecord, IpcRequest } from '@assetforge/contracts';
+import type {
+  AssetDetail,
+  AssetSummary,
+  AssetType,
+  FileRecord,
+  IpcRequest,
+  TagAssignment,
+} from '@assetforge/contracts';
 import { expect, it, vi } from 'vitest';
 import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts-context';
 import { NO_GALLERY_FILES, type GalleryFilesState } from '../../src/renderer/src/gallery-file-view';
@@ -10,7 +17,7 @@ import { ProviderSettingsProvider } from '../../src/renderer/src/provider-contex
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
-import { assetSummary, fileRecord, nextId, pageOf } from './fixtures';
+import { assetSummary, fileRecord, nextId, pageOf, tagOf } from './fixtures';
 import { renameHandlers, renameThroughDialog, RenameTrigger } from './rename-flow';
 
 // The gallery's file view: with a file kind chosen the gallery lists the matching files of all assets.
@@ -483,3 +490,105 @@ it('a rename switches a tag filter of the file view to the new name and reloads 
   );
   expect(screen.getByRole('button', { name: 'Remove front' })).toBeTruthy();
 });
+
+const PINE = assetSummary({ name: 'Pine', typeId: TYPE.id });
+
+/** The asset as `assets:get` answers it, with its own tags. */
+function assetDetailOf(asset: AssetSummary, tags: TagAssignment[]): AssetDetail {
+  return { ...asset, description: '', coverFileId: null, coverIsChosen: false, tags, sources: [] };
+}
+
+/** Two files of Oak, then one of Pine. */
+function mixedFiles(): FileRecord[] {
+  return [
+    ...manyFiles(2),
+    fileRecord({ originalName: 'Pine 0.png', assetId: PINE.id, assetName: PINE.name, role: 'reference' }),
+  ];
+}
+
+function assetTagsOf(dialog: HTMLElement): string[] {
+  const heading = within(dialog).queryByRole('heading', { name: 'Asset tags' });
+  if (heading === null) return [];
+  return within(heading.parentElement!)
+    .getAllByRole('listitem')
+    .map((item) => item.textContent ?? '');
+}
+
+const TAGGED: FakeHandlers = {
+  'files:list': filesOf(mixedFiles()),
+  'assets:get': ({ id }) =>
+    id === OAK.id ? assetDetailOf(OAK, [tagOf('Bark')]) : assetDetailOf(PINE, [tagOf('Needles')]),
+};
+
+it('the file dialog shows the tags of the file asset and asks once per asset while browsing', async () => {
+  const user = userEvent.setup();
+  const api = install(TAGGED);
+  render(<Harness initial={withFilters({ fileKind: 'image' })} />);
+  await openDetails(user, 'File 0.png');
+  const dialog = await screen.findByRole('dialog', { name: /^File 0.png/ });
+  await waitFor(() => expect(assetTagsOf(dialog)).toEqual(['Bark']));
+
+  await user.click(within(dialog).getByRole('button', { name: 'Next file' }));
+  await within(dialog).findByRole('heading', { level: 2, name: /^File 1.png/ });
+  expect(assetTagsOf(dialog)).toEqual(['Bark']);
+  await user.click(within(dialog).getByRole('button', { name: 'Next file' }));
+  await waitFor(() => expect(assetTagsOf(dialog)).toEqual(['Needles']));
+  await user.click(within(dialog).getByRole('button', { name: 'Previous file' }));
+  await waitFor(() => expect(assetTagsOf(dialog)).toEqual(['Bark']));
+  expect(callsOf(api, 'assets:get')).toEqual([{ id: OAK.id }, { id: PINE.id }]);
+});
+
+it('a failed read of the asset shows no asset tags', async () => {
+  const user = userEvent.setup();
+  install({ 'files:list': filesOf(mixedFiles()) });
+  render(<Harness initial={withFilters({ fileKind: 'image' })} />);
+  await openDetails(user, 'File 0.png');
+  const dialog = await screen.findByRole('dialog', { name: /^File 0.png/ });
+  expect(within(dialog).getByRole('link', { name: 'Oak' })).toBeTruthy();
+  expect(assetTagsOf(dialog)).toEqual([]);
+});
+
+it('a late answer for the asset shown before does not show for the next one', async () => {
+  const user = userEvent.setup();
+  let releaseOak: () => void = () => {};
+  install({
+    ...TAGGED,
+    'assets:get': ({ id }) =>
+      id === OAK.id
+        ? new Promise<AssetDetail>((resolve) => {
+            releaseOak = () => resolve(assetDetailOf(OAK, [tagOf('Bark')]));
+          })
+        : assetDetailOf(PINE, [tagOf('Needles')]),
+  });
+  render(<Harness initial={withFilters({ fileKind: 'image' })} />);
+  await openDetails(user, 'File 1.png');
+  const dialog = await screen.findByRole('dialog', { name: /^File 1.png/ });
+  await user.click(within(dialog).getByRole('button', { name: 'Next file' }));
+  await waitFor(() => expect(assetTagsOf(dialog)).toEqual(['Needles']));
+  releaseOak();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(assetTagsOf(dialog)).toEqual(['Needles']);
+});
+
+it('a tag rename drops the remembered asset tags', async () => {
+  const user = userEvent.setup();
+  const api = install({ ...TAGGED, ...renameHandlers({ 'front view': 'Front View' }) });
+  render(<RenamingHarness initial={withFilters({ fileKind: 'image' })} />);
+  await openDetails(user, 'File 0.png');
+  const dialog = await screen.findByRole('dialog', { name: /^File 0.png/ });
+  await waitFor(() => expect(assetTagsOf(dialog)).toEqual(['Bark']));
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  await renameThroughDialog(user, 'Front View', 'front');
+  await openDetails(user, 'File 0.png');
+  await screen.findByRole('dialog', { name: /^File 0.png/ });
+  await waitFor(() => expect(callsOf(api, 'assets:get')).toHaveLength(2));
+});
+
+/** Opens the file detail dialog of `name` through its tile menu. */
+async function openDetails(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await screen.findByText(name);
+  await user.click(within(tile(name)).getByRole('button', { name: 'File actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Details' }));
+}

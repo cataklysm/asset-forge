@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
-import type { FileRecord } from '@assetforge/contracts';
+import type { FileRecord, TagAssignment } from '@assetforge/contracts';
 import { describeError } from '../api';
 import { SelectionAnalysisButtons, type AnalysisDialogs } from '../components/AnalysisDialogs';
 import { AddTagsDialog } from '../components/AssetBatchDialogs';
@@ -11,6 +11,7 @@ import { SelectionBar } from '../components/SelectionBar';
 import { fileMenuItems, type FileActionContext } from '../file-actions';
 import { ALL_FILES, galleryAssetFilter, galleryFileFilters, type GalleryFilesState } from '../gallery-file-view';
 import { useExclusiveGuard } from '../hooks/useExclusiveGuard';
+import { useAssetTags } from '../hooks/useAssetTags';
 import { useFileDialog } from '../hooks/useFileDialog';
 import type { ViewPosition } from '../hooks/useVirtualRows';
 import { DELETE_LABEL, DELETE_SELECTION_TITLE } from '../labels';
@@ -70,6 +71,8 @@ interface Model extends GalleryFileActionDependencies {
   detail: ReturnType<typeof useFileDialog>;
   analysis: AnalysisDialogs;
   studio: ReturnType<typeof useStudio>;
+  /** The own tags of the shown file's asset. */
+  assetTags: readonly TagAssignment[];
   error: string | null;
   result: BatchResult | null;
   reloadToken: number;
@@ -144,6 +147,7 @@ function useGalleryFiles(props: Props): Model {
     }));
   const model: Model = {
     ...{ props, containerRef, positionRef, opened, detail, analysis: props.analysis, studio: useStudio() },
+    assetTags: useAssetTags(detail.file?.assetId ?? null),
     ...{ error, result, reloadToken, acting, setSelection, reload, setResult, setError },
     refreshTrash: trash.refresh,
   };
@@ -224,7 +228,7 @@ function GalleryFileDialog({ model, file, list }: { model: Model; file: FileReco
   return (
     <FileDetailDialog
       file={file}
-      asset={file.assetId === null ? null : { id: file.assetId, name: file.assetName ?? '', tags: [] }}
+      asset={file.assetId === null ? null : { id: file.assetId, name: file.assetName ?? '', tags: model.assetTags }}
       onOpenAsset={(assetId) => openAsset(model, list.index, assetId)}
       actions={{ ...fileActionsOf(model, file), onDelete: () => trashOne(model, file) }}
       roleControl={<FileRoleSelect file={file} onChanged={changed} fullWidth />}
