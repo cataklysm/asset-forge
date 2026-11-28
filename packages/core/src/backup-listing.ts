@@ -4,6 +4,7 @@ import { lineageShortId, parseBackupName } from './backup-names.js';
 import type { ListedBackup } from './backup-types.js';
 import type { BackupTarget } from './backup-write.js';
 import { WorkspaceNotFoundError } from './errors.js';
+import { localDatabaseExists } from './local-database.js';
 import type { BackupFileInfo } from './ports/workspace-backups.js';
 import type { WorkspaceDatabase } from './ports/workspace-database.js';
 import type { WorkspaceHost } from './ports/workspace-host.js';
@@ -93,6 +94,33 @@ export async function liveLineageOf(
     return null; // An unknown lineage matches no backup, so nothing counts as the live one.
   }
   return lineageId === undefined || lineageId === null || lineageId === '' ? null : lineageId;
+}
+
+/** What a listing needs to know about the local database of a workspace. */
+export interface LocalDatabaseFacts {
+  /** Whether it exists; a restore then replaces it. */
+  databaseExists: boolean;
+  /** Its lineage; null when it is missing, has none or could not be read. */
+  liveLineage: string | null;
+}
+
+/**
+ * Whether the local database of a workspace that is not open exists, and its lineage; a restore a crash cut off is
+ * undone first. Must run where no restore can swap the database meanwhile.
+ *
+ * @param host gives the backup port
+ * @param workspaceId the workspace
+ * @returns the facts; a failed check counts as an existing database of unknown lineage
+ */
+export async function closedDatabaseFacts(host: WorkspaceHost, workspaceId: string): Promise<LocalDatabaseFacts> {
+  let databaseExists: boolean;
+  try {
+    databaseExists = await localDatabaseExists(host, workspaceId);
+  } catch {
+    return { databaseExists: true, liveLineage: null }; // Unknown: a restore then asks before it replaces.
+  }
+  const liveLineage = databaseExists ? await liveLineageOf(host, workspaceId, null) : null;
+  return { databaseExists, liveLineage };
 }
 
 /**

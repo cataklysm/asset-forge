@@ -30,7 +30,11 @@ interface Props {
   target: RestoreTarget;
   /** The workspace folder the restore and the empty start open. */
   rootPath: string;
-  /** Whether the workspace still has a database, which a restore then replaces after asking. */
+  /**
+   * Whether the workspace is taken to still have a database until a listing answered; the answer of the latest listing
+   * decides after that. A restore replaces an existing database only after asking, and Start empty is offered only
+   * while it is missing.
+   */
   databaseExists: boolean;
   /** Called with the workspace once it was restored or started empty. */
   onRestored(summary: WorkspaceSummary): void;
@@ -252,18 +256,21 @@ function useRestoreActions(
 }
 
 /**
- * Lists the backups of a workspace and restores one, or starts the workspace empty when its database is missing.
+ * Lists the backups of a workspace and restores one, or starts the workspace empty when its database is missing;
+ * whether it is missing comes from the listing.
  * Only a running restore or empty start holds Cancel and Esc back, since its late success would open the workspace
  * after the dialog closed; a listing that hangs never does.
  *
  * @param props the target, the folder, the database flag and the callbacks
  * @returns the dialog and its confirmations
  */
-export function RestoreDialog({ open, target, rootPath, databaseExists, onRestored, onClose }: Props) {
+export function RestoreDialog(props: Props) {
+  const { open, target, rootPath, databaseExists: assumedDatabase, onRestored, onClose } = props;
   const listing = useBackupListing(open, target);
   const actions = useRestoreActions({ rootPath, onRestored }, listing);
   const { opening, error, setConfirming, restore, chooseFolder } = actions;
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const databaseExists = listing.listing?.databaseExists ?? assumedDatabase;
 
   return (
     <>

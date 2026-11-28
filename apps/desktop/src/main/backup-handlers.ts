@@ -120,6 +120,7 @@ async function listBackups(
   const workspace = 'id' in request ? { id: request.id } : { rootPath: request.rootPath };
   const listing = await manager.listBackups({ workspace, extraDirectory });
   return {
+    databaseExists: listing.databaseExists,
     backups: state.ids.issue('restore', listing.workspaceId, listing.backups),
     unreachable: listing.unreachable,
   };
@@ -223,6 +224,7 @@ async function changeLocation(state: BackupHandlerState): Promise<BackupStatus |
   const workspaceRoots = (await manager.list()).map((workspace) => workspace.rootPath);
   await validateChosenDirectory(picked, { workspaceRoots, userDataPath: wiring.userDataPath });
   await wiring.registry.setBackupDirectory(workspaceId, picked);
+  placeChanged(manager, workspaceId);
   return backupStatus(state);
 }
 
@@ -234,7 +236,10 @@ async function changeLocation(state: BackupHandlerState): Promise<BackupStatus |
  */
 async function resetLocation(state: BackupHandlerState): Promise<BackupStatus> {
   const wiring = requireWiring(state);
-  await wiring.registry.setBackupDirectory(requireOpenId(state.dependencies.manager), null);
+  const { manager } = state.dependencies;
+  const workspaceId = requireOpenId(manager);
+  await wiring.registry.setBackupDirectory(workspaceId, null);
+  placeChanged(manager, workspaceId);
   return backupStatus(state);
 }
 
@@ -252,6 +257,17 @@ async function deleteBackup(state: BackupHandlerState, request: IpcRequest<'back
   const source = state.ids.resolve('status', requireOpenId(manager), request.backupId);
   await manager.deleteBackup(source);
   return backupStatus(state);
+}
+
+/**
+ * Tells the backup session that the place of the workspace changed, so whether it holds a backup of the lineage is
+ * looked up again; nothing happens when another workspace is open by now.
+ *
+ * @param manager the workspace manager
+ * @param workspaceId the workspace whose place changed
+ */
+function placeChanged(manager: WorkspaceManager, workspaceId: string): void {
+  if (manager.current()?.id === workspaceId) manager.backupPlaceChanged();
 }
 
 /**

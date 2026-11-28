@@ -56,7 +56,13 @@ describe('backup contracts', () => {
   });
 
   test('a listing and an attempt parse in their shapes', () => {
-    expect(BackupListingSchema.safeParse({ backups: [entry], unreachable: false }).success).toBe(true);
+    expect(BackupListingSchema.safeParse({ databaseExists: true, backups: [entry], unreachable: false }).success).toBe(
+      true,
+    );
+    expect(BackupListingSchema.safeParse({ databaseExists: false, backups: [], unreachable: false }).success).toBe(
+      true,
+    );
+    expect(BackupListingSchema.safeParse({ backups: [entry], unreachable: false }).success).toBe(false);
     expect(BackupListingSchema.safeParse([entry]).success).toBe(false);
     expect(
       BackupAttemptSchema.safeParse({

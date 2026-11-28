@@ -108,8 +108,12 @@ export const BackupStatusSchema = z.object({
 /** The backup section of the settings. */
 export type BackupStatus = z.infer<typeof BackupStatusSchema>;
 
-/** The answer of `workspace:backups`: newest first, and whether the configured or default place could not be listed. */
+/**
+ * The answer of `workspace:backups`: whether the workspace has a local database (a restore then replaces it), the
+ * backups newest first, and whether the configured or default place could not be listed.
+ */
 export const BackupListingSchema = z.object({
+  databaseExists: z.boolean(),
   backups: z.array(BackupEntrySchema),
   unreachable: z.boolean(),
 });

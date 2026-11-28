@@ -401,7 +401,7 @@ export class WorkspaceBackupService {
  */
 async function checkLineage(host: WorkspaceHost, session: BackupSession): Promise<void> {
   const generation = session.placeGeneration;
-  if (await placeHoldsLineage(host, session) && session.placeGeneration === generation) session.hasBackup = true;
+  if ((await placeHoldsLineage(host, session)) && session.placeGeneration === generation) session.hasBackup = true;
 }
 
 /**

@@ -50,7 +50,7 @@ it('missing database on open shows the dialog with the newest preselected', asyn
     'workspace:open': () => {
       throw fakeError('workspace_database_missing', DATABASE_MISSING_MESSAGE);
     },
-    'workspace:backups': () => ({ backups: [NEWEST, OLDER], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST, OLDER], unreachable: false }),
   });
   render(<WorkspaceScreen onOpened={() => {}} />);
   await user.click(await screen.findByRole('button', { name: 'Open workspace Studio' }));
@@ -70,7 +70,7 @@ it('Restore without existing database needs no confirmation', async () => {
   const user = userEvent.setup();
   const onRestored = vi.fn();
   const api = installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST, OLDER], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST, OLDER], unreachable: false }),
     'workspace:restore': () => WORKSPACE,
   });
   render(
@@ -97,7 +97,7 @@ it('from the list Restore asks ConfirmDialog first', async () => {
   const onOpened = vi.fn();
   const api = installFakeApi({
     'workspace:list': () => [WORKSPACE],
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => WORKSPACE,
   });
   render(<WorkspaceScreen onOpened={onOpened} />);
@@ -118,10 +118,54 @@ it('from the list Restore asks ConfirmDialog first', async () => {
   expect(channelCalls(api, 'workspace:restore')).toEqual([{ rootPath: WORKSPACE.rootPath, backupId: NEWEST.backupId }]);
 });
 
+it('from the list a listing without a database offers Start empty and restores without asking', async () => {
+  const user = userEvent.setup();
+  const onOpened = vi.fn();
+  const api = installFakeApi({
+    'workspace:list': () => [WORKSPACE],
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST], unreachable: false }),
+    'workspace:restore': () => WORKSPACE,
+  });
+  render(<WorkspaceScreen onOpened={onOpened} />);
+  await user.click(await screen.findByRole('button', { name: 'Actions for Studio' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Restore backup…' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Restore backup' });
+  await within(dialog).findAllByRole('radio');
+  expect(within(dialog).getByRole('button', { name: 'Start empty' })).toBeTruthy();
+  await user.click(restoreButton());
+  await waitFor(() => expect(onOpened).toHaveBeenCalledWith(WORKSPACE));
+  expect(screen.queryByRole('dialog', { name: 'Restore this backup?' })).toBeNull();
+  expect(channelCalls(api, 'workspace:restore')).toEqual([{ rootPath: WORKSPACE.rootPath, backupId: NEWEST.backupId }]);
+});
+
+it('a missing database the listing finds again asks before replacing it and offers no Start empty', async () => {
+  const user = userEvent.setup();
+  const api = installFakeApi({
+    'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST], unreachable: false }),
+    'workspace:restore': () => WORKSPACE,
+  });
+  render(
+    <RestoreDialog
+      open
+      target={{ rootPath: WORKSPACE.rootPath }}
+      rootPath={WORKSPACE.rootPath}
+      databaseExists={false}
+      onRestored={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await screen.findAllByRole('radio');
+  expect(screen.queryByRole('button', { name: 'Start empty' })).toBeNull();
+  await user.click(restoreButton());
+  await screen.findByRole('dialog', { name: 'Restore this backup?' });
+  expect(channelCalls(api, 'workspace:restore')).toEqual([]);
+});
+
 it('a cancelled confirmation restores nothing', async () => {
   const user = userEvent.setup();
   const api = installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => WORKSPACE,
   });
   render(
@@ -148,8 +192,8 @@ it('Choose folder sends pickFolder and shows the new list', async () => {
   const api = installFakeApi({
     'workspace:backups': (request) =>
       request.pickFolder === true
-        ? { backups: [picked], unreachable: false }
-        : { backups: [NEWEST, OLDER], unreachable: false },
+        ? { databaseExists: false, backups: [picked], unreachable: false }
+        : { databaseExists: false, backups: [NEWEST, OLDER], unreachable: false },
     'workspace:restore': () => WORKSPACE,
   });
   render(
@@ -184,7 +228,7 @@ it('stale id reloads the list', async () => {
   const fresh = backup('2026-11-28T10:00:00.000Z');
   let listing = [NEWEST];
   const api = installFakeApi({
-    'workspace:backups': () => ({ backups: listing, unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: listing, unreachable: false }),
     'workspace:restore': () => {
       listing = [fresh];
       throw fakeError('invalid_operation', BACKUP_STALE_MESSAGE);
@@ -218,7 +262,7 @@ it('stale id reloads the list', async () => {
 it('another refusal shows its message and keeps the list', async () => {
   const user = userEvent.setup();
   const api = installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => {
       throw fakeError('validation_failed', 'This backup is damaged');
     },
@@ -244,7 +288,7 @@ it('Start empty confirms and opens with startEmpty', async () => {
   const user = userEvent.setup();
   const onRestored = vi.fn();
   const api = installFakeApi({
-    'workspace:backups': () => ({ backups: [], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [], unreachable: false }),
     'workspace:open': () => WORKSPACE,
   });
   render(
@@ -268,7 +312,7 @@ it('Start empty confirms and opens with startEmpty', async () => {
 });
 
 it('no backups disables Restore', async () => {
-  installFakeApi({ 'workspace:backups': () => ({ backups: [], unreachable: false }) });
+  installFakeApi({ 'workspace:backups': () => ({ databaseExists: true, backups: [], unreachable: false }) });
   render(
     <RestoreDialog
       open
@@ -285,7 +329,7 @@ it('no backups disables Restore', async () => {
 });
 
 it('an unreachable place shows the alert above the list and Choose folder stays usable', async () => {
-  installFakeApi({ 'workspace:backups': () => ({ backups: [NEWEST], unreachable: true }) });
+  installFakeApi({ 'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST], unreachable: true }) });
   render(
     <RestoreDialog
       open
@@ -301,7 +345,7 @@ it('an unreachable place shows the alert above the list and Choose folder stays 
   expect(screen.getByRole('button', { name: 'Choose folder…' }).hasAttribute('disabled')).toBe(false);
 });
 
-type Listing = { backups: BackupEntry[]; unreachable: boolean };
+type Listing = { databaseExists: boolean; backups: BackupEntry[]; unreachable: boolean };
 
 function isDisabled(name: string) {
   return within(screen.getByRole('dialog', { name: 'Restore backup' }))
@@ -327,7 +371,7 @@ it('while the list loads Restore and Choose folder wait; Cancel stays usable and
   expect(isDisabled('Start empty')).toBe(false);
   expect(isDisabled('Cancel')).toBe(false);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
-  loading.resolve({ backups: [NEWEST], unreachable: false });
+  loading.resolve({ databaseExists: false, backups: [NEWEST], unreachable: false });
   await waitFor(() => expect(isDisabled('Restore')).toBe(false));
 });
 
@@ -337,7 +381,7 @@ it('a failed first listing shows its message with Retry, which lists again', asy
   const api = installFakeApi({
     'workspace:backups': () => {
       if (fail) throw fakeError('workspace_not_found', 'No workspace');
-      return { backups: [NEWEST], unreachable: false };
+      return { databaseExists: false, backups: [NEWEST], unreachable: false };
     },
   });
   render(
@@ -389,7 +433,7 @@ it('Cancel and Esc close the dialog while a listing hangs, and the late answer c
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Restore backup' })).toBeNull());
 
-  for (const pending of hanging) pending.resolve({ backups: [NEWEST], unreachable: false });
+  for (const pending of hanging) pending.resolve({ databaseExists: false, backups: [NEWEST], unreachable: false });
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByRole('dialog', { name: 'Restore backup' })).toBeNull();
   expect(screen.queryByRole('radio')).toBeNull();
@@ -403,7 +447,7 @@ it('a hanging Choose folder does not hold Cancel back', async () => {
   const picking = deferred<Listing>();
   installFakeApi({
     'workspace:backups': (request) =>
-      request.pickFolder === true ? picking.promise : { backups: [NEWEST], unreachable: false },
+      request.pickFolder === true ? picking.promise : { databaseExists: true, backups: [NEWEST], unreachable: false },
   });
   render(
     <RestoreDialog
@@ -428,7 +472,7 @@ it('while a restore runs Cancel and Esc are held back', async () => {
   const onClose = vi.fn();
   const restoring = deferred<WorkspaceSummary>();
   installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => restoring.promise,
   });
   render(
@@ -454,7 +498,7 @@ it('a double click on Restore sends one restore', async () => {
   const user = userEvent.setup();
   const restoring = deferred<WorkspaceSummary>();
   const api = installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => restoring.promise,
   });
   render(
@@ -482,8 +526,8 @@ it('a stale refusal on a picked list keeps that list and waits for the folder to
   const api = installFakeApi({
     'workspace:backups': (request) =>
       request.pickFolder === true
-        ? { backups: pickedListing, unreachable: false }
-        : { backups: [NEWEST], unreachable: false },
+        ? { databaseExists: false, backups: pickedListing, unreachable: false }
+        : { databaseExists: false, backups: [NEWEST], unreachable: false },
     'workspace:restore': (request) => {
       if (request.backupId === picked.backupId) throw fakeError('invalid_operation', BACKUP_STALE_MESSAGE);
       return WORKSPACE;
@@ -522,7 +566,8 @@ it('a changed target never shows the listing of the previous one', async () => {
   const other = backup('2026-09-01T09:00:00.000Z');
   const second = deferred<Listing>();
   installFakeApi({
-    'workspace:backups': (request) => ('id' in request ? second.promise : { backups: [NEWEST], unreachable: false }),
+    'workspace:backups': (request) =>
+      'id' in request ? second.promise : { databaseExists: true, backups: [NEWEST], unreachable: false },
   });
   const props = { open: true, rootPath: WORKSPACE.rootPath, databaseExists: true, onRestored() {}, onClose() {} };
   const { rerender } = render(<RestoreDialog {...props} target={{ rootPath: WORKSPACE.rootPath }} />);
@@ -530,7 +575,7 @@ it('a changed target never shows the listing of the previous one', async () => {
   rerender(<RestoreDialog {...props} target={{ id: WORKSPACE.id }} />);
   expect(screen.queryByRole('radio')).toBeNull();
   expect(isDisabled('Restore')).toBe(true);
-  second.resolve({ backups: [other], unreachable: false });
+  second.resolve({ databaseExists: true, backups: [other], unreachable: false });
   await screen.findByText(new Date(other.createdAt).toLocaleString());
 });
 
@@ -545,7 +590,7 @@ it('missing database: Restore and Start empty through the workspace screen open 
         throw fakeError('workspace_database_missing', DATABASE_MISSING_MESSAGE);
       return WORKSPACE;
     },
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => WORKSPACE,
   });
   render(<WorkspaceScreen onOpened={onOpened} />);
@@ -573,7 +618,7 @@ it('a refused Start empty closes the confirmation, shows the message and frees t
   const user = userEvent.setup();
   const onRestored = vi.fn();
   installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: false, backups: [NEWEST], unreachable: false }),
     'workspace:open': () => {
       throw fakeError('invalid_operation', 'The workspace could not be started');
     },
@@ -602,7 +647,7 @@ it('a refused Start empty closes the confirmation, shows the message and frees t
 it('a refused confirmed Restore closes the confirmation, shows the message and frees the buttons', async () => {
   const user = userEvent.setup();
   installFakeApi({
-    'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }),
+    'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST], unreachable: false }),
     'workspace:restore': () => {
       throw fakeError('validation_failed', 'This backup is damaged');
     },
@@ -630,7 +675,7 @@ it('a refused confirmed Restore closes the confirmation, shows the message and f
 it('Cancel closes the dialog', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
-  installFakeApi({ 'workspace:backups': () => ({ backups: [NEWEST], unreachable: false }) });
+  installFakeApi({ 'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST], unreachable: false }) });
   render(
     <RestoreDialog
       open
@@ -647,7 +692,9 @@ it('Cancel closes the dialog', async () => {
 });
 
 it('no explanatory text: only labels and tooltips', async () => {
-  installFakeApi({ 'workspace:backups': () => ({ backups: [NEWEST, OLDER], unreachable: false }) });
+  installFakeApi({
+    'workspace:backups': () => ({ databaseExists: true, backups: [NEWEST, OLDER], unreachable: false }),
+  });
   render(
     <RestoreDialog
       open

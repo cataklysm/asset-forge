@@ -11,7 +11,13 @@ import {
   type WorkspaceManifest,
   type WorkspaceSummary,
 } from '@assetforge/contracts';
-import { listWorkspaceBackups, liveLineageOf, resolveBackupTarget } from './backup-listing.js';
+import {
+  closedDatabaseFacts,
+  listWorkspaceBackups,
+  liveLineageOf,
+  resolveBackupTarget,
+  type LocalDatabaseFacts,
+} from './backup-listing.js';
 import { backupFolderStatus, deleteOtherLineageBackup } from './backup-status.js';
 import type { BackupFolderStatus, ListedBackup } from './backup-types.js';
 import { DirectoryNotEmptyError, InvalidOperationError, NoWorkspaceOpenError, TrashFailedError } from './errors.js';
@@ -390,17 +396,10 @@ export class WorkspaceManager {
    * @param workspaceId the workspace
    * @returns the facts; a failed check counts as an existing database of unknown lineage
    */
-  private async localDatabaseFacts(workspaceId: string): Promise<{ databaseExists: boolean; liveLineage: string | null }> {
+  private async localDatabaseFacts(workspaceId: string): Promise<LocalDatabaseFacts> {
     const open = this.open_?.summary.id === workspaceId ? this.open_.database : null;
-    if (open !== null) return { databaseExists: true, liveLineage: await liveLineageOf(this.host, workspaceId, open) };
-    let databaseExists: boolean;
-    try {
-      databaseExists = await localDatabaseExists(this.host, workspaceId);
-    } catch {
-      return { databaseExists: true, liveLineage: null }; // Unknown: a restore then asks before it replaces.
-    }
-    const liveLineage = databaseExists ? await liveLineageOf(this.host, workspaceId, null) : null;
-    return { databaseExists, liveLineage };
+    if (open === null) return closedDatabaseFacts(this.host, workspaceId);
+    return { databaseExists: true, liveLineage: await liveLineageOf(this.host, workspaceId, open) };
   }
 
   /**

@@ -179,6 +179,25 @@ describe('backup location', () => {
     expect(await registry.backupDirectory(id)).toBeNull();
   });
 
+  it('a changed place without a backup of the lineage gets one on a close without changes; back home gets none', async () => {
+    const { rootPath } = await createWorkspace('Own');
+    await value('workspace:close', {});
+    const home = join(rootPath, '.assetforge', 'backups');
+    const homeCount = (await readdir(home)).length;
+    expect(homeCount).toBe(1);
+    await value('workspace:open', { rootPath });
+    picked = join(base, 'elsewhere');
+    await mkdir(picked);
+    await value('backup:changeLocation', {});
+    await value('workspace:close', {});
+    expect(await readdir(picked)).toHaveLength(1);
+
+    await value('workspace:open', { rootPath });
+    await value('backup:resetLocation', {});
+    await value('workspace:close', {});
+    expect(await readdir(home)).toHaveLength(homeCount);
+  });
+
   it('an unreachable folder fails the backup with its fixed message and lists as unreachable', async () => {
     const { id } = await createWorkspace('Own');
     await registry.setBackupDirectory(id, join(base, 'gone'));
@@ -264,6 +283,7 @@ describe('restore through IPC', () => {
     });
     const listing = await value<BackupListing>('workspace:backups', { rootPath });
     expect(listing.unreachable).toBe(false);
+    expect(listing.databaseExists).toBe(false);
     expect(listing.backups.length).toBeGreaterThan(0);
 
     const restored = await value<{ id: string }>('workspace:restore', {
@@ -272,6 +292,7 @@ describe('restore through IPC', () => {
     });
     expect(restored.id).toBe(id);
     expect(await projectNames()).toEqual(['Kept project']);
+    expect((await value<BackupListing>('workspace:backups', { id })).databaseExists).toBe(true);
     // The ids of a listing are used up by the restore.
     await value('workspace:close', {});
     expect(await send('workspace:restore', { rootPath, backupId: listing.backups[0]!.backupId })).toMatchObject({

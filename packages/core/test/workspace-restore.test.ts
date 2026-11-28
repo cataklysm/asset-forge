@@ -501,12 +501,10 @@ describe('listBackups', () => {
     };
     const order: string[] = [];
     const restore = manager.restore({ rootPath: ROOT, source: regular('good') }).then(() => order.push('restore'));
-    const listing = manager
-      .listBackups({ workspace: { id: summary.id }, extraDirectory: null })
-      .then((answer) => {
-        order.push('listing');
-        return answer;
-      });
+    const listing = manager.listBackups({ workspace: { id: summary.id }, extraDirectory: null }).then((answer) => {
+      order.push('listing');
+      return answer;
+    });
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(order).toEqual([]);
     expect(backups.calls.some((call) => call.method === 'recoverInterruptedRestore')).toBe(true);
