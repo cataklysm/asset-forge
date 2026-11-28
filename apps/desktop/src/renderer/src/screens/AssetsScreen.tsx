@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type SetStateAction } from 'react';
 import type { AssetSummary } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { call } from '../api';
@@ -12,6 +12,7 @@ import { NewAssetDialog } from '../components/NewAssetDialog';
 import { Page } from '../components/Page';
 import { ListRetry } from '../components/PageFailure';
 import { pagesForRows } from '../gallery';
+import { assetListFilters, isFileView, type GalleryFilesState } from '../gallery-file-view';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLoad } from '../hooks/useLoad';
 import { usePagedList } from '../hooks/usePagedList';
@@ -30,6 +31,8 @@ import { findLoaded, PAGE_SIZE } from '../paged-list';
 import { failedFirstEntry } from '../paged-view';
 import { useRenamed, useTags } from '../tags-context';
 import { BUTTON, MUTED } from '../ui';
+import { GalleryFiles } from './GalleryFiles';
+import { applyFilterChange, fileViewFiltersOf, galleryTarget } from './gallery-filter-change';
 import { renameInSummary } from './summary-rename';
 
 // The asset gallery: filters, a virtualised grid or table with endless paging, and the Selection column.
@@ -74,6 +77,10 @@ interface Props {
   state: AssetListState;
   /** Hands a changed state to the shell. */
   onStateChange(next: AssetListState): void;
+  /** The file view's view, position and selection; kept by the shell beside `state`. */
+  files: GalleryFilesState;
+  /** Changes the file view's kept state. */
+  onFilesChange(change: SetStateAction<GalleryFilesState>): void;
   /** Opens an asset. */
   onOpen(id: string): void;
 }
@@ -84,7 +91,8 @@ interface Props {
  * @param props the kept list state, its change and the open action
  * @returns the screen
  */
-export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
+export function AssetsScreen(props: Props) {
+  const { state, onStateChange, onOpen, files, onFilesChange } = props;
   const [view, setView] = useState<AssetView>(() => readView(deviceStorage()));
   const [creating, setCreating] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
@@ -100,9 +108,13 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
   // key, so a trailing space neither waits nor requests anything.
   const query = useDebouncedValue(filters.query.trim(), SEARCH_DEBOUNCE_MS);
   const effective: AssetFilters = { ...filters, query };
+  // With a file kind chosen the gallery lists files; the asset list ignores the kind and stays loaded for `Any`.
+  const fileView = isFileView(filters);
+  const [fileTotal, setFileTotal] = useState<number | null>(null);
+  const assetFilters = assetListFilters(effective);
   // A tag rename changes what the assets carry and what matches: the list reloads.
   const { renameToken } = useTags();
-  const key = listKey(effective, String(renameToken));
+  const key = listKey(assetFilters, String(renameToken));
 
   // Where the next mounted view starts; read once by each view when it mounts.
   const restore = useRef<ViewRestore>({
@@ -115,7 +127,7 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
   const [rows, setRows] = useState<ViewRows | null>(null);
 
   const fetchPage = useCallback(
-    (offset: number, limit: number) => call('assets:list', { limit, offset, ...toAssetQuery(effective) }),
+    (offset: number, limit: number) => call('assets:list', { limit, offset, ...toAssetQuery(assetFilters) }),
     // `key` encodes every filter value used above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
@@ -131,23 +143,24 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
   const viewKey = `${paged.state.key}|${view}`;
   /** The mounted view's position, when it is the displayed one. */
   const currentPosition = () => (position.current?.viewKey === viewKey ? position.current.get() : null);
-  // The view reloaded after a rename starts where the displayed one is now.
+  // The view reloaded after a rename starts where the displayed one is now; in the file view it is not mounted and
+  // keeps where it was left.
   if (lastToken.current !== renameToken) {
     lastToken.current = renameToken;
     const current = currentPosition();
-    restore.current = { scrollOffset: current?.scrollOffset ?? 0, index: null, focus: false };
+    if (!fileView) restore.current = { scrollOffset: current?.scrollOffset ?? 0, index: null, focus: false };
   }
   const nextWanted = wantedPages(total, rows, viewKey, bootPage);
   if (nextWanted.join(',') !== wanted.join(',')) setWanted(nextWanted);
 
-  // Leaving the screen another way than by opening an asset still keeps the position.
+  // Leaving the screen another way than by opening an asset still keeps the position; the file view keeps its own.
   const opened = useRef(false);
-  const latest = useRef({ state, onStateChange, viewKey });
-  latest.current = { state, onStateChange, viewKey };
+  const latest = useRef({ state, onStateChange, viewKey, fileView });
+  latest.current = { state, onStateChange, viewKey, fileView };
   useEffect(
     () => () => {
       const current = latest.current;
-      if (opened.current || position.current?.viewKey !== current.viewKey) return;
+      if (opened.current || current.fileView || position.current?.viewKey !== current.viewKey) return;
       current.onStateChange({ ...current.state, scrollOffset: position.current.get().scrollOffset, openedIndex: null });
     },
     [],
@@ -178,10 +191,13 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
   const typeItems = types.data ?? [];
   const typeName = (id: string) => typeItems.find((type) => type.id === id)?.name ?? '–';
 
-  /** Changes some filters; the list starts at the top. */
+  /**
+   * Changes some filters; see `applyFilterChange`.
+   *
+   * @param change the changed values
+   */
   function setFilter(change: Partial<AssetFilters>) {
-    restore.current = { scrollOffset: 0, index: null, focus: false };
-    onStateChange({ ...state, filters: { ...filters, ...change }, scrollOffset: 0, openedIndex: null });
+    applyFilterChange({ state, onStateChange, onFilesChange, restore, currentPosition }, change);
   }
 
   /** Switches the view; the new one starts at the first item the old one showed, and the choice is kept on the device. */
@@ -255,11 +271,12 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
       onFilterChange={setFilter}
       types={typeItems}
       analysisBlocked={analysis.blocked}
-      onAnalyseAll={() => analysis.start({ kind: 'assetFilter', filter: toAssetQuery(effective) })}
-      onCaptionAll={() => analysis.captionStart({ kind: 'assetFilter', filter: toAssetQuery(effective) })}
-      view={view}
-      onSwitchView={switchView}
-      total={total}
+      onAnalyseAll={() => analysis.start(galleryTarget(effective))}
+      onCaptionAll={() => analysis.captionStart(galleryTarget(effective))}
+      view={fileView ? files.view : view}
+      onSwitchView={fileView ? (next) => onFilesChange((current) => ({ ...current, view: next })) : switchView}
+      total={fileView ? fileTotal : total}
+      {...(fileView ? { fileView: fileViewFiltersOf(filters, setFilter) } : {})}
       errors={errors}
       started={started}
       onDismissStarted={() => setStarted(null)}
@@ -287,33 +304,46 @@ export function AssetsScreen({ state, onStateChange, onOpen }: Props) {
       }
       toolbar={toolbar}
       detail={
-        <AssetSelection
-          asset={selectedAsset}
-          typeName={typeName}
-          onOpen={openSelected}
-          analyseBlocked={analysis.blocked}
-          onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
-          onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
-        />
+        fileView ? undefined : (
+          <AssetSelection
+            asset={selectedAsset}
+            typeName={typeName}
+            onOpen={openSelected}
+            analyseBlocked={analysis.blocked}
+            onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
+            onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
+          />
+        )
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
-        {failedPage !== null ? (
-          <ListRetry failed={failedPage} onRetry={paged.retry} />
-        ) : total === null ? (
-          <div className="flex flex-wrap gap-4" aria-busy="true">
-            {Array.from({ length: SKELETON_TILES }, (_, i) => (
-              <div key={i} data-skeleton="" className="h-[320px] w-[240px] animate-pulse rounded-tile bg-raised" />
-            ))}
-          </div>
-        ) : viewProps === null ? (
-          <p className={MUTED}>{filtered ? 'No matching assets' : 'No assets'}</p>
-        ) : view === 'grid' ? (
-          <AssetGrid key={viewKey} {...viewProps} />
-        ) : (
-          <AssetTable key={viewKey} {...viewProps} />
-        )}
-      </div>
+      {fileView ? (
+        <GalleryFiles
+          filters={filters}
+          query={query}
+          files={files}
+          onFilesChange={onFilesChange}
+          onOpen={onOpen}
+          onTotal={setFileTotal}
+        />
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
+          {failedPage !== null ? (
+            <ListRetry failed={failedPage} onRetry={paged.retry} />
+          ) : total === null ? (
+            <div className="flex flex-wrap gap-4" aria-busy="true">
+              {Array.from({ length: SKELETON_TILES }, (_, i) => (
+                <div key={i} data-skeleton="" className="h-[320px] w-[240px] animate-pulse rounded-tile bg-raised" />
+              ))}
+            </div>
+          ) : viewProps === null ? (
+            <p className={MUTED}>{filtered ? 'No matching assets' : 'No assets'}</p>
+          ) : view === 'grid' ? (
+            <AssetGrid key={viewKey} {...viewProps} />
+          ) : (
+            <AssetTable key={viewKey} {...viewProps} />
+          )}
+        </div>
+      )}
       <NewAssetDialog
         open={creating}
         types={typeItems}
