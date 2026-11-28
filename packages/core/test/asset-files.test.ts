@@ -510,7 +510,9 @@ describe('file list filters', () => {
       await asked({ scope: all, asset: { status: 'draft', query: ' iron ', tagNames: [' Metal ', 'metal', 'Wood'] } }),
     ).toEqual(page({ scope: all, asset: { status: 'draft', query: ' iron ', tagNames: ['metal', 'wood'] } }));
     // A search without words and an empty tag list are left out; an empty filter stays and means "any asset".
-    expect(await asked({ scope: all, asset: { query: ' -* ', tagNames: [] } })).toEqual(page({ scope: all, asset: {} }));
+    expect(await asked({ scope: all, asset: { query: ' -* ', tagNames: [] } })).toEqual(
+      page({ scope: all, asset: {} }),
+    );
     expect(await asked({ scope: all })).toEqual(page({ scope: all }));
   });
 });

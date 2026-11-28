@@ -209,9 +209,9 @@ describe('analysis target reader', () => {
       A_CONCEPT,
     ]);
     // A file filter tag is satisfied by the file's asset.
-    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: {}, tagNames: ['HERO'], role: 'concept' } })).toEqual(
-      [A_CONCEPT],
-    );
+    expect(
+      await ids({ kind: 'fileFilter', filter: { scope: all, asset: {}, tagNames: ['HERO'], role: 'concept' } }),
+    ).toEqual([A_CONCEPT]);
     expect(await count({ kind: 'fileFilter', filter: { scope: all, asset: { query: 'valve' } } })).toEqual({
       analysable: 1,
       alreadyAnalysed: 0,

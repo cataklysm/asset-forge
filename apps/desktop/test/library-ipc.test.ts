@@ -379,6 +379,30 @@ describe('library IPC', () => {
       expect((await ok('files:list', { ...inbox, query: '%' })).total).toBe(2); // no words: no filter
     });
 
+    it('files:list passes the asset filter down and names the asset of every file', async () => {
+      const { asset, file } = await assetWithFile();
+      await ok('assets:addTag', { assetId: asset.id, name: 'Metal' });
+      const inboxSource = join(base, 'inbox.png');
+      await writeFile(inboxSource, 'inbox');
+      const [inboxed] = await ok<any[]>('files:import', { sourcePaths: [inboxSource] });
+      const all = { ...page, scope: { kind: 'all' } };
+
+      const listed = await ok('files:list', {
+        ...all,
+        asset: { query: 'A', tagNames: ['METAL'] },
+        tagNames: ['metal'],
+      });
+      expect(ipcContract['files:list'].response.safeParse(listed).success).toBe(true);
+      expect(listed).toEqual({ total: 1, items: [expect.objectContaining({ id: file.id, assetName: 'A' })] });
+      expect(await ok('files:list', { ...all, asset: { tagNames: ['unknown'] } })).toEqual({ items: [], total: 0 });
+      const everything = await ok('files:list', all);
+      expect(everything.items.find((item: any) => item.id === inboxed.file.id).assetName).toBeNull();
+      expect(await call('files:list', { ...page, scope: { kind: 'inbox' }, asset: {} })).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_request' },
+      });
+    });
+
     it('a too long tag answers validation_failed without echoing the input', async () => {
       const { asset, file } = await assetWithFile();
       const name = 'x'.repeat(65);

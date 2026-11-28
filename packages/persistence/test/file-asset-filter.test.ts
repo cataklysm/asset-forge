@@ -114,7 +114,11 @@ async function addFile(name: string, options: FileOptions = {}): Promise<string>
   }
   if (status === 'failed') await db.files.markFailed(id, 'x');
   if (options.assetId !== undefined) {
-    const placement = { relativePath: `assets/${id}/${name}`, assetId: options.assetId, role: options.role ?? 'reference' };
+    const placement = {
+      relativePath: `assets/${id}/${name}`,
+      assetId: options.assetId,
+      role: options.role ?? 'reference',
+    };
     await db.files.setPlacement(id, placement);
   }
   return id;
@@ -170,7 +174,9 @@ describe('the asset filter of the file list', () => {
     // A word that matches the asset only through one file's name lists every file of that asset.
     await expect(names({ asset: { query: 'hilt' } })).resolves.toEqual(['hilt.png', 'blade.png']);
     await expect(names({ asset: { query: 'wood boss' } })).resolves.toEqual(['boss.png']);
-    await expect(db.files.list({ limit: 60, offset: 0, scope: { kind: 'all' }, asset: { query: 'nothing' } })).resolves.toEqual({
+    await expect(
+      db.files.list({ limit: 60, offset: 0, scope: { kind: 'all' }, asset: { query: 'nothing' } }),
+    ).resolves.toEqual({
       items: [],
       total: 0,
     });
@@ -240,13 +246,19 @@ describe('the asset name of a file record', () => {
       ]),
     );
     const trash = await db.files.list({ limit: 60, offset: 0, scope: { kind: 'trash' } });
-    expect(trash.items).toEqual([expect.objectContaining({ id: binned, assetName: null, trashedAssetName: 'Wood shield' })]);
+    expect(trash.items).toEqual([
+      expect.objectContaining({ id: binned, assetName: null, trashedAssetName: 'Wood shield' }),
+    ]);
     await expect(db.files.get(blade)).resolves.toMatchObject({ assetName: 'Iron sword' });
     await expect(db.files.get(inbox)).resolves.toMatchObject({ assetName: null });
     await expect(db.files.findCompleteBySha256('a'.repeat(64))).resolves.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: blade, assetName: 'Iron sword' })]),
     );
-    const moved = await db.files.setPlacement(inbox, { relativePath: `assets/${inbox}`, assetId: SHIELD, role: 'final' });
+    const moved = await db.files.setPlacement(inbox, {
+      relativePath: `assets/${inbox}`,
+      assetId: SHIELD,
+      role: 'final',
+    });
     expect(moved.assetName).toBe('Wood shield');
     const back = await db.files.setPlacement(inbox, { relativePath: `inbox/${inbox}`, assetId: null, role: null });
     expect(back.assetName).toBeNull();
