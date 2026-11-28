@@ -182,6 +182,18 @@ describe('the asset filter of the file list', () => {
     });
   });
 
+  test('a search whose words match no asset yields an empty page, not an error', async () => {
+    await addFile('blade.png', { assetId: SWORD });
+    await addFile('boss.png', { assetId: SHIELD });
+    const empty = { items: [], total: 0 };
+
+    for (const query of ['nothing', 'iron nothing', 'blade boss']) {
+      await expect(db.files.list({ limit: 60, offset: 0, scope: { kind: 'all' }, asset: { query } })).resolves.toEqual(
+        empty,
+      );
+    }
+  });
+
   test('a file filter tag is satisfied by the file or its asset, not by a sibling file', async () => {
     await tagAsset(SWORD, 'metal');
     const blade = await addFile('blade.png', { assetId: SWORD });
