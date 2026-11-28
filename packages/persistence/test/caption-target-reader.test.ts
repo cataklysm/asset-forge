@@ -170,6 +170,7 @@ const TARGETS: readonly AnalysisTarget[] = [
   { kind: 'asset', assetId: ASSET_A },
   { kind: 'assetFilter', filter: { tagNames: ['hero'] } },
   { kind: 'assetFilter', filter: {} },
+  { kind: 'fileFilter', filter: { scope: { kind: 'all' }, asset: { tagNames: ['Hero'] } } },
 ];
 
 describe('caption target reader', () => {
@@ -216,6 +217,14 @@ describe('caption target reader', () => {
     await queueJob(CAPTION_FILE_JOB, I_TEXT);
     expect(await count(all)).toEqual({ notAnalysable: 2, alreadyQueued: 2, missing: 1, ai: 1, manual: 1 });
     for (const target of TARGETS) expect(await count(target)).toEqual(countsOf(await allPages(target)));
+  });
+
+  test('the asset filter of a file filter target narrows by the file asset', async () => {
+    const ofAsset = (asset: { query?: string; tagNames?: string[] }) =>
+      ({ kind: 'fileFilter', filter: { scope: { kind: 'all' }, asset } }) as const;
+    expect((await page(ofAsset({}))).map((entry) => entry.fileId)).toEqual([A_MANUAL, A_BARE, B_AI]);
+    expect((await page(ofAsset({ query: 'valve' }))).map((entry) => entry.fileId)).toEqual([B_AI]);
+    expect((await page(ofAsset({ tagNames: ['HERO'] }))).map((entry) => entry.fileId)).toEqual([A_MANUAL, A_BARE]);
   });
 
   test('a target that cannot match counts nothing', async () => {

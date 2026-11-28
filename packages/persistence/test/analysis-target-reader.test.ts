@@ -197,6 +197,30 @@ describe('analysis target reader', () => {
     });
   });
 
+  test('the asset filter of a file filter target narrows by the file asset and its tags', async () => {
+    const all = { kind: 'all' } as const;
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: {} } })).toEqual([A_REF, A_CONCEPT, B_REF]);
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { query: 'pum' } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+    ]);
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['Hero'] } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+    ]);
+    // A file filter tag is satisfied by the file's asset.
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: {}, tagNames: ['HERO'], role: 'concept' } })).toEqual(
+      [A_CONCEPT],
+    );
+    expect(await count({ kind: 'fileFilter', filter: { scope: all, asset: { query: 'valve' } } })).toEqual({
+      analysable: 1,
+      alreadyAnalysed: 0,
+      alreadyQueued: 0,
+      notAnalysable: 0,
+    });
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['missing'] } } })).toEqual([]);
+  });
+
   test('a filter tag name that does not normalise is refused like the lists refuse it', async () => {
     const inbox = { kind: 'inbox' } as const;
     for (const name of ['!!!', 'x'.repeat(200)]) {

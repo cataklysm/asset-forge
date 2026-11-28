@@ -51,9 +51,14 @@ export function targetWhere(transaction: IndexTransaction, target: AnalysisTarge
     case 'asset':
       return { where: eq(file.assetId, target.assetId) };
     case 'fileFilter': {
-      const { tagNames, ...rest } = target.filter;
+      const { tagNames, asset, ...rest } = target.filter;
       const names = normalisedTagNames(tagNames);
-      return fileListWhere(transaction, { ...rest, ...(names !== undefined && { tagNames: names }) });
+      const assetNames = normalisedTagNames(asset?.tagNames);
+      return fileListWhere(transaction, {
+        ...rest,
+        ...(names !== undefined && { tagNames: names }),
+        ...(asset !== undefined && { asset: { ...asset, ...(assetNames !== undefined && { tagNames: assetNames }) } }),
+      });
     }
     case 'assetFilter':
       return assetFilterWhere(transaction, target.filter);

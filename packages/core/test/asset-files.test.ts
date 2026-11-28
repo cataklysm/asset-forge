@@ -497,6 +497,22 @@ describe('file list filters', () => {
     expect(names(await listFiles(s, page({ scope: inbox, kind: 'model' })))).toEqual(['inbox.glb']);
     expect(names(await listFiles(s, page({ scope: all, kind: 'model' })))).toEqual(['inbox.glb', 'mesh.glb']);
   });
+
+  it('the asset filter reaches the repository with its search and tags normalised like the gallery', async () => {
+    const { s } = await seed();
+    const list = vi.spyOn(s.database.files, 'list');
+    const asked = async (query: Omit<FileQuery, 'limit' | 'offset'>) => {
+      await listFiles(s, page(query));
+      return list.mock.calls.at(-1)![0];
+    };
+
+    expect(
+      await asked({ scope: all, asset: { status: 'draft', query: ' iron ', tagNames: [' Metal ', 'metal', 'Wood'] } }),
+    ).toEqual(page({ scope: all, asset: { status: 'draft', query: ' iron ', tagNames: ['metal', 'wood'] } }));
+    // A search without words and an empty tag list are left out; an empty filter stays and means "any asset".
+    expect(await asked({ scope: all, asset: { query: ' -* ', tagNames: [] } })).toEqual(page({ scope: all, asset: {} }));
+    expect(await asked({ scope: all })).toEqual(page({ scope: all }));
+  });
 });
 
 describe('trashed files', () => {
