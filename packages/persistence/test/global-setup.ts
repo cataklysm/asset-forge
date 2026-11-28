@@ -18,4 +18,13 @@ export async function setup(): Promise<void> {
     outfile: fileURLToPath(new URL(BACKUP_CHECK_WORKER_BUILD, import.meta.url)),
     logLevel: 'warning',
   });
+  await build({
+    entryPoints: [fileURLToPath(new URL('../src/queue-worker.ts', import.meta.url))],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    external: ['better-sqlite3'],
+    outfile: fileURLToPath(new URL('../.test-build/queue-worker.mjs', import.meta.url)),
+    logLevel: 'warning',
+  });
 }

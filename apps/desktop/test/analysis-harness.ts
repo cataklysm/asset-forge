@@ -120,6 +120,7 @@ export async function createHarness(
     userDataPath: userData,
     migrationsFolder: MIGRATIONS_FOLDER,
     imageProbe: o.imageProbe ?? pngProbe,
+    queueWorkerUrl: new URL('../.test-build/queue-worker.mjs', import.meta.url),
   });
   const services = createAnalysisServices({
     manager,

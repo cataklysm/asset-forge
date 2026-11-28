@@ -8,6 +8,8 @@ import type { BackupChecker } from './backup-check.js';
 import { snapshotOpenDatabase, sweepLocalTemporary } from './database-snapshot.js';
 import { migrateWithBackup, type BackupOptions } from './migrate-with-backup.js';
 import { RunningSnapshots } from './running-snapshots.js';
+import { DatabaseWrites, guardRepositories } from './database-writes.js';
+import { insertInWorker, QUEUE_WORKER_THRESHOLD } from './queue-insertion.js';
 import { createAssetRepository } from './asset-repository.js';
 import { createAssetSourceRepository } from './asset-source-repository.js';
 import { createAssetTypeRepository } from './asset-type-repository.js';
@@ -38,6 +40,8 @@ export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.m
 
 /** The options of `openWorkspaceDatabase`. */
 export interface OpenWorkspaceDatabaseOptions {
+  /** Built queue worker; large job insertions use a separate connection while main writes wait asynchronously. */
+  queueWorkerUrl?: URL;
   /** The options of the derived data step. */
   derivedData?: DerivedDataOptions;
   /** The options of the backup before pending migrations. */
@@ -117,7 +121,8 @@ interface OpenedDatabase {
 function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
   const { sqlite, database, databaseFilePath, options } = opened;
   const snapshots = new RunningSnapshots();
-  return {
+  const writes = new DatabaseWrites();
+  const repositories = {
     meta: createMetaRepository(database),
     storages: createStorageRepository(database),
     files: createFileRepository(database),
@@ -140,15 +145,53 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
     captionTargets: createCaptionTargetReader(database),
     generations: createGenerationRepository(database),
     prompts: createPromptRepository(database),
+  };
+  configureQueueWorker(repositories, opened, writes);
+  const initialVersion = sqlite.pragma('data_version', { simple: true }) as number;
+  return {
+    ...(options.queueWorkerUrl === undefined ? repositories : guardRepositories(repositories, writes)),
     async ensureDerivedData() {
-      await ensureDerivedData(database, options.derivedData);
+      await writes.run(() => ensureDerivedData(database, options.derivedData));
     },
     changeCount() {
-      return (sqlite.prepare('select total_changes() as n').get() as { n: number }).n;
+      const ownChanges = (sqlite.prepare('select total_changes() as n').get() as { n: number }).n;
+      return ownChanges + (sqlite.pragma('data_version', { simple: true }) as number) - initialVersion;
     },
     snapshot: ({ signal }) => snapshots.track(signal, (combined) => snapshotOf(opened, combined)),
-    close: () => closeAfterSnapshots(sqlite, snapshots),
+    close: () => closeAfterWrites(sqlite, snapshots, writes),
   };
+}
+
+/** @param repositories raw queue methods @param opened connection configuration @param writes shared lock coordinator */
+function configureQueueWorker(
+  repositories: Pick<WorkspaceDatabase, 'jobs' | 'siteCrawls'>,
+  opened: OpenedDatabase,
+  writes: DatabaseWrites,
+): void {
+  const workerUrl = opened.options.queueWorkerUrl;
+  if (workerUrl === undefined) return;
+  const enqueue = repositories.jobs.enqueue;
+  const enqueueDownloads = repositories.siteCrawls.enqueueDownloads;
+  repositories.jobs.enqueue = (request) =>
+    request.jobs.length < QUEUE_WORKER_THRESHOLD
+      ? enqueue(request)
+      : writes.inWorker(() => insertInWorker(workerUrl, { path: opened.databaseFilePath, ...request }));
+  repositories.siteCrawls.enqueueDownloads = (id, jobs, knownUrls, now) =>
+    jobs.length + knownUrls.length < QUEUE_WORKER_THRESHOLD
+      ? enqueueDownloads(id, jobs, knownUrls, now)
+      : writes.inWorker(() =>
+          insertInWorker(workerUrl, { path: opened.databaseFilePath, jobs, now, crawl: { id, knownUrls } }),
+        );
+}
+
+/** @param sqlite connection @param snapshots running snapshots @param writes accepted mutations @returns after every writer and snapshot exited */
+async function closeAfterWrites(
+  sqlite: Database.Database,
+  snapshots: RunningSnapshots,
+  writes: DatabaseWrites,
+): Promise<void> {
+  await writes.close();
+  await closeAfterSnapshots(sqlite, snapshots);
 }
 
 /**

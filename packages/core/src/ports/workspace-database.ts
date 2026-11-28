@@ -127,9 +127,9 @@ export interface WorkspaceDatabase {
    */
   ensureDerivedData(): Promise<void>;
   /**
-   * The number of rows changed through this connection since it was opened; tells whether a backup is due.
+   * A monotonic change marker, including commits through queue workers; tells whether a backup is due.
    *
-   * @returns the count
+   * @returns the marker; reads alone never advance it
    */
   changeCount(): number;
   /**

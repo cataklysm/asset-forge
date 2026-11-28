@@ -42,6 +42,8 @@ export interface CompositionOptions {
    * nothing, so every backup fails as `backup_failed` and no backup can be restored.
    */
   backupWorkerUrl?: URL;
+  /** Built queue insertion worker; keeps large job submissions off the main event loop. */
+  queueWorkerUrl?: URL;
   /** The registry of workspaces; one at `<userData>/settings.json` by default. The host shares it with the handlers. */
   registry?: JsonWorkspaceRegistry;
   /**
@@ -79,7 +81,10 @@ export function createWorkspaceHost(options: CompositionOptions): WorkspaceHost 
     videoProbe: options.videoProbe ?? { measure: async () => null },
     createStorage: (rootPath) => new LocalFileSystemStorage(rootPath),
     openDatabase: async (workspaceId) =>
-      openWorkspaceDatabase(databaseFilePath(userDataPath, workspaceId), migrationsFolder, { check }),
+      openWorkspaceDatabase(databaseFilePath(userDataPath, workspaceId), migrationsFolder, {
+        check,
+        queueWorkerUrl: options.queueWorkerUrl,
+      }),
     deleteDatabase: (workspaceId) => deleteDatabaseDirectory(userDataPath, workspaceId),
     databaseExists: async (workspaceId) => isFile(databaseFilePath(userDataPath, workspaceId)),
     backups: workspaceBackups(userDataPath, registry, check),

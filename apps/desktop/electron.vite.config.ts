@@ -28,6 +28,11 @@ export const BACKUP_CHECK_WORKER_ENTRY = fileURLToPath(
   new URL('../../packages/persistence/src/backup-check-worker.ts', import.meta.url),
 );
 
+/** Queue insertion worker built next to the main entry. */
+export const QUEUE_WORKER_ENTRY = fileURLToPath(
+  new URL('../../packages/persistence/src/queue-worker.ts', import.meta.url),
+);
+
 /** Copies the SQL migrations next to the built main bundle (`out/main/migrations`). */
 function copyMigrations(): Plugin {
   return {
@@ -56,6 +61,7 @@ export default defineConfig(({ command }) => ({
           index: MAIN_ENTRY,
           'preview-worker': PREVIEW_WORKER_ENTRY,
           'backup-check-worker': BACKUP_CHECK_WORKER_ENTRY,
+          'queue-worker': QUEUE_WORKER_ENTRY,
         },
       },
     },
