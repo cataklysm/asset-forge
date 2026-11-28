@@ -27,3 +27,5 @@ export const PROJECT_FILTER_TITLE = 'Assets assigned to this project';
 export function removeProjectFilterLabel(name: string): string {
   return `Remove project ${name}`;
 }
+/** Below the results of a picker when more entries match than are shown. */
+export const MORE_MATCHES = 'More matches — refine the search';

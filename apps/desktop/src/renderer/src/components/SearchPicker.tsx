@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLoad } from '../hooks/useLoad';
+import { MORE_MATCHES } from '../labels';
 import { ALERT, BORDER, INPUT, ITEM_HOVER, MUTED } from '../ui';
 
 // A search field that picks one entry of a list the main process searches: the asset picker, the project picker
@@ -35,6 +36,19 @@ export interface SearchPickerProps<T extends PickerEntry> {
 /** The number of results shown. */
 export const PICKER_RESULTS = 10;
 
+/** The most entries one search asks for. */
+const PICKER_REQUEST_MAX = 200;
+
+/** The offered entries of a picker search. */
+interface PickerResultsState<T extends PickerEntry> {
+  /** The offered entries; null until the first answer. */
+  items: T[] | null;
+  /** More entries match than are offered. */
+  hasMore: boolean;
+  /** The error of the latest request. */
+  error: string | null;
+}
+
 /**
  * The first page of matches of the rested search text: requests wait `SEARCH_DEBOUNCE_MS`, and only the answer of the
  * latest one counts.
@@ -42,21 +56,22 @@ export const PICKER_RESULTS = 10;
  * @param query the text as typed
  * @param search the request
  * @param excludeIds the entries that are never offered
- * @returns the offered entries (null until the first answer) and the error of the latest request
+ * @returns the offered entries (null until the first answer), whether more match, and the error of the latest request
  */
 function usePickerResults<T extends PickerEntry>(
   query: string,
   search: SearchPickerProps<T>['search'],
   excludeIds: readonly string[],
-): { items: T[] | null; error: string | null } {
+): PickerResultsState<T> {
   const term = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
+  // One more than is shown, so that a further match shows that the search should be refined.
   const { data, error } = useLoad(
-    () => search(term, Math.min(200, PICKER_RESULTS + excludeIds.length)),
+    () => search(term, Math.min(PICKER_REQUEST_MAX, PICKER_RESULTS + excludeIds.length + 1)),
     [term, excludeIds.join(',')],
   );
-  if (data === null) return { items: null, error };
-  const items = data.items.filter((entry) => !excludeIds.includes(entry.id)).slice(0, PICKER_RESULTS);
-  return { items, error };
+  if (data === null) return { items: null, hasMore: false, error };
+  const offered = data.items.filter((entry) => !excludeIds.includes(entry.id));
+  return { items: offered.slice(0, PICKER_RESULTS), hasMore: offered.length > PICKER_RESULTS, error };
 }
 
 /**
@@ -87,7 +102,7 @@ export function SearchPicker<T extends PickerEntry>(props: SearchPickerProps<T>)
   const listId = useId();
   // A double activation must not fire the action twice while the first one is still running.
   const inFlight = useRef(false);
-  const { items, error } = usePickerResults(query, props.search, excludeIds);
+  const { items, hasMore, error } = usePickerResults(query, props.search, excludeIds);
   const shown = items ?? [];
   const current = active >= 0 && active < shown.length ? active : -1;
   const expanded = open && items !== null;
@@ -167,6 +182,7 @@ export function SearchPicker<T extends PickerEntry>(props: SearchPickerProps<T>)
         listLabel={props.listLabel}
         emptyText={error === null ? props.emptyText : null}
         items={shown}
+        hasMore={hasMore}
         current={current}
         hidden={!expanded}
         onPick={pick}
@@ -182,6 +198,8 @@ interface PickerResultsProps<T extends PickerEntry> {
   /** Shown when there is no result; null shows nothing. */
   emptyText: string | null;
   items: readonly T[];
+  /** More entries match than are shown. */
+  hasMore: boolean;
   /** The active index, -1 for none. */
   current: number;
   hidden: boolean;
@@ -191,7 +209,7 @@ interface PickerResultsProps<T extends PickerEntry> {
 /**
  * The popup with the results of a picker.
  *
- * @param props the list's id and name, the results, the active one, whether it is hidden and the pick
+ * @param props the list's id and name, the results, whether more match, the active one, whether it is hidden and the pick
  * @returns the popup
  */
 function PickerResults<T extends PickerEntry>(props: PickerResultsProps<T>) {
@@ -219,6 +237,7 @@ function PickerResults<T extends PickerEntry>(props: PickerResultsProps<T>) {
           </li>
         ))}
       </ul>
+      {props.hasMore && <p className={`px-3 py-1.5 ${MUTED}`}>{MORE_MATCHES}</p>}
     </div>
   );
 }

@@ -71,3 +71,29 @@ it('a pick hands on the asset and the excluded ones are never offered', async ()
   await waitFor(() => expect(onPick).toHaveBeenCalledWith(other));
   expect(screen.queryByRole('option', { name: 'Own' })).toBeNull();
 });
+
+/** An `assets:list` answer of `count` matches that honours the asked limit. */
+function matches(count: number) {
+  const all = Array.from({ length: count }, (_, i) => assetSummary({ name: `Asset ${i + 1}` }));
+  return { all, handler: ({ limit }: { limit: number }) => ({ items: all.slice(0, limit), total: all.length }) };
+}
+
+it('shows ten matches and a line that there are more when the search finds more', async () => {
+  const { handler } = matches(15);
+  installFakeApi({ 'assets:list': handler });
+  const user = userEvent.setup();
+  render(<AssetPicker onPick={() => {}} />);
+  await user.click(screen.getByRole('combobox', { name: 'Search assets' }));
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(10));
+  expect(screen.getByText('More matches — refine the search')).toBeTruthy();
+});
+
+it('shows no such line when the matches fit, also when an excluded one is among them', async () => {
+  const { all, handler } = matches(11);
+  installFakeApi({ 'assets:list': handler });
+  const user = userEvent.setup();
+  render(<AssetPicker excludeIds={[all[0]!.id]} onPick={() => {}} />);
+  await user.click(screen.getByRole('combobox', { name: 'Search assets' }));
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(10));
+  expect(screen.queryByText('More matches — refine the search')).toBeNull();
+});
