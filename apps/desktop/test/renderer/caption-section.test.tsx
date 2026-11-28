@@ -189,6 +189,32 @@ it('a file without a caption saves against null', async () => {
   );
 });
 
+it('a failed first read shows Retry beside the alert; Retry reads again and loads the caption', async () => {
+  const user = userEvent.setup();
+  const file = fileRecord();
+  const captions = fakeCaptions({ [file.id]: { caption: aiCaption() } });
+  let fail = true;
+  const api = installFakeApi({
+    'tags:suggest': () => [],
+    ...captions.handlers,
+    'captions:get': (request) => {
+      if (fail) throw fakeError('storage_unreachable');
+      return captions.handlers['captions:get'](request);
+    },
+  });
+  render(<Harness files={[file]} />);
+  expect((await within(section()).findByRole('alert')).textContent).not.toBe('');
+  expect(field().disabled).toBe(true);
+  const retry = within(section()).getByRole('button', { name: 'Retry' });
+
+  fail = false;
+  await user.click(retry);
+  await waitFor(() => expect(field().value).toBe('A red fox in the snow'));
+  expect(within(section()).queryByRole('alert')).toBeNull();
+  expect(within(section()).queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(api.calls.filter((c) => c.channel === 'captions:get')).toHaveLength(2);
+});
+
 it('a save refused as changed keeps the text and shows the message', async () => {
   const user = userEvent.setup();
   const file = fileRecord();

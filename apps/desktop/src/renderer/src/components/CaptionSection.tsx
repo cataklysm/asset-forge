@@ -13,6 +13,7 @@ import {
   COPY_FAILED_MESSAGE,
   COPY_LABEL,
   REVIEW_CAPTION_LABEL,
+  RETRY_LABEL,
   REVIEW_CAPTION_TITLE,
   SAVE_LABEL,
   captionAiTitle,
@@ -81,11 +82,7 @@ export function CaptionSection({ editor, trashed, onGenerate, generateBlocked, o
         disabled={!editor.loaded || editor.saving}
         onChange={(event) => editor.setText(event.target.value)}
       />
-      {error !== null && (
-        <p role="alert" className={ALERT}>
-          {error}
-        </p>
-      )}
+      {error !== null && <CaptionError message={error} onRetry={editor.loaded ? undefined : editor.reload} />}
       <CaptionButtons
         editor={editor}
         trashed={trashed}
@@ -95,6 +92,27 @@ export function CaptionSection({ editor, trashed, onGenerate, generateBlocked, o
         onCopy={copy}
       />
     </section>
+  );
+}
+
+/**
+ * The section's failure text; while nothing is loaded (the first read failed) Retry beside it reads again.
+ *
+ * @param props the text and the retry; absent once a caption is loaded
+ * @returns the alert, with Retry while nothing is loaded
+ */
+function CaptionError({ message, onRetry }: { message: string; onRetry: (() => void) | undefined }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="alert" className={ALERT}>
+        {message}
+      </p>
+      {onRetry !== undefined && (
+        <button type="button" className={BUTTON} onClick={onRetry}>
+          {RETRY_LABEL}
+        </button>
+      )}
+    </div>
   );
 }
 
