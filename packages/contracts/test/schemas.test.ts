@@ -544,6 +544,35 @@ describe('normalizeTagName', () => {
     expect(normalizeTagName('ÄÖ')).toBe('äö');
   });
 
+  it('keeps a zero-width joiner or non-joiner inside a word, so a joined emoji or a Persian word stays intact', () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    const family =
+      String.fromCodePoint(0x1f468) + joiner + String.fromCodePoint(0x1f469) + joiner + String.fromCodePoint(0x1f467);
+    expect(cleanTagText(`family ${family}`)).toBe(`family ${family}`);
+    expect(normalizeTagName(`Family ${family}`)).toBe(`family ${family}`);
+    const persian = `می${nonJoiner}خواهم`;
+    expect(normalizeTagName(persian)).toBe(persian);
+  });
+
+  it('strips joiners at the start and end of the tag and of each word, and every other format character', () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    expect(cleanTagText(`${joiner}${nonJoiner}robot${joiner}`)).toBe('robot');
+    expect(cleanTagText(` ${joiner} robot ${nonJoiner} arm ${joiner}`)).toBe('robot arm');
+    expect(cleanTagText(`robot${joiner} arm`)).toBe('robot arm');
+    expect(cleanTagText(`ro${String.fromCodePoint(0x200b)}${joiner}bot`)).toBe(`ro${joiner}bot`);
+    expect(cleanTagText(`a${String.fromCodePoint(0x202e)}${joiner}\tb`)).toBe('a b');
+  });
+
+  it('a tag made only of joiners stays invalid', () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    expect(normalizeTagName(`${joiner}${nonJoiner}${joiner}`)).toBeNull();
+    expect(normalizeTagName(` ${joiner} ${nonJoiner} `)).toBeNull();
+    expect(cleanTagText(`${joiner}${nonJoiner}`)).toBe('');
+  });
+
   it('removes control and format characters (stored names are cleaned by the derived-data step)', () => {
     // NUL, zero-width space, right-to-left override.
     for (const code of [0x0, 0x200b, 0x202e]) {

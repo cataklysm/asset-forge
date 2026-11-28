@@ -378,6 +378,42 @@ describe('stored tag cleaning', () => {
     ]);
   });
 
+  test('keeps a joiner inside a word and strips one at the edge of a tag or proposal entry', async () => {
+    const joiner = String.fromCodePoint(0x200d);
+    const nonJoiner = String.fromCodePoint(0x200c);
+    await db.assets.insert(asset(1, 'Lantern'));
+    const joined = `ro${joiner}bot`;
+    await tagAsset(uuid(1), joined, `Ro${joiner}bot`, 'manual');
+    await tagAsset(uuid(1), `${nonJoiner}arm${joiner}`, `${nonJoiner}Arm${joiner}`, 'manual');
+    const file = await addFile(uuid(1), 'lantern.png');
+    await db.analyses.propose({
+      fileId: file,
+      sha256: 'a'.repeat(64),
+      provider: 'ollama',
+      model: 'qwen',
+      promptVersion: 1,
+      tags: [
+        { name: joined, displayName: joined },
+        { name: `${joiner}${nonJoiner}`, displayName: `${joiner}${nonJoiner}` },
+        { name: `${joiner}leaf`, displayName: `${joiner}Leaf` },
+      ],
+      promptName: null,
+      createdAt: TS,
+    });
+    setStamp(2);
+
+    await db.ensureDerivedData();
+
+    expect(rows('select name, display_name from tag order by name')).toEqual([
+      { name: 'arm', display_name: 'Arm' },
+      { name: joined, display_name: `Ro${joiner}bot` },
+    ]);
+    expect((await db.analyses.getProposal(file))?.tags).toEqual([
+      { name: joined, displayName: joined },
+      { name: 'leaf', displayName: 'Leaf' },
+    ]);
+  });
+
   test('a current stamp leaves the stored tags alone', async () => {
     await buildDirtyTags();
     setStamp(DERIVED_DATA_VERSION);
