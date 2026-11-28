@@ -1,5 +1,6 @@
 import {
   ANALYZE_FILE_JOB,
+  CAPTION_FILE_JOB,
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   SITE_CRAWL_JOB,
@@ -10,6 +11,7 @@ import {
 import {
   assignUnroutedJobs,
   createAnalyzeFileHandler,
+  createCaptionFileHandler,
   createFileDownloadHandler,
   createImageGenerateHandler,
   errorLogLine,
@@ -433,13 +435,16 @@ interface SchedulerReports {
 }
 
 /**
- * The handlers of one open workspace, including discovery when configured.
+ * The handlers of one open workspace, including discovery when configured. Exported for the registration test.
  *
  * @param dependencies what the handlers run with
  * @param session the open workspace
  * @returns the handlers by job type
  */
-function workspaceHandlers(dependencies: JobHostDependencies, session: WorkspaceSession): Record<string, JobHandler> {
+export function workspaceHandlers(
+  dependencies: JobHostDependencies,
+  session: WorkspaceSession,
+): Record<string, JobHandler> {
   const { feed } = dependencies;
   return {
     ...(dependencies.discovery === undefined
@@ -450,6 +455,12 @@ function workspaceHandlers(dependencies: JobHostDependencies, session: Workspace
       vision: dependencies.vision,
       images: dependencies.images,
       provider: dependencies.provider,
+      effects: feed,
+    }),
+    [CAPTION_FILE_JOB]: createCaptionFileHandler({
+      session,
+      vision: dependencies.vision,
+      images: dependencies.images,
       effects: feed,
     }),
     [IMAGE_GENERATE_JOB]: createImageGenerateHandler({
