@@ -20,7 +20,7 @@ describe('analysis prompt IPC', () => {
       ['image_prompt', 'Default'],
       ['caption', 'Default'],
     ]);
-    expect(listed.lastUsed).toEqual({ tagging: null, imagePrompt: null });
+    expect(listed.lastUsed).toEqual({ tagging: null, imagePrompt: null, caption: null });
 
     const saved = await h.ok('analysisPrompts:save', { purpose: 'tagging', name: 'Mine', text: 'My text', maxTags: 7 });
     expect(saved).toEqual({ id: expect.any(String), purpose: 'tagging', name: 'Mine', text: 'My text', maxTags: 7 });

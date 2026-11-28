@@ -48,7 +48,12 @@ const StoredFileSchema = z.object({
   prompts: z
     .array(AnalysisPromptSchema)
     .refine((prompts) => new Set(prompts.map((prompt) => prompt.id)).size === prompts.length),
-  lastUsed: z.object({ tagging: z.uuid().nullable(), imagePrompt: z.uuid().nullable() }),
+  // `caption` came with the third purpose; a file without it reads as nothing used last. The version stays 1.
+  lastUsed: z.object({
+    tagging: z.uuid().nullable(),
+    imagePrompt: z.uuid().nullable(),
+    caption: z.uuid().nullable().optional(),
+  }),
 });
 
 /** The analysis prompts of the app. */
@@ -137,7 +142,14 @@ class AnalysisPrompts {
   /** @returns every prompt and the ones used last */
   list(): AnalysisPromptList {
     const { prompts } = this.load();
-    return { prompts, lastUsed: { tagging: this.lastUsedId('tagging'), imagePrompt: this.lastUsedId('image_prompt') } };
+    return {
+      prompts,
+      lastUsed: {
+        tagging: this.lastUsedId('tagging'),
+        imagePrompt: this.lastUsedId('image_prompt'),
+        caption: this.lastUsedId('caption'),
+      },
+    };
   }
 
   /**
@@ -337,7 +349,8 @@ class AnalysisPrompts {
  * @returns the key
  */
 function lastUsedKey(purpose: AnalysisPromptPurpose): keyof LastUsed {
-  return purpose === 'tagging' ? 'tagging' : 'imagePrompt';
+  if (purpose === 'tagging') return 'tagging';
+  return purpose === 'caption' ? 'caption' : 'imagePrompt';
 }
 
 /**
@@ -370,5 +383,5 @@ function readStored(path: string): Stored {
 
 /** @returns a state without prompts */
 function empty(): Stored {
-  return { prompts: [], lastUsed: { tagging: null, imagePrompt: null } };
+  return { prompts: [], lastUsed: { tagging: null, imagePrompt: null, caption: null } };
 }

@@ -459,7 +459,11 @@ describe('analysis:enqueue with an analysis prompt', () => {
       });
     }
     expect(await payloads()).toEqual([]);
-    expect((await ok('analysisPrompts:list', {})).lastUsed).toEqual({ tagging: null, imagePrompt: null });
+    expect((await ok('analysisPrompts:list', {})).lastUsed).toEqual({
+      tagging: null,
+      imagePrompt: null,
+      caption: null,
+    });
   });
 
   it('remembers the prompt when nothing was queued', async () => {
