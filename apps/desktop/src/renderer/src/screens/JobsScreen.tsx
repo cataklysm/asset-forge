@@ -13,8 +13,10 @@ import { JobTable, type JobTableProps } from '../components/JobTable';
 import { MoveJobsDialog } from '../components/MoveJobsDialog';
 import { ListRetry } from '../components/PageFailure';
 import { Page } from '../components/Page';
+import { useLiveFiles } from '../hooks/useLiveFiles';
 import { usePagedList } from '../hooks/usePagedList';
 import type { ViewHandle, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
+import { followJobFile, namedFileIds } from '../job-file-link';
 import { useChanges, useJobs } from '../jobs-context';
 import {
   ALL_PROVIDERS,
@@ -35,6 +37,7 @@ import {
   RETRY_FAILED_LABEL,
 } from '../labels';
 import { useProviders } from '../provider-context';
+import { useStudio } from '../studio-session';
 import { loadedIds, type PagedState } from '../paged-list';
 import { failedFirstEntry, focusedIndex, wantedPages, type ShownRows } from '../paged-view';
 import { ALERT, BUTTON, MUTED, SELECT } from '../ui';
@@ -208,6 +211,9 @@ export function JobsScreen() {
   const latest = useRef<LatestList>({ paged, key, listRequest });
   latest.current = { paged, key, listRequest };
   useChanges((changes) => applyChanges(latest, changes));
+  const studio = useStudio();
+  // Read again for every displayed list, so a reload after an action also reads the files again.
+  const liveFiles = useLiveFiles(namedFileIds(paged.state), viewKey);
 
   // A reload keeps the position and the focused row: the table remounts with the new list.
   const lastReload = useRef(reloadToken);
@@ -279,6 +285,10 @@ export function JobsScreen() {
     positionRef: position,
     onCancel: (job: JobView) => void run(() => call('jobs:cancel', { jobId: job.id })),
     onRetryJob: (job: JobView) => void run(() => call('jobs:retry', { jobId: job.id })),
+    fileLink: {
+      isLive: liveFiles.isLive,
+      open: (fileId: string) => void followJobFile(fileId, { liveFiles, openFile: studio.openFile, setError }),
+    },
   };
 
   return (
