@@ -314,6 +314,45 @@ it('Analyse all sends a file filter target with the gallery filters', async () =
   });
 });
 
+it('a run started from the selection and one started by Analyse all are reported in the same place', async () => {
+  const user = userEvent.setup();
+  install({
+    ...ANALYSIS,
+    'analysis:enqueue': () => ({
+      enqueued: 2,
+      skipped: { notFound: 0, notAnalysable: 0, alreadyQueued: 0, alreadyAnalysed: 0 },
+    }),
+  });
+  render(
+    <ProviderSettingsProvider>
+      <AnalysisPromptsProvider>
+        <Harness initial={withFilters({ fileKind: 'image' })} />
+      </AnalysisPromptsProvider>
+    </ProviderSettingsProvider>,
+  );
+  await screen.findByText('File 0.png');
+  await user.click(tile('File 0.png'));
+  await user.keyboard('{Control>}a{/Control}');
+  await screen.findByText('2 selected');
+  await user.click(screen.getByRole('button', { name: 'Analyse' }));
+  await screen.findByRole('dialog', { name: 'Analyse' });
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(false),
+  );
+  await user.click(screen.getByRole('button', { name: 'Start' }));
+  expect(within(await screen.findByRole('status')).getByText('2 queued')).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Analyse all' }));
+  await screen.findByRole('dialog', { name: 'Analyse' });
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(false),
+  );
+  await user.click(screen.getByRole('button', { name: 'Start' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // The second report replaces the first: one strip, not one per dialog tree.
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+});
+
 it('Caption all is blocked while the caption proposal filter is on', async () => {
   const user = userEvent.setup();
   install(ANALYSIS);

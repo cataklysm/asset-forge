@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
-import { enqueueTitle } from '../analysis';
 import { describeError } from '../api';
-import { SelectionAnalysisButtons, useAnalysisDialogs, type AnalysisDialogs } from '../components/AnalysisDialogs';
+import { SelectionAnalysisButtons, type AnalysisDialogs } from '../components/AnalysisDialogs';
 import { AddTagsDialog } from '../components/AssetBatchDialogs';
 import { FileBrowser, type ViewerList } from '../components/FileBrowser';
 import { FileDetailDialog } from '../components/FileDetailDialog';
@@ -31,7 +30,15 @@ import {
 } from './gallery-file-actions';
 
 // The body of the gallery's file view: the matching files of all assets in the file browser, each with a link to its
-// asset, with the selection bar, the file detail dialog and the analysis dialogs. The filters are the gallery's.
+// asset, with the selection bar and the file detail dialog. The filters and the analysis dialogs are the gallery's.
+
+/** What the file view does when the gallery's analysis dialogs change something or leave for the settings. */
+export interface FileViewAnalysisHandlers {
+  /** A proposal was accepted or discarded: the files are read again. */
+  onChanged(): void;
+  /** The settings screen opens: the file detail dialog closes. */
+  onLeave(): void;
+}
 
 /** The props of the file view. */
 interface Props {
@@ -47,6 +54,10 @@ interface Props {
   onOpen(assetId: string): void;
   /** Receives the number of matching files; null while unknown. */
   onTotal(total: number | null): void;
+  /** The gallery's analysis dialogs; the gallery renders them and reports a started run. */
+  analysis: AnalysisDialogs;
+  /** Where the file view hands its handlers for the gallery's analysis dialogs while it is mounted. */
+  analysisHandlers: MutableRefObject<FileViewAnalysisHandlers | null>;
 }
 
 /** What the parts of the file view share. */
@@ -84,6 +95,27 @@ function useKeptPosition(model: Model): void {
 }
 
 /**
+ * Hands the file view's handlers for the gallery's analysis dialogs to the gallery while the view is mounted.
+ *
+ * @param target where the gallery reads them
+ * @param handlers the handlers of this render
+ */
+function useAnalysisHandlers(
+  target: MutableRefObject<FileViewAnalysisHandlers | null>,
+  handlers: FileViewAnalysisHandlers,
+): void {
+  useEffect(() => {
+    target.current = handlers;
+  });
+  useEffect(
+    () => () => {
+      target.current = null;
+    },
+    [target],
+  );
+}
+
+/**
  * The state of the file view and the ways to change it.
  *
  * @param props the screen's props
@@ -100,11 +132,7 @@ function useGalleryFiles(props: Props): Model {
   const acting = useExclusiveGuard();
   const trash = useTrash();
   const reload = () => setReloadToken((token) => token + 1);
-  const analysis = useAnalysisDialogs({
-    onStarted: (counts) => setResult({ title: enqueueTitle(counts), failures: [] }),
-    onChanged: reload,
-    onLeave: () => detail.close(),
-  });
+  useAnalysisHandlers(props.analysisHandlers, { onChanged: reload, onLeave: () => detail.close() });
   // The shell renames the kept selection; the shown file is a copy only this screen holds.
   useRenamed((change) => {
     if (detail.file !== null) detail.update(renameInRecord(detail.file, change));
@@ -115,7 +143,7 @@ function useGalleryFiles(props: Props): Model {
       selection: typeof change === 'function' ? change(current.selection) : change,
     }));
   const model: Model = {
-    ...{ props, containerRef, positionRef, opened, detail, analysis, studio: useStudio() },
+    ...{ props, containerRef, positionRef, opened, detail, analysis: props.analysis, studio: useStudio() },
     ...{ error, result, reloadToken, acting, setSelection, reload, setResult, setError },
     refreshTrash: trash.refresh,
   };
@@ -300,7 +328,7 @@ function GalleryFileBrowser({ model }: { model: Model }) {
  * The gallery's file view.
  *
  * @param props the filters, the kept state and the shell's callbacks
- * @returns the strips, the selection bar, the file list and the dialogs
+ * @returns the strips, the selection bar, the file list and the file detail dialog
  */
 export function GalleryFiles(props: Props) {
   const model = useGalleryFiles(props);
@@ -320,7 +348,6 @@ export function GalleryFiles(props: Props) {
       )}
       <GallerySelectionBar model={model} />
       <GalleryFileBrowser model={model} />
-      {model.analysis.dialogs}
     </div>
   );
 }

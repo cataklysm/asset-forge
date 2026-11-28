@@ -31,7 +31,7 @@ import { findLoaded, PAGE_SIZE } from '../paged-list';
 import { failedFirstEntry } from '../paged-view';
 import { useRenamed, useTags } from '../tags-context';
 import { BUTTON, MUTED } from '../ui';
-import { GalleryFiles } from './GalleryFiles';
+import { GalleryFiles, type FileViewAnalysisHandlers } from './GalleryFiles';
 import { applyFilterChange, fileViewFiltersOf, galleryTarget } from './gallery-filter-change';
 import { renameInSummary } from './summary-rename';
 
@@ -96,8 +96,14 @@ export function AssetsScreen(props: Props) {
   const [view, setView] = useState<AssetView>(() => readView(deviceStorage()));
   const [creating, setCreating] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
-  // The gallery lists assets, not proposals: an accepted or discarded proposal changes nothing here.
-  const analysis = useAnalysisDialogs({ onStarted: (result) => setStarted(enqueueTitle(result)), onChanged: () => {} });
+  // One dialog tree for both views. The asset list shows no proposals: an accepted or discarded proposal changes
+  // nothing there; the file view, while mounted, reads its files again and closes its file dialog for the settings.
+  const fileViewAnalysis = useRef<FileViewAnalysisHandlers | null>(null);
+  const analysis = useAnalysisDialogs({
+    onStarted: (result) => setStarted(enqueueTitle(result)),
+    onChanged: () => fileViewAnalysis.current?.onChanged(),
+    onLeave: () => fileViewAnalysis.current?.onLeave(),
+  });
 
   const types = useLoad(() => call('assetTypes:list', {}), []);
   // The title shows the size of the whole library, independent of the filters.
@@ -325,6 +331,8 @@ export function AssetsScreen(props: Props) {
           onFilesChange={onFilesChange}
           onOpen={onOpen}
           onTotal={setFileTotal}
+          analysis={analysis}
+          analysisHandlers={fileViewAnalysis}
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
