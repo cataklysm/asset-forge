@@ -27,8 +27,9 @@ export function useFileListChanges(scope: FileScope, latest: MutableRefObject<Br
  */
 function followChanges(scope: FileScope, latest: MutableRefObject<BrowserLatest>, changes: Changes): void {
   if (scope.kind === 'trash') return;
-  const { paged: current, key: startedKey, listRequest: request } = latest.current;
-  if (changes.reset || changes.added.some((place) => addsTo(scope, place.assetId))) {
+  const { paged: current, key: startedKey, listRequest: request, props } = latest.current;
+  const acrossAssets = props.acrossAssets !== undefined;
+  if (changes.reset || changes.added.some((place) => addsTo(scope, place.assetId, acrossAssets))) {
     current.refresh();
     return;
   }

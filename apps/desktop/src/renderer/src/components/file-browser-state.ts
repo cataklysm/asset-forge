@@ -67,16 +67,18 @@ export function pageOf(index: number): number {
  *
  * @param scope the scope of the list
  * @param assetId the asset the file was added to; null for the inbox
+ * @param acrossAssets whether the list is the gallery's file view, which lists files of assets only
  * @returns true when the list must show the file
  */
-export function addsTo(scope: FileScope, assetId: string | null): boolean {
+export function addsTo(scope: FileScope, assetId: string | null, acrossAssets: boolean): boolean {
   switch (scope.kind) {
     case 'asset':
       return scope.assetId === assetId;
     case 'inbox':
       return assetId === null;
     case 'all':
-      return true;
+      // The file view lists files of assets only: a file in the inbox can never match.
+      return !acrossAssets || assetId !== null;
     case 'trash':
       return false;
   }
