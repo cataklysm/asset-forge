@@ -18,7 +18,9 @@ export type QueueInsertionResult =
 
 /**
  * Waits for exit as well as the answer, so close/restore never races a worker's open SQLite connection.
- * @param workerUrl built entry @param request captured queue operation @returns inserted job ids
+ * @param workerUrl built entry
+ * @param request captured queue operation
+ * @returns inserted job ids
  */
 export function insertInWorker(workerUrl: URL, request: QueueInsertionRequest): Promise<string[]> {
   return new Promise((resolve, reject) => {
@@ -57,7 +59,12 @@ function queueFailure(): Error {
   return new Error('Could not add jobs to the queue');
 }
 
-/** @param answer worker output @param jobs submitted jobs @returns validated ids @throws Error for failed or invalid output */
+/**
+ * @param answer worker output
+ * @param jobs submitted jobs
+ * @returns validated ids
+ * @throws Error for failed or invalid output
+ */
 function queueAnswer(answer: unknown, jobs: readonly NewJob[]): string[] {
   if (typeof answer !== 'object' || answer === null) throw queueFailure();
   const result = answer as Partial<QueueInsertionResult>;

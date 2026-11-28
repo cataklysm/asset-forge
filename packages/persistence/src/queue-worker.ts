@@ -9,7 +9,8 @@ import { registerSqlFunctions } from './sql-functions.js';
 
 /**
  * Uses existing transactional queue logic over its own connection. It never migrates, sweeps files or opens sessions.
- * @param request trusted persistence request @returns inserted job ids
+ * @param request trusted persistence request
+ * @returns inserted job ids
  */
 async function insert(request: QueueInsertionRequest): Promise<string[]> {
   const sqlite = new Database(request.path, { fileMustExist: true });
@@ -32,7 +33,10 @@ async function insert(request: QueueInsertionRequest): Promise<string[]> {
   }
 }
 
-/** @param request captured operation @returns safe queue result, without raw native errors */
+/**
+ * @param request captured operation
+ * @returns safe queue result, without raw native errors
+ */
 async function answer(request: QueueInsertionRequest): Promise<QueueInsertionResult> {
   try {
     return { ok: true, ids: await insert(request) };

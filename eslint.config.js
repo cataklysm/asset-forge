@@ -113,6 +113,7 @@ export default [
       '.worktrees/**',
       '.superpowers/**',
       '**/out/**',
+      '**/.test-build/**',
       '**/dist/**',
       '**/test/**',
       '**/*.test.{ts,tsx,js,mjs}',

@@ -162,7 +162,11 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
   };
 }
 
-/** @param repositories raw queue methods @param opened connection configuration @param writes shared lock coordinator */
+/**
+ * @param repositories raw queue methods
+ * @param opened connection configuration
+ * @param writes shared lock coordinator
+ */
 function configureQueueWorker(
   repositories: Pick<WorkspaceDatabase, 'jobs' | 'siteCrawls'>,
   opened: OpenedDatabase,
@@ -184,7 +188,12 @@ function configureQueueWorker(
         );
 }
 
-/** @param sqlite connection @param snapshots running snapshots @param writes accepted mutations @returns after every writer and snapshot exited */
+/**
+ * @param sqlite connection
+ * @param snapshots running snapshots
+ * @param writes accepted mutations
+ * @returns after every writer and snapshot exited
+ */
 async function closeAfterWrites(
   sqlite: Database.Database,
   snapshots: RunningSnapshots,

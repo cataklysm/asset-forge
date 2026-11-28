@@ -19,6 +19,8 @@ describe('the backup check worker build input', () => {
   it('includes the existing queue worker source under the runtime queue-worker.js name', async () => {
     await expect(access(QUEUE_WORKER_ENTRY)).resolves.toBeUndefined();
     const resolve = config as unknown as (env: { command: string; mode: string }) => MainInput;
-    expect(resolve({ command: 'build', mode: 'production' }).main?.build?.rolldownOptions?.input?.['queue-worker']).toBe(QUEUE_WORKER_ENTRY);
+    expect(
+      resolve({ command: 'build', mode: 'production' }).main?.build?.rolldownOptions?.input?.['queue-worker'],
+    ).toBe(QUEUE_WORKER_ENTRY);
   });
 });

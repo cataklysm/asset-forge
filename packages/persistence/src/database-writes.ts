@@ -97,17 +97,21 @@ export class DatabaseWrites {
         const method: unknown = Reflect.get(target, property, receiver);
         if (typeof method !== 'function' || READ_METHODS.has(String(property))) return method;
         if (property === 'settle')
-          return (...args: unknown[]) => {
+          return (...parameters: unknown[]) => {
             this.assertSynchronousWrite();
-            return Reflect.apply(method, target, args);
+            return Reflect.apply(method, target, parameters);
           };
-        return (...args: unknown[]) => this.run(() => Reflect.apply(method, target, args));
+        return (...parameters: unknown[]) => this.run(() => Reflect.apply(method, target, parameters));
       },
     });
   }
 }
 
-/** @param repositories workspace repositories @param writes shared write gate @returns guarded repository set */
+/**
+ * @param repositories workspace repositories
+ * @param writes shared write gate
+ * @returns guarded repository set
+ */
 export function guardRepositories<T extends Record<string, object>>(repositories: T, writes: DatabaseWrites): T {
   return Object.fromEntries(
     Object.entries(repositories).map(([name, repository]) => [name, writes.guard(repository)]),
