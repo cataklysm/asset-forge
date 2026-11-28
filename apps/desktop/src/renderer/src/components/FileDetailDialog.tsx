@@ -393,38 +393,72 @@ function DetailHeader({
   return (
     // A plain block: a <header> here would count as the page's banner landmark.
     <div className={`flex shrink-0 items-center gap-4 border-b py-3 pl-5 pr-4 ${BORDER}`}>
-      <h2 title={title} aria-label={title} className={`${SECTION_TITLE} flex min-w-0 flex-1 items-center gap-3`}>
-        <span className="truncate">{file.originalName}</span>
-        {showsProposal(file) && <ProposalMarker />}
-        {captionProposal && <CaptionMarker />}
-        {assetName !== null && (
-          <>
-            <span aria-hidden className={`h-5 shrink-0 border-l ${BORDER}`} />
-            <span className="truncate font-normal">{assetName}</span>
-          </>
-        )}
-      </h2>
-      <div className="flex shrink-0 items-center gap-2">
-        {list !== null && (
-          <>
-            <span className={`mr-2 text-sm tabular-nums ${MUTED}`}>
-              {list.index + 1} / {list.total}
-            </span>
-            <StepButton list={list} direction={-1} className={ICON_BUTTON} fallbackRef={stageRef} />
-            <StepButton list={list} direction={1} className={ICON_BUTTON} fallbackRef={stageRef} />
-          </>
-        )}
-        <button
-          ref={closeRef}
-          type="button"
-          aria-label="Close"
-          title="Close"
-          className={`ml-2 ${ICON_BUTTON}`}
-          onClick={onClose}
-        >
-          <X size={18} aria-hidden />
-        </button>
-      </div>
+      <HeaderTitle file={file} captionProposal={captionProposal} assetName={assetName} title={title} />
+      <HeaderControls list={list} closeRef={closeRef} stageRef={stageRef} onClose={onClose} />
+    </div>
+  );
+}
+
+/**
+ * The header's heading: the file name with the proposal markers and the asset's name.
+ *
+ * @param props the file, the caption marker, the asset's name and the title
+ * @returns the heading
+ */
+function HeaderTitle({
+  file,
+  captionProposal,
+  assetName,
+  title,
+}: Pick<DetailHeaderProps, 'file' | 'captionProposal' | 'assetName' | 'title'>) {
+  return (
+    <h2 title={title} aria-label={title} className={`${SECTION_TITLE} flex min-w-0 flex-1 items-center gap-3`}>
+      <span className="truncate">{file.originalName}</span>
+      {showsProposal(file) && <ProposalMarker />}
+      {captionProposal && <CaptionMarker />}
+      {assetName !== null && (
+        <>
+          <span aria-hidden className={`h-5 shrink-0 border-l ${BORDER}`} />
+          <span className="truncate font-normal">{assetName}</span>
+        </>
+      )}
+    </h2>
+  );
+}
+
+/**
+ * The header's controls: the position in the list, the step buttons and Close.
+ *
+ * @param props the list, the Close and stage refs and the close action
+ * @returns the controls
+ */
+function HeaderControls({
+  list,
+  closeRef,
+  stageRef,
+  onClose,
+}: Pick<DetailHeaderProps, 'list' | 'closeRef' | 'stageRef' | 'onClose'>) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {list !== null && (
+        <>
+          <span className={`mr-2 text-sm tabular-nums ${MUTED}`}>
+            {list.index + 1} / {list.total}
+          </span>
+          <StepButton list={list} direction={-1} className={ICON_BUTTON} fallbackRef={stageRef} />
+          <StepButton list={list} direction={1} className={ICON_BUTTON} fallbackRef={stageRef} />
+        </>
+      )}
+      <button
+        ref={closeRef}
+        type="button"
+        aria-label="Close"
+        title="Close"
+        className={`ml-2 ${ICON_BUTTON}`}
+        onClick={onClose}
+      >
+        <X size={18} aria-hidden />
+      </button>
     </div>
   );
 }
