@@ -137,6 +137,17 @@ describe('caption use cases', () => {
     expect((await errorOf(getCaption(c.session, UNKNOWN_ID))).code).toBe('not_found');
   });
 
+  it('every caption use case answers an unknown file with not_found and the same message', async () => {
+    const c = await captionSetup();
+    const errors = [
+      await errorOf(getCaption(c.session, UNKNOWN_ID)),
+      await errorOf(saveCaption(c.session, { fileId: UNKNOWN_ID, text: 'x', baseUpdatedAt: null })),
+      await errorOf(discardCaptionProposal(c.session, UNKNOWN_ID)),
+      await errorOf(acceptCaptionProposal(c.session, { fileId: UNKNOWN_ID, createdAt: T0 })),
+    ];
+    for (const error of errors) expect(error).toMatchObject({ code: 'not_found', message: 'File not found' });
+  });
+
   it('saveDescribedCaption stores origin ai with the record and deletes the proposal', async () => {
     const c = await captionSetup();
     seedProposal(c, c.fileId);

@@ -38,6 +38,9 @@ export interface KeptCaptionText {
 /** A typed caption that is longer than a caption may be after cleaning. */
 const CAPTION_TOO_LONG_MESSAGE = 'The caption is too long';
 
+/** An unknown file, the same for every caption use case. */
+const FILE_NOT_FOUND_MESSAGE = 'File not found';
+
 /**
  * The file row.
  *
@@ -48,7 +51,7 @@ const CAPTION_TOO_LONG_MESSAGE = 'The caption is too long';
  */
 async function requireFile(session: WorkspaceSession, fileId: string): Promise<FileRecord> {
   const file = await session.database.files.get(fileId);
-  if (file === null) throw new NotFoundError('File not found');
+  if (file === null) throw new NotFoundError(FILE_NOT_FOUND_MESSAGE);
   return file;
 }
 
@@ -197,7 +200,7 @@ export async function saveDescribedCaption(session: WorkspaceSession, kept: Kept
  */
 function refuseGoneFile(outcome: string): void {
   if (outcome === 'trashed') throw new InvalidOperationError(TRASHED_FILE_MESSAGE);
-  if (outcome === 'missing') throw new NotFoundError('File not found');
+  if (outcome === 'missing') throw new NotFoundError(FILE_NOT_FOUND_MESSAGE);
 }
 
 /**
@@ -207,13 +210,14 @@ function refuseGoneFile(outcome: string): void {
  * @param session the open workspace
  * @param request the file and the proposal's creation time
  * @returns the caption view after the accept
- * @throws NotFoundError without a proposal; InvalidOperationError for a trashed file or a proposal other than the
- *   one named
+ * @throws NotFoundError for an unknown file or without a proposal; InvalidOperationError for a trashed file or a
+ *   proposal other than the one named
  */
 export async function acceptCaptionProposal(
   session: WorkspaceSession,
   request: { fileId: string; createdAt: string },
 ): Promise<FileCaption> {
+  await requireFile(session, request.fileId);
   const outcome = await session.database.captions.acceptProposal({
     fileId: request.fileId,
     createdAt: request.createdAt,
