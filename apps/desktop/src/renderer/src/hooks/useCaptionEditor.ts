@@ -16,7 +16,6 @@ import {
   withWritten,
   type CaptionEditorState,
 } from '../caption-editor-state';
-import { useCaptionWritten } from '../caption-written';
 import { useChanges } from '../jobs-context';
 
 // The caption editor of the file detail dialog: reads the caption of the shown file, holds the typed text and saves
@@ -135,16 +134,12 @@ export function useCaptionEditor(file: FileRecord): CaptionEditor {
     if (carries) void readCaption(fileId, effects);
   }, [fileId, carries, effects]);
 
-  // A job that changed the file reads its caption again, but never over unsaved text.
+  // A job, or a write of the owner elsewhere (Save as caption), that changed the file reads its caption again; the
+  // main process names both in the change feed. Never over unsaved text.
   useChanges((changes: Changes) => {
     const current = latest.current;
     if (!carries || current.saving || isDirty(current)) return;
     if (changes.reset || changes.fileIds.includes(fileId)) reload();
-  });
-  // So does a caption written in another dialog (Save as caption), under the same rule.
-  useCaptionWritten((written) => {
-    const current = latest.current;
-    if (written === fileId && carries && !current.saving && !isDirty(current)) reload();
   });
 
   return {

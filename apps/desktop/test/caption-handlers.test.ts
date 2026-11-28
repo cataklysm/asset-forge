@@ -220,6 +220,43 @@ describe('the caption channels', () => {
     });
     expect(vi.mocked(discardCaptionProposal).mock.calls[0]![1]).toBe(fileId);
   });
+
+  it('every owner write names the file in changes:since, a refused one does not', async () => {
+    await openWorkspace();
+    vi.spyOn(h.services.describe, 'kept').mockReturnValue({
+      fileId,
+      text: 'A fox.',
+      providerName: 'Gateway',
+      model: 'm',
+      promptName: 'Default',
+    });
+    const writes: [IpcChannel, unknown][] = [
+      ['captions:save', { fileId, text: 'A fox.', baseUpdatedAt: null }],
+      ['captions:saveDescribed', { fileId }],
+      ['captions:acceptProposal', { fileId, createdAt: '2026-11-28T10:00:00.000Z' }],
+      ['captions:discardProposal', { fileId }],
+    ];
+    for (const [channel, request] of writes) {
+      const { cursor } = await h.ok('changes:since', { cursor: null });
+      expect((await h.call(channel, request)).ok, channel).toBe(true);
+      const changes = await h.ok('changes:since', { cursor });
+      expect(changes.reset, channel).toBe(false);
+      expect(changes.fileIds, channel).toEqual([fileId]);
+    }
+
+    const { cursor } = await h.ok('changes:since', { cursor: null });
+    vi.mocked(saveCaption).mockRejectedValueOnce(new Error('refused'));
+    expect((await h.call('captions:save', { fileId, text: 'A fox.', baseUpdatedAt: null })).ok).toBe(false);
+    expect((await h.ok('changes:since', { cursor })).fileIds).toEqual([]);
+  });
+
+  it('a throwing report never fails the write', async () => {
+    await openWorkspace();
+    vi.spyOn(h.services.jobHost, 'fileChanged').mockImplementation(() => {
+      throw new Error('feed broken');
+    });
+    expect(await h.ok('captions:discardProposal', { fileId })).toEqual(noCaption);
+  });
 });
 
 describe('the job host', () => {

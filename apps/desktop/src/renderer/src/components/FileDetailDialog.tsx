@@ -4,7 +4,7 @@ import type { FileRecord } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { fileMenuItems, showsCaptionProposal, showsProposal, type FileActionContext } from '../file-actions';
 import { DISCARD_CAPTION_QUESTION, DISCARD_LABEL, label } from '../labels';
-import { useCaptionEditor } from '../hooks/useCaptionEditor';
+import { useCaptionEditor, type CaptionEditor } from '../hooks/useCaptionEditor';
 import { formatLabel } from '../media-url';
 import { BORDER, ICON_BUTTON, MUTED, SECTION_TITLE } from '../ui';
 import { exitFullscreen, useFullscreen } from '../hooks/useFullscreen';
@@ -203,6 +203,7 @@ export function FileDetailDialog({
       <div ref={rootRef} className="flex h-full flex-col">
         <DetailHeader
           file={file}
+          captionProposal={showsCaptionProposal(recordWithCaption(file, caption))}
           assetName={asset?.name ?? null}
           title={title}
           list={steps}
@@ -330,6 +331,19 @@ async function changeFileTag(
 }
 
 /**
+ * The shown record with the caption proposal as the caption section last read or wrote it. The list record follows
+ * an owner's Accept or Discard only through the change feed, later, and not at all under a filter it no longer
+ * matches; the header must agree with the section's Review caption at once.
+ *
+ * @param file the shown record
+ * @param caption the caption editor of the file
+ * @returns the record; unchanged while the editor has not read the caption
+ */
+function recordWithCaption(file: FileRecord, caption: CaptionEditor): FileRecord {
+  return caption.loaded ? { ...file, hasCaptionProposal: caption.proposal !== null } : file;
+}
+
+/**
  * The list the dialog steps through, asking before each step that would drop unsaved text.
  *
  * @param list the list of the file browser; null without one
@@ -345,6 +359,8 @@ function guardedList(list: ViewerList | null, leave: (action: () => void) => voi
 interface DetailHeaderProps {
   /** The shown record. */
   file: FileRecord;
+  /** Whether the caption proposal marker shows. */
+  captionProposal: boolean;
   /** The asset's name; null in the inbox. */
   assetName: string | null;
   /** The dialog's title, also the heading's tooltip and name. */
@@ -363,17 +379,27 @@ interface DetailHeaderProps {
  * The header: the file name with the proposal markers and the asset's name, the position in the list, the step
  * buttons and Close.
  *
- * @param props the file, the asset's name, the title, the list, the Close and stage refs and the close action
+ * @param props the file, the caption marker, the asset's name, the title, the list, the Close and stage refs and the
+ *   close action
  * @returns the header
  */
-function DetailHeader({ file, assetName, title, list, closeRef, stageRef, onClose }: DetailHeaderProps) {
+function DetailHeader({
+  file,
+  captionProposal,
+  assetName,
+  title,
+  list,
+  closeRef,
+  stageRef,
+  onClose,
+}: DetailHeaderProps) {
   return (
     // A plain block: a <header> here would count as the page's banner landmark.
     <div className={`flex shrink-0 items-center gap-4 border-b py-3 pl-5 pr-4 ${BORDER}`}>
       <h2 title={title} aria-label={title} className={`${SECTION_TITLE} flex min-w-0 flex-1 items-center gap-3`}>
         <span className="truncate">{file.originalName}</span>
         {showsProposal(file) && <ProposalMarker />}
-        {showsCaptionProposal(file) && <CaptionMarker />}
+        {captionProposal && <CaptionMarker />}
         {assetName !== null && (
           <>
             <span aria-hidden className={`h-5 shrink-0 border-l ${BORDER}`} />

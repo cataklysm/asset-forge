@@ -1,6 +1,5 @@
 import { useRef, useState, type MutableRefObject } from 'react';
 import { call, messageOf } from '../api';
-import { noteCaptionWritten } from '../caption-written';
 import {
   REPLACE_CAPTION_LABEL,
   REPLACE_CAPTION_QUESTION,
@@ -66,8 +65,8 @@ async function guarded(effects: SaveEffects, step: () => Promise<void>): Promise
  */
 async function store(effects: SaveEffects, fileId: string): Promise<void> {
   effects.setConfirming(false);
+  // An open caption section of the file reads it again through the change feed.
   await call('captions:saveDescribed', { fileId });
-  noteCaptionWritten(fileId);
   effects.onSaved();
 }
 

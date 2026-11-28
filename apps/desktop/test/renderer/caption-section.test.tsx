@@ -274,6 +274,25 @@ it('Review caption opens the review; Accept puts the proposal into the field', a
   expect(within(section()).queryByRole('button', { name: 'Review caption' })).toBeNull();
 });
 
+it('Accept/Discard removes the caption marker from the dialog header', async () => {
+  const user = userEvent.setup();
+  const marker = () =>
+    within(screen.getByRole('heading', { level: 2 })).queryByRole('img', { name: 'Caption proposal' });
+  for (const decision of ['Accept', 'Discard']) {
+    // The record keeps saying "proposal"; the list patch may come later or not at all under a filter.
+    const waiting = fileRecord({ hasCaptionProposal: true });
+    install({ [waiting.id]: { caption: manualCaption(), proposal: PROPOSAL } });
+    const { unmount } = render(<Harness files={[waiting]} />);
+    await waitFor(() => expect(field().value).toBe('My own words'));
+    expect(marker()).not.toBeNull();
+    await user.click(within(section()).getByRole('button', { name: 'Review caption' }));
+    const review = await screen.findByRole('dialog', { name: 'Review caption' });
+    await user.click(within(review).getByRole('button', { name: decision }));
+    await waitFor(() => expect(marker(), decision).toBeNull());
+    unmount();
+  }
+});
+
 it('Review caption with unsaved text asks first', async () => {
   const user = userEvent.setup();
   const waiting = fileRecord({ hasCaptionProposal: true });

@@ -59,6 +59,13 @@ export interface JobHost extends JobControl {
   changes(): number;
   /** For the IPC handlers: jobs changed outside the scheduler. */
   changed(): void;
+  /**
+   * For the IPC handlers: the owner changed a file outside the scheduler, so open lists and dialogs update it in
+   * place like after a job's `JobEffects.fileChanged`.
+   *
+   * @param id the file
+   */
+  fileChanged(id: string): void;
   /** What changed since `cursor` in the open workspace; see `ChangeFeed.since`. */
   changesSince(cursor: string | null): Changes;
   /**
@@ -170,6 +177,7 @@ export function createJobHost(dependencies: JobHostDependencies): JobHost {
     cancelAll: () => host.cancelAll(),
     changes: () => dependencies.feed.total(),
     changed: () => host.changed(),
+    fileChanged: (id) => dependencies.feed.fileChanged(id),
     changesSince: (cursor) => dependencies.feed.since(cursor),
     paused: () => host.paused(),
     resume: (lane, classes) => host.resume(lane, classes),

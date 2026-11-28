@@ -49,15 +49,39 @@ export function createCaptionHandlers(dependencies: CaptionHandlerDependencies):
   const { manager, describe } = dependencies;
   return {
     'captions:get': (request) => manager.read((session) => getCaption(session, request.fileId)),
-    'captions:save': (request) => manager.exclusive((session) => saveCaption(session, request)),
+    'captions:save': (request) => ownerWrite(dependencies, request.fileId, (session) => saveCaption(session, request)),
     'captions:saveDescribed': (request) =>
-      manager.exclusive((session) => saveDescribedIn(describe, session, request.fileId)),
-    'captions:acceptProposal': (request) => manager.exclusive((session) => acceptCaptionProposal(session, request)),
+      ownerWrite(dependencies, request.fileId, (session) => saveDescribedIn(describe, session, request.fileId)),
+    'captions:acceptProposal': (request) =>
+      ownerWrite(dependencies, request.fileId, (session) => acceptCaptionProposal(session, request)),
     'captions:discardProposal': (request) =>
-      manager.exclusive((session) => discardCaptionProposal(session, request.fileId)),
+      ownerWrite(dependencies, request.fileId, (session) => discardCaptionProposal(session, request.fileId)),
     'captions:preview': (request) => manager.read((session) => previewIn(dependencies.providers, session, request)),
     'captions:enqueue': (request) => enqueue(dependencies, request),
   };
+}
+
+/**
+ * Runs one write of the owner in the workspace queue and, once it succeeded, names the file in the change feed, so
+ * open lists and the detail dialog update it in place as after a caption job. A refused write names nothing.
+ *
+ * @param dependencies the workspace manager and the job host whose feed takes the file
+ * @param fileId the file the write changes
+ * @param write the write inside the queue
+ * @returns what the write answered
+ */
+async function ownerWrite<T>(
+  dependencies: CaptionHandlerDependencies,
+  fileId: string,
+  write: (session: WorkspaceSession) => Promise<T>,
+): Promise<T> {
+  const result = await dependencies.manager.exclusive(write);
+  try {
+    dependencies.jobs.fileChanged(fileId);
+  } catch {
+    // The feed only drives in-place updates; the write itself succeeded.
+  }
+  return result;
 }
 
 /**
