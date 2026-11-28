@@ -35,12 +35,13 @@ function normalisedTagNames(tagNames: readonly string[] | undefined): string[] {
 
 /**
  * The asset filter as the repository takes it: a search without words and an empty tag list are left out, the tag
- * names are normalised and made unique.
+ * names are normalised and made unique. Shared by the file list and the file filter targets of the analysis and the
+ * captions, so both select the same files.
  *
  * @param asset the asset filter as requested
  * @returns the normalised filter
  */
-function normalisedAssetFilter(asset: FileAssetFilter): FileAssetFilter {
+export function normalisedAssetFilter(asset: FileAssetFilter): FileAssetFilter {
   const { query, tagNames, ...properties } = asset;
   const names = normalisedTagNames(tagNames);
   return {

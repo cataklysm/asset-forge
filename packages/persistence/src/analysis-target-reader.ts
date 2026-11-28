@@ -5,6 +5,7 @@ import {
   type AnalysisTarget,
 } from '@assetforge/contracts';
 import {
+  normalisedAssetFilter,
   tagName,
   type AnalysisFingerprint,
   type AnalysisTargetEntry,
@@ -53,11 +54,11 @@ export function targetWhere(transaction: IndexTransaction, target: AnalysisTarge
     case 'fileFilter': {
       const { tagNames, asset, ...rest } = target.filter;
       const names = normalisedTagNames(tagNames);
-      const assetNames = normalisedTagNames(asset?.tagNames);
       return fileListWhere(transaction, {
         ...rest,
         ...(names !== undefined && { tagNames: names }),
-        ...(asset !== undefined && { asset: { ...asset, ...(assetNames !== undefined && { tagNames: assetNames }) } }),
+        // Normalised by the same rule as the file list, so a target selects the files the list showed.
+        ...(asset !== undefined && { asset: normalisedAssetFilter(asset) }),
       });
     }
     case 'assetFilter':

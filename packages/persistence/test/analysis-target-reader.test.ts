@@ -221,6 +221,18 @@ describe('analysis target reader', () => {
     expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['missing'] } } })).toEqual([]);
   });
 
+  test('the asset filter of a file filter target is normalised like the file list normalises it', async () => {
+    const all = { kind: 'all' } as const;
+    // A search without a word and an empty tag list are left out, as `listFiles` leaves them out.
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { query: ' -- ', tagNames: [] } } })).toEqual(
+      [A_REF, A_CONCEPT, B_REF],
+    );
+    expect(await ids({ kind: 'fileFilter', filter: { scope: all, asset: { tagNames: ['Hero', 'HERO'] } } })).toEqual([
+      A_REF,
+      A_CONCEPT,
+    ]);
+  });
+
   test('a filter tag name that does not normalise is refused like the lists refuse it', async () => {
     const inbox = { kind: 'inbox' } as const;
     for (const name of ['!!!', 'x'.repeat(200)]) {
