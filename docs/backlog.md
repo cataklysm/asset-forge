@@ -337,6 +337,26 @@ Not covered by any automated check (the adapter path for captions is tested only
 - Moving mixed waiting analysis and caption jobs to another provider.
 - The look of the caption marker beside the tag proposal marker.
 
+## Gallery file view
+
+Deferred by design:
+
+- The kind chosen in the gallery is not carried into the Files tab of an opened asset (approach A of the design).
+- Inbox files never appear in the file view; it lists only files that belong to an asset.
+- No grouping by asset, no other sort order than newest import first, and no file view without a kind (the role filter alone keeps the asset tiles).
+- The file menu of this view has no cover and no Detach entry; both are on the asset screen.
+- The search applies to the asset: a word that matches an asset only through one file lists all files of the chosen kind of that asset.
+- The list is ordered by a temporary sort over the matching files (pinned in `query-plans.test.ts`); it was not measured on a workspace with several hundred thousand files.
+
+Not covered by any automated check; the owner checks these by hand:
+
+- Choosing a kind in the gallery shows the files of all assets, and `Any` returns to the asset tiles at their old position.
+- The asset link on a tile, in the table and in the file detail dialog opens the asset, and going back returns to the same file in the list.
+- Previous/Next and the film strip of the viewer run across assets.
+- Type, status, project, search and tags narrow the file list as expected, and the `Caption` and `Proposals` filters appear only in this view.
+- `Analyse all` and `Caption all` over the file view count and queue exactly the listed files.
+- The look of the asset link on a tile.
+
 ## Found while clearing the backlog (2026-11-28)
 
 - Image viewer: the device pixel ratio listener (`useDevicePixelRatio`) is tested only with a fake `matchMedia`; whether Electron fires the resolution query on a monitor move needs a manual check.
