@@ -59,6 +59,8 @@ describe('job contracts', () => {
       provider_timeout: 'The provider did not answer in time',
       provider_unavailable: 'The provider is temporarily unavailable',
       provider_rejected: 'The provider rejected the request',
+      provider_rejected_structured:
+        'The provider rejected the request; it may not support structured output, which can be turned off in the provider settings',
       invalid_response: 'The provider returned an unusable answer',
       file_unavailable: 'The file is not available',
       internal_error: 'The job failed unexpectedly',

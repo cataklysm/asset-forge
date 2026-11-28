@@ -1,4 +1,9 @@
-import { MAX_LISTED_MODELS, ModelNameSchema, type VisionRequestOptions } from '@assetforge/contracts';
+import {
+  MAX_LISTED_MODELS,
+  ModelNameSchema,
+  type JobErrorCode,
+  type VisionRequestOptions,
+} from '@assetforge/contracts';
 import type { VisionProvider } from '@assetforge/core';
 import { createJsonRequester, type JsonRequest } from './json-request.js';
 import { listTimeoutOf } from './list-timeout.js';
@@ -159,18 +164,20 @@ class OpenAiVision {
   }
 
   /**
-   * Tags an image, with `response_format` `json_schema` when structured output is on. A refused format fails like
-   * any other HTTP 400 and is never repeated: an entry whose server has no structured output turns the option off,
-   * and the prompt's JSON format line asks for the answer.
+   * Tags an image, with `response_format` `json_schema` when structured output is on. With it on, an HTTP 400 fails
+   * as `provider_rejected_structured`, whose message points to the option, and is never repeated (the image is not
+   * sent twice): an entry whose server has no structured output turns the option off, and the prompt's JSON format
+   * line asks for the answer.
    *
    * @param request the image, the prompt, the schema, the model and the signal
    * @returns the parsed answer
    */
   analyzeImage({ image, prompt, schema, model, signal }: Parameters<VisionProvider['analyzeImage']>[0]) {
-    const responseFormat = this.structuredOutput
-      ? { response_format: { type: 'json_schema', json_schema: { name: 'tags', strict: true, schema } } }
-      : {};
-    return this.chat({ image, prompt, model, signal }, parseTagging, responseFormat);
+    if (!this.structuredOutput) return this.chat({ image, prompt, model, signal }, parseTagging);
+    const responseFormat = {
+      response_format: { type: 'json_schema', json_schema: { name: 'tags', strict: true, schema } },
+    };
+    return this.chat({ image, prompt, model, signal }, parseTagging, responseFormat, 'provider_rejected_structured');
   }
 
   /**
@@ -199,12 +206,14 @@ class OpenAiVision {
    * @param input the image, the prompt, the model and the signal
    * @param interpret turns the answer's text into the result
    * @param extraOwn further fields of the adapter's own, such as `response_format`
+   * @param badRequestCode the code of an HTTP 400 answer instead of `provider_rejected`
    * @returns the result
    */
   private chat<T>(
     input: ChatInput,
     interpret: (text: string) => T,
     extraOwn: Record<string, unknown> = {},
+    badRequestCode?: JobErrorCode,
   ): Promise<T> {
     const url = `data:image/jpeg;base64,${Buffer.from(input.image).toString('base64')}`;
     // Without structured output no format is sent at all, not even one that `extra` sets.
@@ -213,6 +222,7 @@ class OpenAiVision {
       path: '/chat/completions',
       signal: input.signal,
       timeoutMs: this.timeoutMs,
+      ...(badRequestCode === undefined ? {} : { badRequestCode }),
       // The adapter's own fields come last: `extra` can never change the model, the stream or the format.
       body: composeBody(
         this.fixed,

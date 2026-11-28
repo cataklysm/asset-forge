@@ -30,6 +30,7 @@ describe('createPauseGate', () => {
       'other',
       'invalid_response',
       'provider_rejected',
+      'provider_rejected_structured',
       'file_unavailable',
       'internal_error',
     ] as const) {
