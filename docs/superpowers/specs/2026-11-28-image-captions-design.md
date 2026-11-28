@@ -131,6 +131,8 @@ design round after this one.
   `baseUpdatedAt` is the `updatedAt` of the caption the editor started from (`null` for none); when the stored
   caption differs, nothing is written and the answer is `invalid_operation`, `This caption was changed in the
   meantime`. A file that cannot carry a caption or is in the trash answers `invalid_operation`.
+  The schema takes a raw text of up to 16 000 characters (`CAPTION_RAW_TEXT_MAX`); the rule is `CAPTION_TEXT_MAX` after
+  cleaning, and a longer text answers `validation_failed`, `The caption is too long`.
 - `captions:saveDescribed { fileId }` → the same shape. The main process keeps, in memory, the last text
   `analysis:describe` answered together with its file, provider name, model and prompt name, and this channel stores
   exactly that with the origin `ai`; the renderer never sends a text with a claimed origin. Nothing kept for that
