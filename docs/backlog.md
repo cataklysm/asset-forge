@@ -12,8 +12,8 @@ Small findings in code that is being changed anyway are fixed in the same change
 
 Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each needs a design before a plan.
 
-- **Duplicate check by hash.** The content hash is used to avoid duplicates. Today an import only reports that a file with the same SHA-256 already exists (`duplicateOf`, counted in the inbox's import result) and imports it all the same. Decided by the owner: a duplicate is never skipped (files would be missing and the user would wonder why) but is clearly identifiable, on an import into an asset as well as into the inbox; the check is workspace-wide (the same content may already sit in another asset the owner did not think of searching for); there is a "Find duplicates" action for what already exists; files in the trash do not count. Open for the design: how a duplicate is marked and where the marker stays visible after the import (tile, table, detail dialog, filter), how the other copies are reached from it, what "Find duplicates" shows and which actions it offers, and whether a stored hash index is needed. Order decided by the owner (2026-11-28): after the image captions.
-- **Image captions for LoRA training** (asked for on 2026-11-27). One stored caption per image file, as flowing prose (not a tag list), editable by hand and producible by the vision provider (single and as batch jobs), with manual and AI origin kept apart so a re-analysis never overwrites a hand-written text. Not part of the search index, no trigger word. Image to prompt already produces such a text but does not store it. An export of images with a same-named `.txt` belongs to it. Needs its own design round, which comes next (before the duplicate check).
+- **Duplicate check by hash.** The content hash is used to avoid duplicates. Today an import only reports that a file with the same SHA-256 already exists (`duplicateOf`, counted in the inbox's import result) and imports it all the same. Decided by the owner: a duplicate is never skipped (files would be missing and the user would wonder why) but is clearly identifiable, on an import into an asset as well as into the inbox; the check is workspace-wide (the same content may already sit in another asset the owner did not think of searching for); there is a "Find duplicates" action for what already exists; files in the trash do not count. Open for the design: how a duplicate is marked and where the marker stays visible after the import (tile, table, detail dialog, filter), how the other copies are reached from it, what "Find duplicates" shows and which actions it offers, and whether a stored hash index is needed. Order decided by the owner (2026-11-28): after the image captions and their training-set export.
+- **Training-set export** (the reason for the image captions, asked for on 2026-11-27). Export images together with a same-named `.txt` holding each image's caption, for LoRA training. Open for the design: the unit of an export (a selection, an asset, a project, a file filter), the folder layout, the file naming (and what happens when two exported files share a name), and what happens to files without a caption. Needs its own design round, which comes next (before the duplicate check).
 
 ## Correctness and robustness
 
@@ -316,6 +316,26 @@ Known limits:
 - A full local disk fails a backup as `backup_failed`, not `backup_no_space`: only the target place is checked for free space, not the local snapshot.
 
 Not covered by any automated check: a real NAS/SMB share as the backup place, and quitting with a slow or offline share (the 30 s cap of `BACKUP_QUIT_DEADLINE_MS`); a restore in the real app on a machine without the database (the reinstall case, `workspace_database_missing` on open); the native `Remove anyway` dialog after a failed final backup; the folder picker for the backup place (`backup:changeLocation`) and the one of `Choose folder…` in the restore dialog. The owner checks these by hand.
+
+## Image captions
+
+Deferred by design:
+
+- One caption per file: no several captions per file (per model, training set or language); a file used for two LoRAs with different captioning styles needs its text changed in between.
+- No caption history and no undo.
+- A proposal is shown as two full texts; there is no word-level comparison.
+- `Save as caption` over a manual caption replaces it after the confirmation; there is no way back.
+- No captions for videos.
+- Captions are not in the search index and not a search target.
+
+Not covered by any automated check (the adapter path for captions is tested only against the mock provider); the owner checks these by hand:
+
+- A caption batch against a real vision provider.
+- `Replace existing captions` over a hand-written caption shows a proposal and leaves the text unchanged.
+- The unsaved-text question in the file detail dialog (Previous/Next, the film strip, closing, the actions that open another screen; deleting the file does not ask).
+- `Save as caption` after Image to prompt, with and without an existing caption.
+- Moving mixed waiting analysis and caption jobs to another provider.
+- The look of the caption marker beside the tag proposal marker.
 
 ## Found while clearing the backlog (2026-11-28)
 
