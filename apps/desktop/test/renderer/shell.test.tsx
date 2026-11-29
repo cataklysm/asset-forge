@@ -60,13 +60,14 @@ function shell(
   );
 }
 
-it('shows the name, the path with a title and Workspaces closes', async () => {
+it('keeps the workspace return action in the sidebar and its context in a tooltip without a top header', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
   render(shell({ onClose }));
-  expect(screen.getByRole('heading', { name: 'Studio' })).toBeTruthy();
-  expect(screen.getByTitle('D:/work/studio').textContent).toBe('D:/work/studio');
-  await user.click(screen.getByRole('button', { name: /Workspaces/ }));
+  expect(screen.queryByRole('banner')).toBeNull();
+  const close = within(screen.getByRole('complementary')).getByRole('button', { name: /Workspaces/ });
+  expect(close.getAttribute('title')).toBe('Studio\nD:/work/studio');
+  await user.click(close);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

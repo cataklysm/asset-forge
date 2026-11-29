@@ -34,7 +34,7 @@ import {
   WORKSPACES_BUTTON,
 } from '../labels';
 import { TRAINING_SETS_LABEL } from '../labels/training-sets';
-import { BORDER, BUTTON, FOCUS, MUTED, WARNING, WORKSPACE_TITLE } from '../ui';
+import { BORDER, BUTTON, FOCUS, MUTED, WARNING } from '../ui';
 import { BUSY_TITLE } from './busy-title';
 import { BackupBanner } from './BackupBanner';
 import { PauseBanner } from './PauseBanner';
@@ -56,9 +56,9 @@ export type Section =
 
 /** The props of `AppShell`. */
 interface Props {
-  /** The name of the open workspace, shown as the title. */
+  /** The name of the open workspace, available in the sidebar's return-button tooltip. */
   workspaceName: string;
-  /** The workspace root, shown under the title. */
+  /** The workspace root, available in the same tooltip. */
   rootPath: string;
   /** The section to mark as current; null for none. */
   section: Section | null;
@@ -190,7 +190,7 @@ interface NavLinksProps {
 function NavLinks(props: NavLinksProps) {
   const { section, busy, activeJobs, trashCount, trashAssetCount, trashProjectCount, onNavigate } = props;
   return (
-    <nav aria-label={MAIN_NAV_LABEL} className={`flex w-[200px] shrink-0 flex-col gap-1 border-r p-3 ${BORDER}`}>
+    <nav aria-label={MAIN_NAV_LABEL} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
       {NAV.map(({ section: target, label, icon: Icon }) => {
         const count = navCount(target, activeJobs, trashCount, trashAssetCount, trashProjectCount);
         const name = navName(target, label, count, trashCount, trashAssetCount, trashProjectCount);
@@ -206,7 +206,7 @@ function NavLinks(props: NavLinksProps) {
               event.preventDefault();
               if (!busy) onNavigate(target);
             }}
-            className={`flex h-10 items-center gap-2.5 rounded-control px-3 text-text aria-[current=page]:bg-nav-active aria-disabled:opacity-50 ${
+            className={`flex h-10 shrink-0 items-center gap-2.5 rounded-control px-3 text-text aria-[current=page]:bg-nav-active aria-disabled:opacity-50 ${
               busy ? '' : 'hover:bg-raised'
             } ${FOCUS}`}
           >
@@ -217,45 +217,6 @@ function NavLinks(props: NavLinksProps) {
         );
       })}
     </nav>
-  );
-}
-
-/** The props of `ShellHeader`. */
-interface ShellHeaderProps {
-  workspaceName: string;
-  rootPath: string;
-  busy: boolean;
-  onClose(): void;
-}
-
-/**
- * The header: the workspace name and root, and the way back to the workspaces.
- *
- * @param props the workspace, the busy flag and the close callback
- * @returns the header
- */
-function ShellHeader({ workspaceName, rootPath, busy, onClose }: ShellHeaderProps) {
-  return (
-    <header className={`flex h-[76px] shrink-0 items-center justify-between gap-4 border-b px-6 ${BORDER}`}>
-      <div className="min-w-0">
-        <h1 className={`truncate ${WORKSPACE_TITLE}`}>{workspaceName}</h1>
-        <p title={rootPath} className="truncate text-sm text-accent">
-          {rootPath}
-        </p>
-      </div>
-      <button
-        type="button"
-        className={BUTTON}
-        aria-disabled={busy || undefined}
-        title={busy ? BUSY_TITLE : undefined}
-        onClick={() => {
-          if (!busy) onClose();
-        }}
-      >
-        <ArrowLeft size={16} aria-hidden />
-        {WORKSPACES_BUTTON}
-      </button>
-    </header>
   );
 }
 
@@ -286,7 +247,7 @@ function StorageBanner({ busy, onRetry }: { busy: boolean; onRetry(): void }) {
 }
 
 /**
- * The application frame: header, navigation, the alert region and the page slot.
+ * The application frame: sidebar, the alert region and the full-height page slot.
  *
  * @param props the workspace, the navigation state, the paused lanes and their actions, and the page
  * @returns the frame
@@ -324,18 +285,32 @@ export function AppShell({
 
   return (
     <div className="flex h-screen flex-col bg-bg text-text">
-      <ShellHeader workspaceName={workspaceName} rootPath={rootPath} busy={busy} onClose={onClose} />
-
       <div className="flex min-h-0 flex-1">
-        <NavLinks
-          section={section}
-          busy={busy}
-          activeJobs={activeJobs}
-          trashCount={trashCount}
-          trashAssetCount={trashAssetCount}
-          trashProjectCount={trashProjectCount}
-          onNavigate={onNavigate}
-        />
+        <aside className={`flex min-h-0 w-[200px] shrink-0 flex-col border-r ${BORDER}`}>
+          <NavLinks
+            section={section}
+            busy={busy}
+            activeJobs={activeJobs}
+            trashCount={trashCount}
+            trashAssetCount={trashAssetCount}
+            trashProjectCount={trashProjectCount}
+            onNavigate={onNavigate}
+          />
+          <div className={`shrink-0 border-t p-3 ${BORDER}`}>
+            <button
+              type="button"
+              className={`w-full ${BUTTON}`}
+              aria-disabled={busy || undefined}
+              title={busy ? BUSY_TITLE : `${workspaceName}\n${rootPath}`}
+              onClick={() => {
+                if (!busy) onClose();
+              }}
+            >
+              <ArrowLeft size={16} aria-hidden />
+              {WORKSPACES_BUTTON}
+            </button>
+          </div>
+        </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
           {unreachable && (
