@@ -248,4 +248,48 @@ describe('asset batch trash and operation progress', () => {
       cancelled: false,
     });
   });
+
+  it('cancels a purge while it holds the queue: the asset stays in the trash', async () => {
+    await openWorkspace();
+    const asset = await newAsset('Pump');
+    const paths = [join(base, 'c.png'), join(base, 'd.png')];
+    for (const path of paths) await writeFile(path, path);
+    await ok('files:import', { sourcePaths: paths, target: { assetId: asset.id, role: 'reference' } });
+    await ok('assets:trash', { assetId: asset.id });
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let reached: () => void = () => {};
+    const stalled = new Promise<void>((resolve) => (reached = resolve));
+    const gated: WorkspaceManager = Object.create(manager, {
+      exclusive: {
+        value: <T>(run: (session: WorkspaceSession) => Promise<T>) =>
+          manager.exclusive((session) => {
+            const files = Object.create(session.database.files, {
+              listIdsOfAsset: {
+                value: async (id: string) => {
+                  reached();
+                  await gate;
+                  return session.database.files.listIdsOfAsset(id);
+                },
+              },
+            });
+            return run({ ...session, database: { ...session.database, files } } as WorkspaceSession);
+          }),
+      },
+    });
+    const idle = { cancel: async () => {}, cancelAll: async () => 0, changed: () => {}, wake: () => {} };
+    const trash = createAssetTrashHandlers(gated, idle);
+
+    const purging = trash['assets:purge']({ assetId: asset.id });
+    await stalled;
+    expect(await trash['assets:operationProgress']({})).toMatchObject({ kind: 'purge', assetId: asset.id });
+    expect(await trash['assets:cancelOperation']({})).toEqual({ cancelling: true });
+    release();
+
+    expect(await purging).toEqual({ purged: false, failed: 0, cancelled: true });
+    expect(await trash['assets:operationProgress']({})).toBeNull();
+    const listed = await ok<{ items: { id: string }[] }>('assets:listTrashed', { offset: 0, limit: 10 });
+    expect(listed.items.map((item) => item.id)).toEqual([asset.id]);
+  });
 });
