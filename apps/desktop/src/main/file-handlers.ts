@@ -16,6 +16,7 @@ import {
   restoreFiles,
   trashCount,
   trashedAssetCount,
+  trashedProjectCount,
   trashFiles,
   type FileBatchItem,
   type WorkspaceManager,
@@ -150,12 +151,16 @@ export async function touchingJobs<T>(jobs: Pick<JobHost, 'changed' | 'wake'>, r
  * The numbers of files, of assets and of projects in the trash.
  *
  * @param session the open workspace
- * @returns both counts
+ * @returns the three counts
  */
 async function readTrashSummary(
   session: WorkspaceSession,
 ): Promise<{ count: number; assetCount: number; projectCount: number }> {
-  return { count: await trashCount(session), assetCount: await trashedAssetCount(session), projectCount: 0 };
+  return {
+    count: await trashCount(session),
+    assetCount: await trashedAssetCount(session),
+    projectCount: await trashedProjectCount(session),
+  };
 }
 
 /**

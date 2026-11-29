@@ -5,6 +5,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { outerAssetId } from './asset-filters.js';
 import { assetTagsOf, matchedTagsOf } from './list-tags.js';
 import { qualified } from './qualified.js';
+import { projectIdIsLive } from './project-live.js';
 import { asset, assetWorkflow, assetWorkflowStep, file, projectAsset, workflowStepDefinition } from './schema.js';
 import type { IndexTransaction } from './search-index.js';
 import { existingTags } from './tag-lookup.js';
@@ -108,7 +109,7 @@ export function summaries(
       createdAt: asset.createdAt,
       updatedAt: asset.updatedAt,
       deletedAt: asset.deletedAt,
-      projectCount: sql<number>`(select count(*) from ${projectAsset} where ${qualified(projectAsset, projectAsset.assetId)} = ${outerAssetId})`,
+      projectCount: sql<number>`(select count(*) from ${projectAsset} where ${qualified(projectAsset, projectAsset.assetId)} = ${outerAssetId} and ${projectIdIsLive(qualified(projectAsset, projectAsset.projectId))})`,
       fileCount: sql<number>`(select count(*) from ${file} where ${qualified(file, file.assetId)} = ${outerAssetId})`,
       chosenCover: asset.coverFileId,
     })

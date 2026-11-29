@@ -15,6 +15,7 @@ import {
 import type { JobControl } from './job-types.js';
 import { moveAndCommit } from './journaled-move.js';
 import { assetFilePath, inboxPath } from './paths.js';
+import { purgeTrashedProjects } from './project-trash.js';
 import { TRASHED_ASSET_MESSAGE } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 import { requireReachableStorage } from './storage-reachability.js';
@@ -179,14 +180,15 @@ export function purgeFiles(
 }
 
 /**
- * Purges every file in the trash in chunks, then every asset in the trash with its files. A file whose row is
+ * Purges every file in the trash in chunks, then every asset in the trash with its files, then every project in
+ * the trash. A file whose row is
  * already gone when its turn comes (another purge won the race) counts as neither purged nor failed: it left the
  * trash as asked. Files and assets count alike.
  *
  * @param session the open workspace
  * @param control the job control that stops running jobs of the files
  * @param onFailure called once per file that could not be purged, with its error, so the host can log the code
- * @returns how many files and assets were purged and how many failed
+ * @returns how many files, assets and projects were purged and how many failed
  */
 export async function emptyTrash(
   session: WorkspaceSession,
@@ -205,6 +207,9 @@ export async function emptyTrash(
     result.purged += purge.purgedFiles + (purge.purged ? 1 : 0);
     result.failed += purge.failed + (purge.purged ? 0 : 1);
   }
+  const projects = await purgeTrashedProjects(session);
+  result.purged += projects.purged;
+  result.failed += projects.failed;
   return result;
 }
 

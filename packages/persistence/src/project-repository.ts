@@ -1,26 +1,18 @@
 import type { Project, ProjectList } from '@assetforge/contracts';
 import type { ProjectQuery, ProjectRepository } from '@assetforge/core';
-import { InvalidOperationError } from '@assetforge/core';
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { projectPage } from './project-list.js';
+import { toProject } from './project-rows.js';
+import {
+  countTrashedProjects,
+  listTrashedProjectIds,
+  listTrashedProjects,
+  purgeProject,
+  restoreProject,
+  trashProject,
+} from './project-trash-repository.js';
 import { project } from './schema.js';
-
-/**
- * The project of a row.
- *
- * @param row the project row
- * @returns the project
- */
-const toProject = (row: typeof project.$inferSelect): Project => ({
-  id: row.id,
-  name: row.name,
-  description: row.description,
-  status: row.status,
-  createdAt: row.createdAt,
-  updatedAt: row.updatedAt,
-  deletedAt: row.deletedAt,
-});
 
 /**
  * The project repository over the workspace database.
@@ -34,22 +26,13 @@ export function createProjectRepository(database: BetterSQLite3Database): Projec
     get: (id) => getProject(database, id),
     update: (id, patch) => updateProject(database, id, patch),
     list: (query) => listProjects(database, query),
-    trash: notImplemented,
-    restore: notImplemented,
-    purge: notImplemented,
-    listTrashed: notImplemented,
-    listTrashedIds: notImplemented,
-    countTrashed: notImplemented,
+    trash: (id, deletedAt) => trashProject(database, id, deletedAt),
+    restore: (id, updatedAt) => restoreProject(database, id, updatedAt),
+    purge: (id) => purgeProject(database, id),
+    listTrashed: (page) => listTrashedProjects(database, page),
+    listTrashedIds: () => listTrashedProjectIds(database),
+    countTrashed: () => countTrashedProjects(database),
   };
-}
-
-/**
- * A port method that a later task implements.
- *
- * @returns never; it always rejects
- */
-async function notImplemented(): Promise<never> {
-  throw new InvalidOperationError('Not implemented');
 }
 
 /**

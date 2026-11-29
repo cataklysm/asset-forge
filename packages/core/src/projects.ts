@@ -1,6 +1,7 @@
 import type { Project, ProjectList, ProjectStatus } from '@assetforge/contracts';
 import { NotFoundError } from './errors.js';
 import type { ProjectQuery } from './ports/project-repositories.js';
+import { requireProject } from './require-project.js';
 import type { WorkspaceSession } from './session.js';
 import { tagName } from './tags.js';
 
@@ -36,20 +37,21 @@ export async function createProject(
  * @param id the project
  * @param patch the fields to change
  * @returns the changed project
- * @throws `NotFoundError` for an unknown project
+ * @throws `NotFoundError` for an unknown project; `InvalidOperationError` for one in the trash
  */
 export async function updateProject(
   session: WorkspaceSession,
   id: string,
   patch: { name?: string; description?: string; status?: ProjectStatus },
 ): Promise<Project> {
+  await requireProject(session, id);
   const updated = await session.database.projects.update(id, { ...patch, updatedAt: session.now().toISOString() });
   if (updated === null) throw new NotFoundError(`Project ${id} does not exist`);
   return updated;
 }
 
 /**
- * A project that must exist.
+ * A live project that must exist; one in the trash answers like an unknown one.
  *
  * @param session the open workspace
  * @param id the project
@@ -58,7 +60,7 @@ export async function updateProject(
  */
 export async function getProject(session: WorkspaceSession, id: string): Promise<Project> {
   const project = await session.database.projects.get(id);
-  if (project === null) throw new NotFoundError(`Project ${id} does not exist`);
+  if (project === null || project.deletedAt !== null) throw new NotFoundError(`Project ${id} does not exist`);
   return project;
 }
 
