@@ -3,6 +3,7 @@ export * from './labels/analysis';
 export * from './labels/analysis-dialogs';
 export * from './labels/analysis-prompts';
 export * from './labels/asset-screen';
+export * from './labels/asset-trash';
 export * from './labels/backup';
 export * from './labels/captions';
 export * from './labels/common';

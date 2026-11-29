@@ -385,6 +385,26 @@ describe('job IPC', () => {
     expect(await ok('jobs:retryFailed', {})).toEqual({ retried: 0 });
   });
 
+  it('jobs:retry refuses and jobs:retryFailed skips a download cancelled by the trash of its asset', async () => {
+    await setup();
+    await ok('workspace:create', { name: 'Test', rootPath: join(base, 'workspace') });
+    const types = await ok('assetTypes:list', {});
+    const asset = await ok('assets:create', { name: 'Pump', typeId: types[0]!.id });
+    const urls = ['a', 'b', 'c'].map((n) => `https://example.org/${n}.png`);
+    await ok('files:importUrls', { urls, target: { assetId: asset.id, role: 'reference' } });
+    // Two run per host and hang until aborted; the third waits and goes with the trash.
+    await until((s) => s.running === 2 && s.queued === 1);
+    await ok('assets:trash', { assetId: asset.id });
+    const [cancelled] = (await ok('jobs:list', { ...page, status: 'cancelled' })).items;
+
+    expect(await call('jobs:retry', { jobId: cancelled!.id })).toEqual({
+      ok: false,
+      error: { code: 'invalid_operation', message: 'The file of this job is in the trash' },
+    });
+    expect(await ok('jobs:retryFailed', {})).toEqual({ retried: 0 });
+    expect(await ok('jobs:list', { ...page, status: 'cancelled' })).toMatchObject({ total: 1 });
+  });
+
   it('puts a running job back to queued when another workspace opens', async () => {
     const rejections: unknown[] = [];
     const onRejection = (reason: unknown) => rejections.push(reason);

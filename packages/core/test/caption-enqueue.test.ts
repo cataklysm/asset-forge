@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { CAPTION_FILE_JOB, type AnalysisTarget } from '@assetforge/contracts';
-import { enqueueCaptions, previewCaptions, type EnqueueCaptionRequest } from '../src/index.js';
+import {
+  createAsset,
+  enqueueCaptions,
+  previewCaptions,
+  trashAsset,
+  type EnqueueCaptionRequest,
+  type JobControl,
+} from '../src/index.js';
 import { setup, T0, UNKNOWN_ID, type Setup } from './analysis-setup.js';
 import { connectCaptions } from './memory-captions.js';
+
+/** A job control that cancels nothing. */
+const IDLE_CONTROL: JobControl = {
+  wake() {},
+  async cancel() {},
+  async cancelAll() {
+    return 0;
+  },
+};
 
 const PROVIDER = { id: '11111111-1111-4111-8111-111111111111', name: 'Local' };
 const ALL: AnalysisTarget = { kind: 'fileFilter', filter: { scope: { kind: 'all' } } };
@@ -174,5 +190,24 @@ describe('enqueueCaptions', () => {
       providerName: 'Local',
       prompt: { text: 'Describe this image.' },
     });
+  });
+});
+
+describe('an asset target in the trash', () => {
+  it('is refused by the preview and the enqueue, while an unknown asset still counts nothing', async () => {
+    const c = await captionSetup();
+    const types = await c.db.assetTypes.list();
+    const asset = await createAsset(c.session, { name: 'Pump', typeId: types[0]!.id });
+    await trashAsset(c.session, IDLE_CONTROL, asset.id);
+    const trashed: AnalysisTarget = { kind: 'asset', assetId: asset.id };
+
+    await expect(previewCaptions(c.session, { target: trashed, force: false })).rejects.toThrow(
+      'The asset is in the trash',
+    );
+    await expect(enqueueCaptions(c.session, request(trashed))).rejects.toThrow('The asset is in the trash');
+
+    const unknown: AnalysisTarget = { kind: 'asset', assetId: UNKNOWN_ID };
+    expect((await enqueueCaptions(c.session, request(unknown))).enqueued).toBe(0);
+    expect((await previewCaptions(c.session, { target: unknown, force: false })).toCaption).toBe(0);
   });
 });

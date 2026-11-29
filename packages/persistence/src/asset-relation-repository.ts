@@ -2,6 +2,7 @@ import type { AssetRelationView } from '@assetforge/contracts';
 import type { AssetRelationRepository } from '@assetforge/core';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { assetIsLive } from './asset-live.js';
 import { toAsset } from './asset-rows.js';
 import { asset, assetRelation } from './schema.js';
 
@@ -103,19 +104,22 @@ function relationsInDirection(
 ): AssetRelationView[] {
   const own = direction === 'outgoing' ? assetRelation.fromAssetId : assetRelation.toAssetId;
   const otherId = direction === 'outgoing' ? assetRelation.toAssetId : assetRelation.fromAssetId;
-  return transaction
-    .select({ relation: assetRelation, other: asset })
-    .from(assetRelation)
-    .innerJoin(asset, eq(asset.id, otherId))
-    .where(eq(own, assetId))
-    .orderBy(asc(assetRelation.kind), sql`lower(${asset.name})`, asc(asset.id))
-    .all()
-    .map((row) => ({
-      fromAssetId: row.relation.fromAssetId,
-      toAssetId: row.relation.toAssetId,
-      kind: row.relation.kind,
-      createdAt: row.relation.createdAt,
-      direction,
-      other: toAsset(row.other),
-    }));
+  return (
+    transaction
+      .select({ relation: assetRelation, other: asset })
+      .from(assetRelation)
+      .innerJoin(asset, eq(asset.id, otherId))
+      // A relation to a trashed asset keeps its row but is not listed.
+      .where(and(eq(own, assetId), assetIsLive()))
+      .orderBy(asc(assetRelation.kind), sql`lower(${asset.name})`, asc(asset.id))
+      .all()
+      .map((row) => ({
+        fromAssetId: row.relation.fromAssetId,
+        toAssetId: row.relation.toAssetId,
+        kind: row.relation.kind,
+        createdAt: row.relation.createdAt,
+        direction,
+        other: toAsset(row.other),
+      }))
+  );
 }

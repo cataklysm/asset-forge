@@ -1,6 +1,7 @@
 import type { AssetQuery } from '@assetforge/core';
 import { and, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { assetIsLive } from './asset-live.js';
 import { qualified } from './qualified.js';
 import { asset, assetTag, file, fileTag, projectAsset } from './schema.js';
 import { filterTags } from './tag-lookup.js';
@@ -51,9 +52,9 @@ export const carriesTag = (assetId: SQL, tagId: string): SQL =>
   sql`(${hasAssetTag(assetId, tagId)} or ${hasFileTag(assetId, tagId)})`;
 
 /**
- * The filters of the asset list except the words, against the outer `asset` row, with every column
- * qualified so the condition also holds in a statement that joins other tables. Null when a
- * requested tag does not exist, so nothing can match. Run it in the list's read transaction.
+ * The filters of the asset list except the words, always outside the trash, against the outer `asset` row, with
+ * every column qualified so the condition also holds in a statement that joins other tables. Null when a requested
+ * tag does not exist, so nothing can match. Run it in the list's read transaction.
  *
  * @param transaction the list's read transaction
  * @param query the filters
@@ -63,7 +64,7 @@ export function assetFilter(
   transaction: Pick<BetterSQLite3Database, 'select'>,
   query: Omit<AssetQuery, 'limit' | 'offset' | 'query'>,
 ): { where: SQL | undefined } | null {
-  const conditions: SQL[] = [];
+  const conditions: SQL[] = [assetIsLive()];
   if (query.typeId !== undefined) conditions.push(sql`${qualified(asset, asset.typeId)} = ${query.typeId}`);
   if (query.status !== undefined) conditions.push(sql`${qualified(asset, asset.status)} = ${query.status}`);
   if (query.projectId !== undefined) {

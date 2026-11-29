@@ -79,7 +79,7 @@ afterEach(async () => {
  * @returns the row
  */
 function assetRow(id: string, name: string, typeId: string, status: Asset['status']): Asset {
-  return { id, name, typeId, description: '', status, createdAt: TS, updatedAt: TS };
+  return { id, name, typeId, description: '', status, createdAt: TS, updatedAt: TS, deletedAt: null };
 }
 
 /** Where a test file goes and what state it ends in. */
@@ -290,6 +290,9 @@ describe('the asset name of a file record', () => {
     } finally {
       handle.prepare = prepare;
     }
-    expect(statements.filter((source) => /from "asset"/.test(source)).length).toBe(1);
+    // The list of trashed asset ids (`asset-live.ts`) is part of the live rule, not a read of names.
+    const trashedList = /\(select "asset"\."id" from "asset" where unlikely\("asset"\."deleted_at" is not null\)\)/g;
+    const nameReads = statements.filter((source) => /from "asset"/.test(source.replace(trashedList, '')));
+    expect(nameReads.length).toBe(1);
   });
 });

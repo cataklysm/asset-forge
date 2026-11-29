@@ -127,6 +127,13 @@ export interface FileRepository {
    */
   purge(id: string, purgedAt: string): Promise<boolean>;
   /**
+   * The ids of every row attached to the asset, in any status.
+   *
+   * @param assetId the asset
+   * @returns the file ids
+   */
+  listIdsOfAsset(assetId: string): Promise<string[]>;
+  /**
    * The purged trashed files whose binary may still be on the storage.
    *
    * @returns the ids of purged trashed files whose tombstone is still there, ascending

@@ -72,7 +72,16 @@ async function addFile(f: FileSpec): Promise<void> {
 }
 
 const addAsset = (id: string, name: string) =>
-  db.assets.insert({ id, name, typeId: TYPE_ID, description: '', status: 'draft', createdAt: T0, updatedAt: T0 });
+  db.assets.insert({
+    id,
+    name,
+    typeId: TYPE_ID,
+    description: '',
+    status: 'draft',
+    createdAt: T0,
+    updatedAt: T0,
+    deletedAt: null,
+  });
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'af-targets-'));

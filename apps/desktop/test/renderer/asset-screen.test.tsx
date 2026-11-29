@@ -56,6 +56,7 @@ function assetDetail(p: Partial<AssetDetail> = {}): AssetDetail {
     status: 'draft',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
     coverFileId: null,
     coverIsChosen: false,
     tags: [],
@@ -92,6 +93,7 @@ function relation(assetId: string, otherName: string): AssetRelationView {
     status: 'draft' as const,
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   return { fromAssetId: assetId, toAssetId: other.id, kind: 'uses', createdAt: NOW, direction: 'outgoing', other };
 }
@@ -123,6 +125,7 @@ interface HarnessProps {
   initialTab?: AssetTab;
   onTabChange?(tab: AssetTab): void;
   onBack?(): void;
+  onMissing?(): void;
   onOpenAsset?(id: string): void;
   onOpenProject?(id: string): void;
   onBusyChange?(busy: boolean): void;
@@ -145,6 +148,7 @@ function Harness(props: HarnessProps) {
             setTab(next);
           }}
           onBack={props.onBack ?? (() => {})}
+          onMissing={props.onMissing}
           onOpenAsset={props.onOpenAsset ?? (() => {})}
           onOpenProject={props.onOpenProject ?? (() => {})}
           onBusyChange={props.onBusyChange ?? (() => {})}
@@ -160,6 +164,12 @@ function tile(name: string): HTMLElement {
     .closest<HTMLElement>('[data-index]');
   if (element === null) throw new Error(`no tile for ${name}`);
   return element;
+}
+
+/** The Delete button of the file selection bar, not the one of the asset. */
+function fileSelectionDelete(): HTMLElement {
+  const bar = screen.getByText(/ selected$/).parentElement!;
+  return within(bar).getByRole('button', { name: 'Delete' });
 }
 
 function callsOf<C extends string>(api: ReturnType<typeof install>, channel: C) {
@@ -687,6 +697,18 @@ it('not found shows an alert with the breadcrumb', async () => {
   expect(screen.queryByRole('tablist')).toBeNull();
 });
 
+it('an asset that answers not_found tells the shell it is gone', async () => {
+  const asset = assetDetail();
+  const onMissing = vi.fn();
+  install(asset, {
+    'assets:get': () => {
+      throw fakeError('not_found');
+    },
+  });
+  render(<Harness id={asset.id} onMissing={onMissing} />);
+  await waitFor(() => expect(onMissing).toHaveBeenCalledTimes(1));
+});
+
 it('each tab panel shows its own load error and empty status', async () => {
   const user = userEvent.setup();
   const asset = assetDetail();
@@ -784,6 +806,7 @@ it('relations tab: remove with tooltip and add through the asset picker without 
     status: 'draft' as const,
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   const onOpenAsset = vi.fn();
   const api = install(asset, {
@@ -1265,7 +1288,7 @@ it('Delete in the selection bar sends all selected files including a failed one'
     'files:trashMany': (r) => trashAnswer(holder.files)(r),
   });
   holder.files = [c1, c2, bad];
-  const button = screen.getByRole('button', { name: 'Delete' });
+  const button = fileSelectionDelete();
   expect(button.getAttribute('title')).toBe('Moves the files to the trash');
   // After Detach in the selection bar.
   const bar = button.parentElement!;
@@ -1292,7 +1315,7 @@ it('a partly failing batch shows "1 deleted, 1 failed" and keeps the failed file
   await user.keyboard('{Shift>}');
   await user.click(tile('b.png'));
   await user.keyboard('{/Shift}');
-  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  await user.click(fileSelectionDelete());
   const strip = await screen.findByRole('alert');
   expect(within(strip).getByText('1 deleted, 1 failed')).toBeTruthy();
   expect(strip.textContent).toContain('b.png');
@@ -1313,7 +1336,7 @@ it('pressing Delete twice sends one request', async () => {
   await user.keyboard('{Delete}');
   await user.keyboard('{Delete}');
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [files[0]!.id] }]);
-  expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((fileSelectionDelete() as HTMLButtonElement).disabled).toBe(true);
   pending.resolve(trashAnswer(files)({ fileIds: [files[0]!.id] }));
   await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
   expect(callsOf(api, 'files:trashMany')).toHaveLength(1);
@@ -1364,7 +1387,7 @@ it('the tile menu Delete is disabled while a batch delete runs', async () => {
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
   await user.click(tile('a.png'));
-  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  await user.click(fileSelectionDelete());
   await user.click(within(tile('c.png')).getByRole('button', { name: 'File actions' }));
   for (const name of ['Detach', 'Delete'])
     expect(screen.getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBe('true');

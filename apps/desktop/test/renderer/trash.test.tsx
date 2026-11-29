@@ -338,7 +338,7 @@ it('the Delete key on a selection opens the confirmation', async () => {
 it('the trash count is refreshed after restore and after purge', async () => {
   const user = userEvent.setup();
   const { hero, loose } = files();
-  const api = install([hero, loose], { handlers: { 'trash:summary': () => ({ count: 0 }) } });
+  const api = install([hero, loose], { handlers: { 'trash:summary': () => ({ count: 0, assetCount: 0 }) } });
   render(
     <TrashProvider>
       <Harness />

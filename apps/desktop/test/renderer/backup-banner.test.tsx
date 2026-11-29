@@ -51,7 +51,7 @@ function openShell(state: () => BackupState) {
     'backup:state': state,
     'jobs:summary': () => IDLE,
     'assets:list': () => ({ items: [], total: 0 }),
-    'trash:summary': () => ({ count: 0 }),
+    'trash:summary': () => ({ count: 0, assetCount: 0 }),
     'assetTypes:list': () => [],
     'projects:list': () => ({ items: [], total: 0 }),
   });

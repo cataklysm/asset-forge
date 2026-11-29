@@ -24,6 +24,8 @@ interface RecordMarkers {
   hasCaptionProposal: boolean;
   /** The name of the file's asset; null without one. */
   assetName: string | null;
+  /** Whether the asset of the file is in the trash. */
+  assetTrashed: boolean;
   /** The name of the asset a trashed file left; null otherwise. */
   trashedAssetName: string | null;
 }
@@ -42,6 +44,7 @@ const toRecord = (row: FileRow, tags: TagAssignment[], markers: RecordMarkers): 
   storageId: row.storageId,
   assetId: row.assetId,
   assetName: markers.assetName,
+  assetTrashed: markers.assetTrashed,
   role: row.role,
   originalName: row.originalName,
   relativePath: row.relativePath,
@@ -83,14 +86,15 @@ export function toRecords(reader: FileReader, rows: FileRow[]): FileRecord[] {
   const proposed = proposedFiles(reader, rows);
   const captionOrigins = captionOriginsByFile(reader, rows);
   const captionProposed = captionProposedFiles(reader, rows);
-  const names = assetNames(reader, rows);
+  const assets = assetStates(reader, rows);
   return rows.map((row) =>
     toRecord(row, tags.get(row.id) ?? [], {
       hasProposal: proposed.has(row.id),
       captionOrigin: captionOrigins.get(row.id) ?? null,
       hasCaptionProposal: captionProposed.has(row.id),
-      assetName: row.assetId === null ? null : (names.get(row.assetId) ?? null),
-      trashedAssetName: row.trashedAssetId === null ? null : (names.get(row.trashedAssetId) ?? null),
+      assetName: row.assetId === null ? null : (assets.get(row.assetId)?.name ?? null),
+      assetTrashed: row.assetId === null ? false : (assets.get(row.assetId)?.trashed ?? false),
+      trashedAssetName: row.trashedAssetId === null ? null : (assets.get(row.trashedAssetId)?.name ?? null),
     }),
   );
 }
@@ -195,24 +199,25 @@ function captionProposedFiles(reader: FileReader, rows: FileRow[]): Set<string> 
 }
 
 /**
- * The names of the files' assets and of the assets the trashed files left; read only when there are any.
+ * The names and trash state of the files' assets and of the assets the trashed files left; read only when there are
+ * any.
  *
  * @param reader the database or the caller's transaction
  * @param rows the files
- * @returns the names by asset id; an asset that is gone is missing
+ * @returns the name and trash state by asset id; an asset that is gone is missing
  */
-function assetNames(reader: FileReader, rows: FileRow[]): Map<string, string> {
+function assetStates(reader: FileReader, rows: FileRow[]): Map<string, { name: string; trashed: boolean }> {
   const assetIds = [
     ...new Set(rows.flatMap((row) => [row.assetId, row.trashedAssetId].filter((id): id is string => id !== null))),
   ];
   if (assetIds.length === 0) return new Map();
   return new Map(
     reader
-      .select({ id: asset.id, name: asset.name })
+      .select({ id: asset.id, name: asset.name, deletedAt: asset.deletedAt })
       .from(asset)
       .where(inArray(asset.id, assetIds))
       .all()
-      .map((named) => [named.id, named.name] as const),
+      .map((named) => [named.id, { name: named.name, trashed: named.deletedAt !== null }] as const),
   );
 }
 

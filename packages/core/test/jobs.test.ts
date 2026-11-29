@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JobStatus } from '@assetforge/contracts';
+import { FILE_DOWNLOAD_JOB, type JobStatus } from '@assetforge/contracts';
 import {
   cancelAllJobs,
   cancelJob,
@@ -9,6 +9,7 @@ import {
   JobError,
   listJobs,
   NotFoundError,
+  retryBrowserCheckFailures,
   retryFailedJobs,
   retryJob,
   WorkspaceManager,
@@ -191,6 +192,99 @@ describe('jobs of trashed files', () => {
     await trashForTest(session, [fileId]);
     expect(await retryFailedJobs(session)).toBe(1);
     expect(db.jobs.rows.find((r) => r.id === trashedJob)!.status).toBe('failed');
+  });
+});
+
+describe('downloads into a trashed asset', () => {
+  /**
+   * A failed download refused by a browser check, into the asset or into the inbox.
+   *
+   * @param db the fake database
+   * @param assetId the target asset; null for the inbox
+   * @returns the job id
+   */
+  async function failedDownload(db: InMemoryDatabase, assetId: string | null): Promise<string> {
+    const id = crypto.randomUUID();
+    const target = assetId === null ? null : { assetId, role: 'reference' };
+    await db.jobs.enqueue({
+      jobs: [
+        {
+          id,
+          type: FILE_DOWNLOAD_JOB,
+          resourceClass: 'io',
+          fileId: null,
+          lane: 'gallery.example',
+          payload: { v: 1, url: `https://gallery.example/${id}.png`, target, skipDuplicates: true },
+          dedupeKey: null,
+        },
+      ],
+      now: T0,
+    });
+    Object.assign(
+      db.jobs.rows.find((r) => r.id === id)!,
+      { status: 'failed', errorCode: 'download_browser_check' },
+    );
+    return id;
+  }
+
+  /**
+   * A live asset and a trashed one.
+   *
+   * @param db the fake database
+   * @returns their ids
+   */
+  async function assets(db: InMemoryDatabase): Promise<{ live: string; trashed: string }> {
+    const row = (id: string) => ({
+      id,
+      name: id,
+      typeId: 'type',
+      description: '',
+      status: 'draft' as const,
+      createdAt: T0,
+      updatedAt: T0,
+      deletedAt: null,
+    });
+    const live = crypto.randomUUID();
+    const trashed = crypto.randomUUID();
+    await db.assets.insert(row(live));
+    await db.assets.insert(row(trashed));
+    await db.assets.trash(trashed, T0);
+    return { live, trashed };
+  }
+
+  it('retryJob refuses it with the trash refusal and leaves it failed', async () => {
+    const { db, session } = await setup();
+    const { trashed } = await assets(db);
+    const failed = await failedDownload(db, trashed);
+    const error = await retryJob(session, failed).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(InvalidOperationError);
+    expect((error as Error).message).toBe('The file of this job is in the trash');
+    expect(db.jobs.rows.find((r) => r.id === failed)!.status).toBe('failed');
+  });
+
+  it('retryJob names the trash when the asset is trashed between the check and the retry', async () => {
+    const { db, session } = await setup();
+    const { live } = await assets(db);
+    const failed = await failedDownload(db, live);
+    const retry = db.jobs.retry.bind(db.jobs);
+    db.jobs.retry = async (request) => {
+      await db.assets.trash(live, T0);
+      return retry(request);
+    };
+    await expect(retryJob(session, failed)).rejects.toThrow('The file of this job is in the trash');
+  });
+
+  it('retryFailedJobs and the browser-check requeue skip it and queue the others', async () => {
+    const { db, session } = await setup();
+    const { live, trashed } = await assets(db);
+    const intoTrashed = await failedDownload(db, trashed);
+    await failedDownload(db, live);
+    await failedDownload(db, null);
+    expect(await retryBrowserCheckFailures(session, 'gallery.example')).toBe(2);
+    expect(await retryFailedJobs(session)).toBe(0);
+    expect(db.jobs.rows.find((r) => r.id === intoTrashed)!.status).toBe('failed');
+    await failedDownload(db, live);
+    expect(await retryFailedJobs(session)).toBe(1);
   });
 });
 

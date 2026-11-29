@@ -4,6 +4,7 @@ import { call, describeError } from '../api';
 import { RETRY_LABEL } from '../labels';
 import { ALERT, BUTTON, INPUT, SELECT } from '../ui';
 import { Dialog } from './Dialog';
+import { SameNameHint } from './SameNameHint';
 
 // The dialog that creates an asset.
 
@@ -20,6 +21,8 @@ interface Props {
   onClose(): void;
   /** Receives the new asset's ID. */
   onCreated(id: string): void;
+  /** Opens an existing asset with the same name; the dialog closes. */
+  onOpenExisting(id: string): void;
 }
 
 /**
@@ -28,7 +31,7 @@ interface Props {
  * @param props the open state, the types and the callbacks
  * @returns the dialog
  */
-export function NewAssetDialog({ open, types, typesError, onRetryTypes, onClose, onCreated }: Props) {
+export function NewAssetDialog({ open, types, typesError, onRetryTypes, onClose, onCreated, onOpenExisting }: Props) {
   const [name, setName] = useState('');
   const [typeId, setTypeId] = useState('');
   const [creating, setCreating] = useState(false);
@@ -78,6 +81,13 @@ export function NewAssetDialog({ open, types, typesError, onRetryTypes, onClose,
           className={`w-full ${INPUT}`}
           value={name}
           onChange={(event) => setName(event.target.value)}
+        />
+        <SameNameHint
+          name={name}
+          onOpen={(id) => {
+            close();
+            onOpenExisting(id);
+          }}
         />
         <select
           aria-label="Asset type"

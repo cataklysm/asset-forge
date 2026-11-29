@@ -9,6 +9,7 @@ import {
 } from '@assetforge/contracts';
 import { ANALYSIS_PROMPT_VERSION } from './analysis.js';
 import { InvalidOperationError } from './errors.js';
+import { refuseTrashedTarget } from './require-asset.js';
 import type { NewJob } from './job-types.js';
 import { PREVIEWABLE_MIME_TYPES } from './media-types.js';
 import type { AnalysisFingerprint, AnalysisTargetEntry } from './ports/analysis-repositories.js';
@@ -54,11 +55,13 @@ function fingerprintOf(request: { provider: string; model: string }): AnalysisFi
  * @param session the open workspace
  * @param request the target, the model, the adapter kind and the provider entry
  * @returns the counts
+ * @throws `InvalidOperationError` for an asset target in the trash
  */
 export async function previewAnalysis(
   session: WorkspaceSession,
   request: { target: AnalysisTarget; model: string; provider: string; entry: { id: string; name: string } },
 ): Promise<AnalysisPreview> {
+  await refuseTrashedTarget(session, request.target);
   return session.database.analysisTargets.count({
     target: request.target,
     fingerprint: fingerprintOf(request),
@@ -76,7 +79,7 @@ export async function previewAnalysis(
  * @param session the open workspace
  * @param request the target, the model, the mode, `force`, the adapter kind, the prompt and the provider entry
  * @returns how many jobs were queued and why the other files were skipped
- * @throws `InvalidOperationError` for a proposal of anything but one listed file
+ * @throws `InvalidOperationError` for a proposal of anything but one listed file, or an asset target in the trash
  */
 export async function enqueueAnalysis(
   session: WorkspaceSession,
@@ -86,6 +89,7 @@ export async function enqueueAnalysis(
   if (request.mode === 'propose' && !(target.kind === 'files' && target.fileIds.length === 1)) {
     throw new InvalidOperationError('A tag proposal can only be requested for a single file');
   }
+  await refuseTrashedTarget(session, target);
   const skipAnalysed = request.mode === 'apply' && !request.force;
   const payload = payloadOf(request);
   const fingerprint = fingerprintOf(request);

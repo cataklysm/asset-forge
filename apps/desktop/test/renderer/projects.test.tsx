@@ -612,6 +612,7 @@ function member(projectId: string, name: string): ProjectMember {
     status: 'in_review' as const,
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   return {
     projectId,

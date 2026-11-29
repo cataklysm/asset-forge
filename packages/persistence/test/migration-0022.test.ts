@@ -46,7 +46,7 @@ test('image captions tables', async () => {
   const before = tableSql(path);
   expect(before.has('file_caption')).toBe(false);
 
-  const upgraded = await openWorkspaceDatabase(path, MIGRATIONS_FOLDER);
+  const upgraded = await openWorkspaceDatabase(path, await migrationsUpTo(join(dir, 'after'), 23));
   await upgraded.close();
   const after = tableSql(path);
   expect(after.has('file_caption')).toBe(true);

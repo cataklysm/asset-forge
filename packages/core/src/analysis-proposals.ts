@@ -94,7 +94,7 @@ async function choiceOf(
     return chosenNames(proposal, request.names);
   } catch (error) {
     const file = await session.database.files.get(request.fileId);
-    if (file !== null && file.deletedAt !== null) throw new InvalidOperationError(TRASHED_FILE_MESSAGE);
+    if (file !== null) requireLiveFile(file);
     throw error;
   }
 }

@@ -23,6 +23,8 @@ export const FileRecordSchema = z.object({
   assetId: IdSchema.nullable(),
   /** The name of the file's asset; null for a file without an asset. */
   assetName: z.string().nullable(),
+  /** True while the file's asset is in the trash; false for a file without an asset. */
+  assetTrashed: z.boolean(),
   role: FileRoleSchema.nullable(),
   originalName: z.string(),
   relativePath: z.string(),
@@ -145,8 +147,8 @@ export const EmptyTrashResultSchema = z.object({
 /** The answer of `trash:empty`. */
 export type EmptyTrashResult = z.infer<typeof EmptyTrashResultSchema>;
 
-/** The number of files in the trash. */
-export const TrashSummarySchema = z.object({ count: CountSchema });
+/** The number of files and of assets in the trash. */
+export const TrashSummarySchema = z.object({ count: CountSchema, assetCount: CountSchema });
 /** The answer of `trash:summary`. */
 export type TrashSummary = z.infer<typeof TrashSummarySchema>;
 

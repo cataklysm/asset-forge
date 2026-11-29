@@ -15,4 +15,5 @@ export const toAsset = (row: typeof asset.$inferSelect): Asset => ({
   status: row.status,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
+  deletedAt: row.deletedAt,
 });

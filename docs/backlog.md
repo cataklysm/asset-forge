@@ -26,7 +26,6 @@ Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each ne
 - Preview requests are not cancelled when a tile scrolls away; that needs a cancel signal from the renderer.
 - The session failure memory of the preview service also remembers worker timeouts and crashes (the pool reports every failure as the same `none`/`null`); it now keeps at most `MAX_REMEMBERED_FAILURES` (10 000) keys per memory, the oldest forgotten first.
 - The derived-data rebuild still runs on the main process while a workspace opens (about 1.7 s at 10 000 assets); it yields to the event loop between batches of 500, but each batch blocks it. The step also runs on every new workspace.
-- `asset_search_map` rowids: once assets can be deleted, the FTS row and the map row must be deleted together; otherwise rowid reuse attaches a stale index row to a new asset.
 - `files:assignMany` holds the exclusive workspace queue for the whole batch.
 
 ## IPC and security
@@ -109,7 +108,6 @@ Provider settings (`apps/desktop/src/main/provider-store.ts`):
 
 Deferred by design:
 
-- Assets and projects cannot be deleted.
 - The trash is in the app only, not the operating system's recycle bin.
 
 Found during the build — core and persistence:
@@ -356,6 +354,29 @@ Not covered by any automated check; the owner checks these by hand:
 - Type, status, project, search and tags narrow the file list as expected, and the `Caption` and `Proposals` filters appear only in this view.
 - `Analyse all` and `Caption all` over the file view count and queue exactly the listed files.
 - The look of the asset link on a tile.
+
+## Asset trash and merge
+
+Deferred by design:
+
+- Projects cannot be deleted.
+- No progress and no cancel for a merge or a permanent delete of an asset; both run in the exclusive workspace queue until they end.
+- A merge cannot be undone, merges exactly two live assets and never a trashed one.
+- A trashed asset cannot be opened; the trash shows it as one row without its files.
+- No multi-select and no `Delete` key in the gallery; the same-name hint is not shown while renaming an asset.
+- The stale gallery selection of an asset merged away from the asset screen is cleared, but no renderer test can show it: the focus returns to the opened place and selects what is there, and the merged asset is never served again.
+
+Known gaps:
+
+- A `failed` or `cancelled` download of a merged-away source keeps the source id in its payload; a later retry leaves its file in the inbox.
+- `TrashedAsset.fileCount` counts every attached row whatever its status.
+- No test pins that `WorkspaceShell` clears `selectedId` after a merge from the asset screen.
+
+Not covered by any automated check; the owner checks these by hand:
+
+- Trash and restore of a large asset whose files are on the NAS, with the share reachable and with it unreachable.
+- A merge while the share drops mid-way: the files moved so far stay in the target, the rest in the source, and running the merge again finishes it.
+- A permanent delete of an asset while a generation of one of its files runs: that file is refused and stays, and a later purge finishes.
 
 ## Found while clearing the backlog (2026-11-28)
 

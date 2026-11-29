@@ -10,6 +10,8 @@ export * from './caption-payload.js';
 export * from './asset-cover.js';
 export * from './asset-sources.js';
 export * from './asset-files.js';
+export * from './asset-merge.js';
+export * from './asset-trash.js';
 export type { FileBatchItem } from './file-batch.js';
 export * from './file-list.js';
 export * from './file-move-recovery.js';

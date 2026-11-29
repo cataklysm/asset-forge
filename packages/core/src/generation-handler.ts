@@ -183,6 +183,7 @@ async function readInput(
     file === null ||
     file.status !== 'complete' ||
     file.deletedAt !== null ||
+    file.assetTrashed ||
     file.sha256 !== sha256 ||
     file.sizeBytes === null
   ) {
@@ -364,7 +365,8 @@ async function placeResult(session: WorkspaceSession, sourceId: string, fileId: 
   try {
     const assetId = await resultAssetOf(session, sourceId);
     if (assetId === null) return null;
-    return (await relocateFile(session, fileId, { assetId, role: 'generated' })).assetId;
+    // A source whose asset went to the trash while the request ran still hands its result to that asset.
+    return (await relocateFile(session, fileId, { assetId, role: 'generated' }, { intoTrashedAsset: true })).assetId;
   } catch {
     // Best effort: the linked result stays in the inbox.
     return null;

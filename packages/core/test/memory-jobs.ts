@@ -32,6 +32,11 @@ const cancelledFields = (now: string) => ({
   finishedAt: now,
   updatedAt: now,
 });
+/** The asset id a download payload targets, like `json_extract(payload, '$.target.assetId')`; null for none. */
+export const downloadTargetOf = (payload: unknown): string | null => {
+  const target = (payload as { target?: { assetId?: unknown } | null } | null)?.target;
+  return typeof target?.assetId === 'string' ? target.assetId : null;
+};
 const notExcluded = (excludeLanes: readonly (string | null)[] | undefined) => (r: Job) =>
   !(excludeLanes ?? []).includes(r.lane);
 
@@ -78,12 +83,20 @@ export class InMemoryJobRepository implements JobRepository {
   /**
    * `fileName(id)` supplies the original name of a job's file for `list`. With `fileState`, `enqueue`
    * skips a job whose file is unknown or in the trash and `retry` skips a job whose file is in the
-   * trash, like the SQLite repository; without it every file counts as live.
+   * trash, like the SQLite repository; without it every file counts as live. With `assetTrashed`, `retry` skips a
+   * download into an asset in the trash; without it no asset counts as trashed.
    */
   constructor(
     private readonly fileName: (fileId: string) => string | null = () => null,
     private readonly fileState: (fileId: string) => 'live' | 'trashed' | 'unknown' = () => 'live',
+    private readonly assetTrashed: (assetId: string) => boolean = () => false,
   ) {}
+
+  /** True for a download whose payload targets an asset in the trash, like `notIntoTrashedAsset`. */
+  private intoTrashedAsset(row: Job): boolean {
+    const target = row.type === FILE_DOWNLOAD_JOB ? downloadTargetOf(row.payload) : null;
+    return target !== null && this.assetTrashed(target);
+  }
 
   private keyHeld(dedupeKey: string): boolean {
     return this.rows.some((r) => r.dedupeKey === dedupeKey && isActive(r.status));
@@ -337,6 +350,7 @@ export class InMemoryJobRepository implements JobRepository {
       .filter((r) => (id === undefined || r.id === id) && (r.status === 'failed' || r.status === 'cancelled'))
       .filter((r) => !(excludeTypes ?? []).includes(r.type))
       .filter((r) => r.fileId === null || this.fileState(r.fileId) !== 'trashed')
+      .filter((r) => !this.intoTrashedAsset(r))
       .sort((a, b) => oldestFirst(b, a));
     let n = 0;
     for (const row of candidates) {
@@ -390,6 +404,13 @@ export class InMemoryJobRepository implements JobRepository {
       }),
     );
     return { items, total: matching.length };
+  }
+
+  async waitingDownloadsOfAsset(assetId: string): Promise<Job[]> {
+    return this.rows
+      .filter((r) => r.type === FILE_DOWNLOAD_JOB && isWaiting(r.status) && downloadTargetOf(r.payload) === assetId)
+      .sort(oldestFirst)
+      .map((r) => structuredClone(r));
   }
 
   async waitingByLane(

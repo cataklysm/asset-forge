@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AssetListFilterSchema } from './analysis';
+import { AssetMergeResultSchema, AssetNameMatchesSchema } from './asset-trash';
 import {
   AssetDetailSchema,
   AssetListSchema,
@@ -82,6 +83,16 @@ export const assetChannels = {
   'assets:openSource': {
     request: z.object({ assetId: IdSchema, sourceId: IdSchema }),
     response: z.null(),
+  },
+  /** Moves the files of one live asset into another and deletes the source. */
+  'assets:merge': {
+    request: z.object({ sourceId: IdSchema, targetId: IdSchema }),
+    response: AssetMergeResultSchema,
+  },
+  /** The live assets whose name equals the typed one, for the same-name hint. */
+  'assets:findByName': {
+    request: z.object({ name: z.string().max(200) }),
+    response: AssetNameMatchesSchema,
   },
   'relations:list': {
     request: z.object({ assetId: IdSchema }),

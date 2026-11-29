@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { TrashSummary } from '@assetforge/contracts';
 import { call } from './api';
 
 // The trash count shown in the navigation, loaded once and again after every change to the trash.
@@ -7,12 +8,14 @@ import { call } from './api';
 export interface TrashState {
   /** The number of files in the trash; null until the first answer. */
   count: number | null;
+  /** The number of assets in the trash; null until the first answer. */
+  assetCount: number | null;
   /** Loads the count again (after a delete, restore or purge). */
   refresh(): void;
 }
 
 /** Outside a provider: no count, and a refresh that does nothing. */
-const INERT: TrashState = { count: null, refresh: () => {} };
+const INERT: TrashState = { count: null, assetCount: null, refresh: () => {} };
 
 const TrashContext = createContext<TrashState>(INERT);
 
@@ -35,10 +38,10 @@ interface SummaryLoader {
  * the last count and is not reported; it is tried again after `TRASH_SUMMARY_RETRY_MS`, at most
  * `TRASH_SUMMARY_RETRIES` times in a row.
  *
- * @param setCount receives every answered count
+ * @param setCounts receives every answered pair of counts
  * @returns the loader
  */
-function createSummaryLoader(setCount: (count: number) => void): SummaryLoader {
+function createSummaryLoader(setCounts: (summary: TrashSummary) => void): SummaryLoader {
   let disposed = false;
   let inFlight = false;
   let again = false;
@@ -60,7 +63,7 @@ function createSummaryLoader(setCount: (count: number) => void): SummaryLoader {
       .then(
         (summary) => {
           failures = 0;
-          if (!disposed) setCount(summary.count);
+          if (!disposed) setCounts(summary);
         },
         // The last count stays; the request is tried again a few times.
         () => {
@@ -90,11 +93,11 @@ function createSummaryLoader(setCount: (count: number) => void): SummaryLoader {
  * @returns the provider
  */
 export function TrashProvider({ children }: { children: ReactNode }) {
-  const [count, setCount] = useState<number | null>(null);
+  const [counts, setCounts] = useState<TrashSummary | null>(null);
   const control = useRef<SummaryLoader | null>(null);
 
   useEffect(() => {
-    const loader = createSummaryLoader(setCount);
+    const loader = createSummaryLoader(setCounts);
     control.current = loader;
     loader.load();
     return () => {
@@ -104,7 +107,10 @@ export function TrashProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(() => control.current?.load(), []);
-  const value = useMemo<TrashState>(() => ({ count, refresh }), [count, refresh]);
+  const value = useMemo<TrashState>(
+    () => ({ count: counts?.count ?? null, assetCount: counts?.assetCount ?? null, refresh }),
+    [counts, refresh],
+  );
   return <TrashContext.Provider value={value}>{children}</TrashContext.Provider>;
 }
 

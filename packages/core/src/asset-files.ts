@@ -5,7 +5,7 @@ import { resolvePendingFileMove } from './file-move-recovery.js';
 import { requireLiveFile } from './file-trash.js';
 import { moveAndCommit } from './journaled-move.js';
 import { assetFilePath, inboxPath } from './paths.js';
-import { requireAsset } from './require-asset.js';
+import { requireAsset, requireStoredAsset } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 
 /** Where a file is placed: its relative path, and its asset and role (both null in the inbox). */
@@ -25,21 +25,25 @@ interface Placement {
  * @param session the open workspace
  * @param fileId the file to place
  * @param target the asset and role; null for the inbox
+ * @param options `intoTrashedAsset` lets the target asset be in the trash: only for the generation and download
+ *   handlers placing the result of work that was already running when the asset went to the trash; no channel sets it
  * @returns the file as placed
  * @throws NotFoundError for an unknown file or asset, InvalidOperationError for a file in the trash, one not
- *   completely imported, or one whose binary could not be moved; whatever ends the resolve of an open move row
+ *   completely imported, one whose binary could not be moved, or a target asset in the trash; whatever ends the
+ *   resolve of an open move row
  */
 export async function relocateFile(
   session: WorkspaceSession,
   fileId: string,
   target: FileTarget | null,
+  options: { intoTrashedAsset?: boolean } = {},
 ): Promise<FileRecord> {
   // A row left by a commit and a resolve that both failed would refuse the new move until the next open.
   await resolvePendingFileMove(
     { storage: session.storage, files: session.database.files, fileMoves: session.database.fileMoves },
     fileId,
   );
-  const file = await requirePlaceableFile(session, fileId, target);
+  const file = await requirePlaceableFile(session, fileId, target, options.intoTrashedAsset === true);
   const placement = placementOf(file, target);
   if (placement.relativePath === file.relativePath) {
     if (placement.assetId === file.assetId && placement.role === file.role) return file;
@@ -54,14 +58,16 @@ export async function relocateFile(
  * @param session the open workspace
  * @param fileId the file to place
  * @param target the asset and role; null for the inbox
+ * @param intoTrashedAsset whether the target asset may be in the trash
  * @returns the file as it is now
- * @throws NotFoundError for an unknown file or asset, InvalidOperationError for a file in the trash or one not
- *   completely imported
+ * @throws NotFoundError for an unknown file or asset, InvalidOperationError for a file in the trash, one not
+ *   completely imported, or a target asset in the trash without `intoTrashedAsset`
  */
 async function requirePlaceableFile(
   session: WorkspaceSession,
   fileId: string,
   target: FileTarget | null,
+  intoTrashedAsset: boolean,
 ): Promise<FileRecord> {
   const file = await session.database.files.get(fileId);
   if (file === null) throw new NotFoundError(`File ${fileId} does not exist`);
@@ -69,7 +75,9 @@ async function requirePlaceableFile(
   if (file.status !== 'complete') {
     throw new InvalidOperationError(`File ${fileId} is not completely imported`);
   }
-  if (target !== null) await requireAsset(session, target.assetId);
+  if (target === null) return file;
+  if (intoTrashedAsset) await requireStoredAsset(session, target.assetId);
+  else await requireAsset(session, target.assetId);
   return file;
 }
 

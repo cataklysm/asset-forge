@@ -109,8 +109,15 @@ export function cleanAnalysisTags(answer: unknown, limit: number): { name: strin
  * Whether a file can be analysed.
  *
  * @param file the file
- * @returns true when it is complete, not in the trash, of a previewable MIME type and with a checksum
+ * @returns true when it is complete, neither in the trash nor of an asset in the trash, of a previewable MIME type
+ *   and with a checksum
  */
 export function isAnalysable(file: FileRecord): boolean {
-  return file.status === 'complete' && file.deletedAt === null && isPreviewable(file.mimeType) && file.sha256 !== null;
+  return (
+    file.status === 'complete' &&
+    file.deletedAt === null &&
+    !file.assetTrashed &&
+    isPreviewable(file.mimeType) &&
+    file.sha256 !== null
+  );
 }

@@ -70,3 +70,13 @@ export const ROLE_DIRS: Record<FileRole, string> = {
 export function assetFilePath(assetId: string, role: FileRole, fileId: string, originalName: string): string {
   return `assets/${assetId}/${ROLE_DIRS[role]}/${fileId}_${sanitizeFileName(originalName)}`;
 }
+
+/**
+ * The directory that holds the files of an asset.
+ *
+ * @param assetId the asset
+ * @returns the workspace-relative path
+ */
+export function assetDirectoryPath(assetId: string): string {
+  return `assets/${assetId}`;
+}

@@ -938,3 +938,45 @@ it('Caption in the Selection column opens the caption start dialog for the selec
   await waitFor(() => expect(captionPreviewOf(api)).toBeDefined());
   expect(captionPreviewOf(api)).toMatchObject({ target: { kind: 'asset', assetId: oak.id } });
 });
+
+it('merging the selected asset from the Selection column drops the selection and opens the target', async () => {
+  const user = userEvent.setup();
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id, fileCount: 2 });
+  const pine = assetSummary({ name: 'Pine', typeId: TYPE.id });
+  const onOpen = vi.fn();
+  const states: AssetListState[] = [];
+  install({
+    'assets:list': listOf([oak, pine]),
+    'assets:merge': () => ({ merged: true, moved: 2, failed: 0 }),
+  });
+  render(<Harness onOpen={onOpen} onState={(next) => states.push(next)} />);
+  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(within(selectionColumn()).getByRole('button', { name: 'Merge into…' }));
+  const dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('combobox'));
+  await user.click(await screen.findByRole('option', { name: /Pine/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith(pine.id));
+  expect(states.at(-1)?.selectedId).toBeNull();
+  expect(within(selectionColumn()).queryByText('Oak tree')).toBeNull();
+});
+
+it('a failed delete from the Selection column shows its message on a row of its own and keeps the selection', async () => {
+  const user = userEvent.setup();
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
+  install({
+    'assets:list': listOf([oak]),
+    'assets:trash': () => {
+      throw fakeError('invalid_operation', 'The asset is in the trash');
+    },
+  });
+  render(<Harness />);
+  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(within(selectionColumn()).getByRole('button', { name: 'Delete' }));
+  const alert = await within(selectionColumn()).findByRole('alert');
+  expect(alert.textContent).toBe('The asset is in the trash');
+  // The buttons sit in a wrapping row, so `basis-full` puts the line below them.
+  expect(alert.className).toContain('basis-full');
+  expect(alert.parentElement?.className).toContain('flex-wrap');
+  expect(within(selectionColumn()).getByText('Oak tree')).toBeTruthy();
+});

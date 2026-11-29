@@ -109,7 +109,8 @@ export async function getWorkflow(session: WorkspaceSession, assetId: string): P
  * @param stepId the step
  * @param patch the new state and/or notes
  * @returns the whole workflow
- * @throws `NotFoundError` for an unknown step, `InvalidOperationError` for skipping a mandatory step
+ * @throws `NotFoundError` for an unknown step, `InvalidOperationError` for skipping a mandatory step or a step of an
+ *   asset in the trash
  */
 export async function updateWorkflowStep(
   session: WorkspaceSession,
@@ -118,6 +119,7 @@ export async function updateWorkflowStep(
 ): Promise<AssetWorkflow> {
   const context = await session.database.assetWorkflows.getStepContext(stepId);
   if (context === null) throw new NotFoundError(`Workflow step ${stepId} does not exist`);
+  await requireAsset(session, context.assetId);
   if (patch.state === 'skipped' && context.mandatory) {
     throw new InvalidOperationError('A mandatory step cannot be skipped');
   }

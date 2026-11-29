@@ -107,6 +107,7 @@ export function summaries(
       status: asset.status,
       createdAt: asset.createdAt,
       updatedAt: asset.updatedAt,
+      deletedAt: asset.deletedAt,
       projectCount: sql<number>`(select count(*) from ${projectAsset} where ${qualified(projectAsset, projectAsset.assetId)} = ${outerAssetId})`,
       fileCount: sql<number>`(select count(*) from ${file} where ${qualified(file, file.assetId)} = ${outerAssetId})`,
       chosenCover: asset.coverFileId,

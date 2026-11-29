@@ -19,6 +19,16 @@ import { qualified } from './qualified.js';
 import { asset, file } from './schema.js';
 import { reindexAsset, type IndexTransaction } from './search-index.js';
 import { tagsOfAsset } from './tag-repository.js';
+import { mergeAssets } from './asset-merge.js';
+import {
+  countTrashedAssets,
+  findAssetsByName,
+  listTrashedAssetIds,
+  listTrashedAssets,
+  purgeAsset,
+  restoreAsset,
+  trashAsset,
+} from './asset-trash-repository.js';
 
 /** The query of an asset list. */
 type AssetListQuery = Parameters<AssetRepository['list']>[0];
@@ -39,6 +49,14 @@ export function createAssetRepository(database: BetterSQLite3Database): AssetRep
     getCover: (assetId) => getCover(database, assetId),
     getDetail: (assetId) => getDetail(database, assetId),
     setCover: (assetId, fileId, updatedAt) => setCover(database, assetId, fileId, updatedAt),
+    trash: (id, deletedAt) => trashAsset(database, id, deletedAt),
+    restore: (id, updatedAt) => restoreAsset(database, id, updatedAt),
+    purge: (id) => purgeAsset(database, id),
+    listTrashed: (page) => listTrashedAssets(database, page),
+    listTrashedIds: () => listTrashedAssetIds(database),
+    countTrashed: () => countTrashedAssets(database),
+    findByName: (name, limit) => findAssetsByName(database, name, limit),
+    merge: (input) => mergeAssets(database, input),
   };
 }
 

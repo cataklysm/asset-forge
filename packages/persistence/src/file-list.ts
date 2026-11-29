@@ -3,6 +3,7 @@ import { foldSearchWord, PREVIEWABLE_MIME_TYPES, searchWords, type FileQuery } f
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { hasAssetTag } from './asset-filters.js';
+import { fileAssetNotTrashed } from './asset-live.js';
 import { matchingAssetIds } from './asset-search.js';
 import { qualified } from './qualified.js';
 import { file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
@@ -17,12 +18,12 @@ type ListTransaction = Pick<BetterSQLite3Database, 'select'>;
 type FileListFilter = Omit<FileQuery, 'limit' | 'offset'>;
 
 /**
- * Not in the trash. The unary `+` keeps `file_deleted_at_idx` out of the plan: nearly every row is
- * live, and without statistics SQLite would otherwise prefer it to the scope's `asset_id` key.
+ * Not in the trash and not attached to a trashed asset. The unary `+` keeps `file_deleted_at_idx` out of the plan:
+ * nearly every row is live, and without statistics SQLite would otherwise prefer it to the scope's `asset_id` key.
  *
  * @returns the condition
  */
-export const live = () => sql`+${qualified(file, file.deletedAt)} is null`;
+export const live = () => sql`(+${qualified(file, file.deletedAt)} is null and ${fileAssetNotTrashed()})`;
 
 /**
  * In the trash. `unlikely` tells the planner that few rows are, so `file_deleted_at_idx` drives the
@@ -33,8 +34,8 @@ export const live = () => sql`+${qualified(file, file.deletedAt)} is null`;
 export const trashed = () => sql`unlikely(${qualified(file, file.deletedAt)} is not null)`;
 
 /**
- * The scope condition. A trashed file has no asset (the repositories keep that invariant), so the
- * asset scope excludes it without a condition; every scope that reads files without an asset does not.
+ * The scope condition. A trashed file has no asset (the repositories keep that invariant), so the trash scope never
+ * lists a file of a trashed asset; every other scope carries the live rule, which also hides those files.
  *
  * @param scope the scope
  * @returns the condition
@@ -46,7 +47,7 @@ function scopeMatches(scope: FileScope) {
     case 'inbox':
       return and(isNull(file.assetId), live());
     case 'asset':
-      return eq(file.assetId, scope.assetId);
+      return and(eq(file.assetId, scope.assetId), live());
     case 'trash':
       return trashed();
   }
