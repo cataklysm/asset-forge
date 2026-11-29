@@ -13,3 +13,4 @@ export * from './schema/captions.js';
 export * from './schema/generations.js';
 export * from './schema/site-crawls.js';
 export * from './schema/training-sets.js';
+export * from './schema/duplicates.js';

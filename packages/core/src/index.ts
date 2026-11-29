@@ -101,3 +101,4 @@ export * from './robots-reader.js';
 export * from './site-crawl.js';
 export { buildSiteCandidates, selectedSiteUrls, type SiteCandidateSelection } from './site-candidate-filter.js';
 export * from './duplicate-groups.js';
+export type { DuplicateRepository } from './ports/duplicate-repository.js';

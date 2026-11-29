@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from 'node:fs';
+import { createDuplicateRepository } from './duplicate-repository.js';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BackupError, type WorkspaceDatabase } from '@assetforge/core';
@@ -41,6 +42,8 @@ export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.m
 
 /** The options of `openWorkspaceDatabase`. */
 export interface OpenWorkspaceDatabaseOptions {
+  /** Read-only duplicate matching worker. */
+  duplicateWorkerUrl?: URL;
   /** Built queue worker; large job insertions use a separate connection while main writes wait asynchronously. */
   queueWorkerUrl?: URL;
   /** The options of the derived data step. */
@@ -147,6 +150,7 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
     generations: createGenerationRepository(database),
     prompts: createPromptRepository(database),
     trainingSets: createTrainingSetRepository(database),
+    duplicates: createDuplicateRepository(sqlite, databaseFilePath, options.duplicateWorkerUrl),
   };
   configureQueueWorker(repositories, opened, writes);
   const initialVersion = sqlite.pragma('data_version', { simple: true }) as number;
@@ -160,7 +164,10 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
       return ownChanges + (sqlite.pragma('data_version', { simple: true }) as number) - initialVersion;
     },
     snapshot: ({ signal }) => snapshots.track(signal, (combined) => snapshotOf(opened, combined)),
-    close: () => closeAfterWrites(sqlite, snapshots, writes),
+    close: async () => {
+      await repositories.duplicates.dispose();
+      await closeAfterWrites(sqlite, snapshots, writes);
+    },
   };
 }
 

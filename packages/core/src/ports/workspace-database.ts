@@ -124,6 +124,8 @@ export interface WorkspaceDatabase {
   prompts: PromptRepository;
   /** The training sets and their members. */
   trainingSets: TrainingSetRepository;
+  /** Visual signatures and duplicate review state. */
+  duplicates: DuplicateRepository;
   /**
    * Recomputes derived data (file kinds, the search index) unless the stored stamp is current;
    * the stamp is written last, so an interrupted run is redone on the next open.
@@ -146,3 +148,4 @@ export interface WorkspaceDatabase {
   /** Closes the database. */
   close(): Promise<void>;
 }
+import type { DuplicateRepository } from './duplicate-repository.js';

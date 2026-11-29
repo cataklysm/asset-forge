@@ -42,7 +42,9 @@ export async function openFixture(): Promise<Fixture> {
   let db: WorkspaceDatabase;
   let handle: Database.Database;
   try {
-    db = await openWorkspaceDatabase(join(dir, 'ws.db'), MIGRATIONS_FOLDER);
+    db = await openWorkspaceDatabase(join(dir, 'ws.db'), MIGRATIONS_FOLDER, {
+      duplicateWorkerUrl: new URL('../.test-build/duplicate-search-worker.mjs', import.meta.url),
+    });
     handle = pragma.mock.contexts[0] as Database.Database;
   } finally {
     pragma.mockRestore();

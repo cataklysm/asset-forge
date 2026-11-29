@@ -2075,6 +2075,18 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly captions = new InMemoryCaptions();
   readonly captionTargets = new InMemoryCaptionTargets();
   readonly prompts = new InMemoryPromptRepository(this.tags);
+  readonly duplicates: import('../src/ports/duplicate-repository.js').DuplicateRepository = {
+    prepare: async () => 0,
+    pending: async () => [],
+    put: async () => {},
+    stats: async () => ({ total: 0, indexed: 0, pending: 0, unavailable: 0, paused: false, revision: 0 }),
+    setPaused: async () => {},
+    retryUnavailable: async () => {},
+    ignore: async () => {},
+    search: async () => ({ items: [], total: 0 }),
+    group: async () => ({ items: [], total: 0, reference: null }),
+    dispose: async () => {},
+  };
   readonly trainingSets = new InMemoryTrainingSets({
     records: this.files.records,
     captionedIds: () => new Set(this.captions.captions.keys()),
