@@ -190,8 +190,16 @@ describe('site profile schemas', () => {
     expect(SiteCrawlResultSchema.safeParse({ ...result, truncated: 'other' }).success).toBe(false);
     const urls = Array.from({ length: 20_000 }, (_, index) => `https://example.com/${index}.jpg`);
     expect(SiteCrawlResultSchema.safeParse({ ...result, files: urls }).success).toBe(true);
-    expect(ipcContract['sites:import'].request.safeParse({ crawlId: uuid, selectedUrls: urls, includeExistingUrls: urls }).success).toBe(true);
-    expect(ipcContract['sites:import'].request.safeParse({ crawlId: uuid, selectedUrls: [...urls, 'https://example.com/one-more.jpg'] }).success).toBe(false);
+    expect(
+      ipcContract['sites:import'].request.safeParse({ crawlId: uuid, selectedUrls: urls, includeExistingUrls: urls })
+        .success,
+    ).toBe(true);
+    expect(
+      ipcContract['sites:import'].request.safeParse({
+        crawlId: uuid,
+        selectedUrls: [...urls, 'https://example.com/one-more.jpg'],
+      }).success,
+    ).toBe(false);
     expect(SiteCrawlProgressSchema.safeParse({ pages: 1, files: 2, cancelling: false }).success).toBe(true);
   });
 

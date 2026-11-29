@@ -1,4 +1,4 @@
-import type { SiteCrawlProblemReason } from '@assetforge/contracts';
+import { SITE_MAX_FILES, SITE_MAX_PAGES, type SiteCrawlProblemReason } from '@assetforge/contracts';
 
 /** The import from a gallery through a site profile (SiteImportDialog) and its entry buttons. */
 export const SITE_IMPORT_LABEL = 'Import from site';
@@ -22,9 +22,9 @@ export const MIN_SIZE_TITLE = 'In KB; smaller files are not kept';
 export const URL_CONTAINS_LABEL = 'URL contains';
 export const URL_CONTAINS_TITLE = 'A file address must contain this text, regardless of case';
 export const MAX_PAGES_LABEL = 'Max. pages';
-export const MAX_PAGES_TITLE = 'Gallery pages read at most';
+export const MAX_PAGES_TITLE = `Gallery pages read at most (${SITE_MAX_PAGES.min}–${SITE_MAX_PAGES.max})`;
 export const MAX_FILES_LABEL = 'Max. files';
-export const MAX_FILES_TITLE = 'Files found at most';
+export const MAX_FILES_TITLE = `File URLs found at most (${SITE_MAX_FILES.min}–${SITE_MAX_FILES.max})`;
 export const SAVE_SITE_PROFILE_TITLE = 'Saves the profile';
 export const DELETE_SITE_PROFILE_TITLE = 'Deletes the profile and its login; asks first';
 export const LOG_IN_LABEL = 'Log in';

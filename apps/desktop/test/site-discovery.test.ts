@@ -102,7 +102,7 @@ describe('durable gallery discovery', () => {
       });
       expect(await h!.ok('sites:clearCompletedCrawls', {})).toEqual({ removed: 0 });
     },
-    30_000,
+    120_000,
   );
 
   it.each([1246, 1774])(

@@ -11,9 +11,9 @@ export const SITE_XPATH_MAX = 1000;
 /** The longest `urlContains` text of a profile. */
 export const SITE_URL_CONTAINS_MAX = 200;
 /** Gallery pages one crawl may load. */
-export const SITE_MAX_PAGES = { min: 1, max: 200, default: 20 };
+export const SITE_MAX_PAGES = { min: 1, max: 1000, default: 20 };
 /** File URLs one crawl may answer. */
-export const SITE_MAX_FILES = { min: 1, max: 5000, default: 1000 };
+export const SITE_MAX_FILES = { min: 1, max: 20_000, default: 1000 };
 /** Independent browser pages used to resolve gallery details. */
 export const SITE_DETAIL_CONCURRENCY = { min: 1, max: 6, default: 3 };
 /** Minimum interval between page-request starts for a site, in milliseconds. */

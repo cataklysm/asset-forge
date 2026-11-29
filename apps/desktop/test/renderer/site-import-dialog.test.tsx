@@ -143,7 +143,9 @@ it('saves 1000-page / 20000-file profiles and refuses either limit plus one', as
   await retype(user, 'Max. files', '20000');
   expect(button('Save').disabled).toBe(false);
   await user.click(button('Save'));
-  await waitFor(() => expect(requests(api, 'sites:save')[0]).toMatchObject({ id: saved.id, maxPages: 1000, maxFiles: 20000 }));
+  await waitFor(() =>
+    expect(requests(api, 'sites:save')[0]).toMatchObject({ id: saved.id, maxPages: 1000, maxFiles: 20000 }),
+  );
   await retype(user, 'Max. pages', '1001');
   expect(button('Save').disabled).toBe(true);
   await retype(user, 'Max. pages', '1000');

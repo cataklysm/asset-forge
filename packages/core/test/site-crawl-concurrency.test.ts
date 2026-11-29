@@ -196,4 +196,61 @@ describe('bounded detail-page extraction', () => {
     expect(parseSiteCrawlCheckpoint(null)).toBeNull();
     expect(parseSiteCrawlCheckpoint({ answer: {}, pendingPages: ['file:///private'] })).toBeNull();
   });
+
+  it('reads 1000 gallery pages and 20000 files without loading page 1001', async () => {
+    const opened: string[] = [];
+    const result = await crawlSite(
+      {
+        robots: async () => ({ kind: 'none' }),
+        wait: async () => {},
+        pages: {
+          async load(url) {
+            opened.push(url);
+            const page = Number(new URL(url).searchParams.get('page'));
+            return loaded(url, {
+              thumbnails: Array.from({ length: 20 }, (_, index) => `/images/${page}-${index}.jpg`),
+              pagination: [`/gallery?page=${page + 1}`],
+            });
+          },
+        },
+      },
+      {
+        profile: { ...profile, file: '', pagination: '//a/@href', maxPages: 1000, maxFiles: 20_000, requestGapMs: 0 },
+        url: `${origin}/gallery?page=1`,
+        signal: new AbortController().signal,
+      },
+    );
+    expect(opened).toHaveLength(1000);
+    expect(opened.at(-1)).toBe(`${origin}/gallery?page=1000`);
+    expect(result).toMatchObject({ pages: 1000, truncated: 'pages', cancelled: false });
+    expect(result.files).toHaveLength(20_000);
+    expect(result.files.at(-1)).toBe(`${origin}/images/1000-19.jpg`);
+  });
+
+  it('caps a large gallery at 20000 files and restores its complete checkpoint', async () => {
+    let checkpoint: SiteCrawlCheckpoint | undefined;
+    const result = await crawlSite(
+      {
+        robots: async () => ({ kind: 'none' }),
+        wait: async () => {},
+        pages: {
+          load: async (url) =>
+            loaded(url, { thumbnails: Array.from({ length: 20_001 }, (_, index) => `/images/${index}.jpg`) }),
+        },
+      },
+      {
+        profile: { ...profile, file: '', maxFiles: 20_000, requestGapMs: 0 },
+        url: `${origin}/gallery`,
+        signal: new AbortController().signal,
+        onCheckpoint: (state) => {
+          checkpoint = state;
+        },
+      },
+    );
+    expect(result).toMatchObject({ truncated: 'files', cancelled: false });
+    expect(result.files).toHaveLength(20_000);
+    const restored = parseSiteCrawlCheckpoint(JSON.parse(JSON.stringify(checkpoint)));
+    expect(restored?.answer.files).toEqual(result.files);
+    expect(restored?.sourcePages[`${origin}/images/19999.jpg`]).toBe(`${origin}/gallery`);
+  });
 });

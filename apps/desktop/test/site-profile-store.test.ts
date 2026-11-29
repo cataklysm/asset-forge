@@ -65,6 +65,14 @@ describe('site profile store', () => {
     expect(store().get(created.id)).toEqual(saved);
   });
 
+  it('retains the maximum page and file limits when reopening saved profiles', () => {
+    const s = store();
+    const previous = s.save(input());
+    const maximum = s.save(input({ name: 'Large gallery', maxPages: 1000, maxFiles: 20_000 }));
+    expect(store().list()).toEqual([previous, maximum]);
+    expect(store().get(maximum.id)).toEqual(maximum);
+  });
+
   it('refuses a creation without a usable web address', () => {
     const s = store();
     for (const url of [
