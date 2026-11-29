@@ -2,8 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { FileRecord, IpcRequest } from '@assetforge/contracts';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { NO_FILE_FILTERS } from '../../src/renderer/src/list-state';
+import type { View } from '../../src/renderer/src/nav';
+import { FileDeleteProvider } from '../../src/renderer/src/file-delete-context';
+import { ToastProvider } from '../../src/renderer/src/toast-context';
 import { TrashScreen, type TrashListState } from '../../src/renderer/src/screens/TrashScreen';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { TrashProvider } from '../../src/renderer/src/trash-context';
@@ -66,18 +69,22 @@ function callsOf(api: ReturnType<typeof install>, channel: string) {
   return api.calls.filter((c) => c.channel === channel).map((c) => c.request);
 }
 
-function Harness(props: { onState?(s: TrashListState): void }) {
+function Harness(props: { onState?(s: TrashListState): void; onNavigate?(view: View): void }) {
   const [state, setState] = useState(INITIAL);
   return (
-    <div className="flex h-[800px] flex-col">
-      <TrashScreen
-        state={state}
-        onStateChange={(next) => {
-          props.onState?.(next);
-          setState(next);
-        }}
-      />
-    </div>
+    <ToastProvider>
+      <FileDeleteProvider onNavigate={(view) => props.onNavigate?.(view)}>
+        <div className="flex h-[800px] flex-col">
+          <TrashScreen
+            state={state}
+            onStateChange={(next) => {
+              props.onState?.(next);
+              setState(next);
+            }}
+          />
+        </div>
+      </FileDeleteProvider>
+    </ToastProvider>
   );
 }
 
@@ -217,6 +224,63 @@ it('Empty trash asks with the total and calls trash:empty', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('Empty trash runs in the background and ends with a toast that opens the trash', async () => {
+  const user = userEvent.setup();
+  const { hero, loose } = files();
+  const held = deferred<void>();
+  let items = [hero, loose];
+  install(items, {
+    handlers: {
+      'files:list': (r: ListRequest) => pageOf(items.slice(r.offset, r.offset + r.limit), items.length),
+      'trash:empty': async () => {
+        await held.promise;
+        items = [];
+        return { purged: 2, failed: 0 };
+      },
+    },
+  });
+  const onNavigate = vi.fn();
+  render(<Harness onNavigate={onNavigate} />);
+  await waitFor(() => expect(title()).toBe('Trash2'));
+  await user.click(screen.getByRole('button', { name: 'Empty trash' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 2 files permanently?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
+  // The screen is free at once; a second empty cannot start while the first runs.
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const empty = screen.getByRole('button', { name: 'Empty trash' }) as HTMLButtonElement;
+  expect(empty.disabled).toBe(true);
+  expect(empty.getAttribute('title')).toBe('The trash is being emptied');
+  expect(screen.getByText('hero.png')).toBeTruthy();
+  await act(async () => held.resolve());
+  const toast = await screen.findByRole('button', { name: 'Trash emptied: 2 deleted' });
+  expect(toast.getAttribute('title')).toBe('Opens the trash');
+  expect(await screen.findByText('Trash is empty')).toBeTruthy();
+  await user.click(toast);
+  expect(onNavigate).toHaveBeenCalledWith({ name: 'trash' });
+});
+
+it('a failed Empty trash ends with a failure toast', async () => {
+  const user = userEvent.setup();
+  const { hero } = files();
+  install([hero], {
+    handlers: {
+      'trash:empty': () => {
+        throw fakeError('invalid_operation', 'Storage is not reachable');
+      },
+    },
+  });
+  render(<Harness />);
+  await waitFor(() => expect(title()).toBe('Trash1'));
+  await user.click(screen.getByRole('button', { name: 'Empty trash' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 1 file permanently?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('Trash not emptied: Storage is not reachable');
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Empty trash' }) as HTMLButtonElement).disabled).toBe(false),
+  );
+});
+
 it('the Empty trash confirmation follows a count reload that answers while it is open', async () => {
   const user = userEvent.setup();
   const { hero, loose, third } = files();
@@ -297,7 +361,8 @@ it('Empty trash reports failures by count only', async () => {
   await user.click(screen.getByRole('button', { name: 'Empty trash' }));
   const dialog = await screen.findByRole('dialog', { name: 'Delete 2 files permanently?' });
   await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
-  expect(await screen.findByText('1 deleted, 1 failed')).toBeTruthy();
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('Trash emptied: 1 deleted, 1 failed');
 });
 
 it('Empty trash is disabled for an empty trash', async () => {

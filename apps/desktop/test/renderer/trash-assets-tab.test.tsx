@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/renderer/src/components/AppShell';
 import { NO_FILE_FILTERS } from '../../src/renderer/src/list-state';
+import { FileDeleteProvider } from '../../src/renderer/src/file-delete-context';
+import { ToastProvider } from '../../src/renderer/src/toast-context';
 import { TrashScreen, type TrashListState } from '../../src/renderer/src/screens/TrashScreen';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { TrashProvider } from '../../src/renderer/src/trash-context';
@@ -15,9 +17,13 @@ function Harness() {
   return (
     <TagsProvider>
       <TrashProvider>
-        <div className="flex h-[800px] flex-col">
-          <TrashScreen state={state} onStateChange={setState} />
-        </div>
+        <ToastProvider>
+          <FileDeleteProvider onNavigate={() => {}}>
+            <div className="flex h-[800px] flex-col">
+              <TrashScreen state={state} onStateChange={setState} />
+            </div>
+          </FileDeleteProvider>
+        </ToastProvider>
       </TrashProvider>
     </TagsProvider>
   );

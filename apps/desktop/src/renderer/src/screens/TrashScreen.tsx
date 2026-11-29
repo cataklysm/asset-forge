@@ -13,12 +13,14 @@ import { batchResult, ResultStrip, type BatchResult } from '../components/Result
 import { SelectionBar } from '../components/SelectionBar';
 import { runExclusive } from '../exclusive';
 import { fileMenuItems } from '../file-actions';
+import { useTrashEmptying } from '../file-delete-context';
 import { useFileDialog } from '../hooks/useFileDialog';
 import { useKeptScrollOffset } from '../hooks/useKeptScrollOffset';
 import { useLoad } from '../hooks/useLoad';
 import type { ViewPosition } from '../hooks/useVirtualRows';
 import {
   EMPTY_TRASH_LABEL,
+  EMPTY_TRASH_RUNNING_TITLE,
   EMPTY_TRASH_TITLE,
   emptyTrashTitle,
   PURGE_LABEL,
@@ -77,6 +79,22 @@ function confirmTitle(pending: Pending, files: number, assets: number, projects:
   return pending.kind === 'purge' ? purgeConfirmTitle(pending.files.length) : emptyTrashTitle(files, assets, projects);
 }
 
+/**
+ * Calls `reload` once a background empty of the trash ended.
+ *
+ * @param emptying whether an empty is queued or running
+ * @param reload reads the lists and the counts again
+ */
+function useReloadAfterEmpty(emptying: boolean, reload: () => void): void {
+  const latest = useRef(reload);
+  latest.current = reload;
+  const was = useRef(emptying);
+  useEffect(() => {
+    if (was.current && !emptying) latest.current();
+    was.current = emptying;
+  }, [emptying]);
+}
+
 /** The props of the trash screen. */
 interface Props {
   /** Filters and scroll offset; kept by the shell so that they survive navigation. */
@@ -108,6 +126,11 @@ export function TrashScreen({ state, onStateChange }: Props) {
   const positionRef = useRef<ViewPosition | null>(null);
   const detail = useFileDialog(containerRef);
   const trash = useTrash();
+  const emptying = useTrashEmptying();
+  useReloadAfterEmpty(emptying.emptying, () => {
+    setSelection(NO_SELECTION);
+    setReloadToken((token) => token + 1);
+  });
   // Synchronous guard: a second activation before the re-render must not send a second request.
   const acting = useRef(false);
 
@@ -194,15 +217,13 @@ export function TrashScreen({ state, onStateChange }: Props) {
   }
 
   /**
-   * Carries out a confirmed action. A purge for the dialog rejects with the first failure; any other purge and
-   * Empty trash show their failures in the strip.
+   * Carries out a confirmed action. A purge for the dialog rejects with the first failure, any other purge shows
+   * its failures in the strip; Empty trash runs in the background and reports in a toast.
    */
   async function carryOut(action: Pending): Promise<void> {
     if (action.kind === 'empty') {
-      const { purged, failed } = await call('trash:empty', {});
-      setResult(failed === 0 ? null : { title: `${purged} deleted, ${failed} failed`, failures: [] });
-      setSelection(NO_SELECTION);
-      left([]);
+      setResult(null);
+      emptying.start();
       return;
     }
     const { doneIds, failures, firstError } = await runFileBatch('files:purgeMany', action.files);
@@ -248,9 +269,13 @@ export function TrashScreen({ state, onStateChange }: Props) {
           type="button"
           className={BUTTON}
           disabled={
-            total === null || (total === 0 && assetTotal === 0 && projectTotal === 0) || busy || openAsset !== null
+            total === null ||
+            (total === 0 && assetTotal === 0 && projectTotal === 0) ||
+            busy ||
+            emptying.emptying ||
+            openAsset !== null
           }
-          title={EMPTY_TRASH_TITLE}
+          title={emptying.emptying ? EMPTY_TRASH_RUNNING_TITLE : EMPTY_TRASH_TITLE}
           onClick={() => setPending({ kind: 'empty' })}
         >
           {EMPTY_TRASH_LABEL}

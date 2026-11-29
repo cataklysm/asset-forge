@@ -72,3 +72,27 @@ export function backgroundDeleteMessage(outcome: {
  * @returns 'Opens Inbox'
  */
 export const backgroundDeleteTitle = (place: string) => `Opens ${place}`;
+
+/**
+ * The toast of an emptied trash.
+ *
+ * @param purged how many items were deleted permanently
+ * @param failed how many could not be deleted
+ * @returns 'Trash emptied: 6 deleted, 1 failed'
+ */
+export function emptyTrashMessage(purged: number, failed: number): string {
+  const failures = failed > 0 ? `, ${failed} failed` : '';
+  return `Trash emptied: ${purged} deleted${failures}`;
+}
+
+/**
+ * The toast of an empty that failed as a whole.
+ *
+ * @param reason the error's message
+ * @returns 'Trash not emptied: <reason>'
+ */
+export const emptyTrashFailedMessage = (reason: string) => `Trash not emptied: ${reason}`;
+/** The tooltip of those toasts. */
+export const EMPTY_TRASH_TOAST_TITLE = 'Opens the trash';
+/** The tooltip of Empty trash while an empty runs. */
+export const EMPTY_TRASH_RUNNING_TITLE = 'The trash is being emptied';
