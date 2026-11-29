@@ -76,6 +76,43 @@ async function finishedJob(
 const failedJob = (n: number, now: string, dedupeKey: string | null = null) => finishedJob(n, now, dedupeKey);
 
 describe('job repository', () => {
+  test('groups each enqueue as a distinct operation even at the same timestamp', async () => {
+    await enqueue(T0, newJob(10), newJob(11));
+    await enqueue(T0, newJob(12));
+    const groups = await db.jobs.operations({ limit: 20, offset: 0 });
+    expect(groups.total).toBe(2);
+    expect(groups.items.map((group) => group.total).sort()).toEqual([1, 2]);
+    const first = groups.items.find((group) => group.total === 2)!;
+    expect(
+      (await db.jobs.list({ limit: 20, offset: 0, operationId: first.id })).items.map((row) => row.id).sort(),
+    ).toEqual([uuid(10), uuid(11)]);
+  });
+
+  test('keeps one operation across chunks, counts all members and preserves it through retry', async () => {
+    const operation = { id: uuid(100), name: 'Analysis · Oak' };
+    await enqueue(T0, ...Array.from({ length: 501 }, (_, i) => newJob(1000 + i, { operation })));
+    await enqueue(T1, newJob(2000, { operation }));
+    await claim(T1);
+    await db.jobs.finish(uuid(1000), { status: 'failed', errorCode: 'provider_rejected', now: T1 });
+    const page = await db.jobs.operations({ limit: 1, offset: 0, status: 'failed' });
+    expect(page).toMatchObject({
+      total: 1,
+      items: [{ id: operation.id, name: operation.name, total: 502, failed: 1, queued: 501 }],
+    });
+    await db.jobs.retry({ id: uuid(1000), now: T2 });
+    expect(await db.jobs.operations({ limit: 1, offset: 0 })).toMatchObject({
+      items: [{ id: operation.id, total: 502, failed: 0, queued: 502 }],
+    });
+  });
+
+  test('keeps legacy jobs separate and supports group paging', async () => {
+    await enqueue(T0, newJob(10), newJob(11));
+    handle.prepare('update job set operation_id=null, operation_name=null').run();
+    expect(await db.jobs.operations({ limit: 1, offset: 0 })).toMatchObject({ total: 2, items: [{ total: 1 }] });
+    const next = await db.jobs.operations({ limit: 1, offset: 1 });
+    expect(next.items).toHaveLength(1);
+  });
+
   test('enqueue inserts queued jobs with attempt 0 and keeps the payload', async () => {
     expect(await enqueue(T0, newJob(10, { fileId: FILE_ID, payload: { version: 1, extra: [1, 2] } }))).toEqual([
       uuid(10),
