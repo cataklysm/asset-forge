@@ -88,7 +88,6 @@ Found during the build:
 
 Deferred by design:
 
-- The asset gallery has no multi-select; several assets are analysed through "Analyse all" over the gallery filter.
 - Image2Prompt runs outside the scheduler, so it can overlap one running analysis on the same GPU (Ollama queues the requests).
 - The pause of the analysis queue is not persisted; a restart starts unpaused.
 - A file has one AI tag set, not one per model, and there is no proposal history.
@@ -359,24 +358,41 @@ Not covered by any automated check; the owner checks these by hand:
 
 Deferred by design:
 
-- Projects cannot be deleted.
-- No progress and no cancel for a merge or a permanent delete of an asset; both run in the exclusive workspace queue until they end.
 - A merge cannot be undone, merges exactly two live assets and never a trashed one.
-- A trashed asset cannot be opened; the trash shows it as one row without its files.
-- No multi-select and no `Delete` key in the gallery; the same-name hint is not shown while renaming an asset.
 - The stale gallery selection of an asset merged away from the asset screen is cleared, but no renderer test can show it: the focus returns to the opened place and selects what is there, and the merged asset is never served again.
-
-Known gaps:
-
-- A `failed` or `cancelled` download of a merged-away source keeps the source id in its payload; a later retry leaves its file in the inbox.
-- `TrashedAsset.fileCount` counts every attached row whatever its status.
-- No test pins that `WorkspaceShell` clears `selectedId` after a merge from the asset screen.
 
 Not covered by any automated check; the owner checks these by hand:
 
 - Trash and restore of a large asset whose files are on the NAS, with the share reachable and with it unreachable.
 - A merge while the share drops mid-way: the files moved so far stay in the target, the rest in the source, and running the merge again finishes it.
 - A permanent delete of an asset while a generation of one of its files runs: that file is refused and stays, and a later purge finishes.
+
+## Project trash and follow-ups
+
+Deferred by design:
+
+- `trash:empty` shows no progress and cannot be cancelled; moving assets or projects to the trash has none either.
+- The gallery selection offers `Delete` only (no batch analyse, caption, assign or merge).
+- A single file of a trashed asset cannot be restored or deleted from the trash view; the view is read-only.
+- No unique project name, no same-name hint for projects, no project tags or cover.
+- The trash is never emptied automatically.
+
+Known gaps:
+
+- `isGoneError` in `trash-request.ts` treats every `invalid_operation` as gone, so a future other refusal of `projects:trash` would look like a success.
+- A failed restore in `TrashedAssetView` does not re-check whether the asset is still in the trash.
+- A mouse released outside the window leaves the pointer flag of the gallery selection set until the next click.
+- The scope `trashedAsset` has no status filter, while `TrashedAsset.fileCount` counts complete files only, so the two numbers differ when pending or failed files carry the asset.
+- A `ProjectScreen` or details view of a project that was trashed elsewhere leaves without an error; nothing tells the user why.
+- Delete-with-menu-open in the gallery has no own test (the key handler only acts when the event target is the item itself).
+- No test covers select-all in the gallery while a page is pending (the retrigger cannot be forced reliably in jsdom); the file lists have the same gap.
+- `findTrashedAsset` pages through `assets:listTrashed` because there is no get-by-id channel.
+
+Not covered by any automated check; the owner checks these by hand:
+
+- Cancel a merge of a large asset on the NAS halfway, look at both assets, run it again.
+- Cancel a permanent delete halfway, then restore the asset: the remaining files are there.
+- Trash and restore a project with assignments that carry notes and approvals.
 
 ## Found while clearing the backlog (2026-11-28)
 

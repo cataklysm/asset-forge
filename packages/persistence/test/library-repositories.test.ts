@@ -49,6 +49,7 @@ const project = (n: number, name: string): Project => ({
   status: 'active',
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
 });
 
 let dir: string;

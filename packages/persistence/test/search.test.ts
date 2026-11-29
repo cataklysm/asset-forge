@@ -308,6 +308,7 @@ describe('search queries', () => {
       status: 'active',
       createdAt: TS,
       updatedAt: TS,
+      deletedAt: null,
     });
     const member = async (n: number) =>
       db.projectAssets.insert({

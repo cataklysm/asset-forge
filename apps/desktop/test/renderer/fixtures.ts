@@ -115,6 +115,7 @@ export function projectSummary(p: Partial<ProjectSummary> = {}): ProjectSummary 
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
     assetCount: 0,
     imageCount: 0,
     ...p,

@@ -11,6 +11,8 @@ import { Link } from './Link';
 interface Props {
   /** The name as typed. */
   name: string;
+  /** An asset that never counts as a match, such as the one being renamed. */
+  excludeId?: string;
   /** Opens the first asset with the same name. */
   onOpen(id: string): void;
 }
@@ -27,11 +29,12 @@ interface Found {
  * Asks for the assets of a name once typing has rested.
  *
  * @param name the trimmed name; an empty one asks nothing
+ * @param excludeId an asset that never counts as a match
  * @returns the name with its matches, or null for an empty name
  */
-async function findSameName(name: string): Promise<Found | null> {
+async function findSameName(name: string, excludeId: string | undefined): Promise<Found | null> {
   if (name === '') return null;
-  const answer = await call('assets:findByName', { name });
+  const answer = await call('assets:findByName', excludeId === undefined ? { name } : { name, excludeId });
   return { name, matches: answer.matches };
 }
 
@@ -39,13 +42,13 @@ async function findSameName(name: string): Promise<Found | null> {
  * The line `An asset with this name already exists` with an Open link; nothing for no match, an empty name, a name
  * that is still being asked or a failed lookup. It never blocks anything.
  *
- * @param props the typed name and the open callback
+ * @param props the typed name, the excluded asset and the open callback
  * @returns the hint, or nothing
  */
-export function SameNameHint({ name, onOpen }: Props) {
+export function SameNameHint({ name, excludeId, onOpen }: Props) {
   const trimmed = name.trim();
   const rested = useDebouncedValue(trimmed, SEARCH_DEBOUNCE_MS);
-  const lookup = useLoad(() => findSameName(rested), [rested]);
+  const lookup = useLoad(() => findSameName(rested, excludeId), [rested, excludeId]);
   const first = lookup.data?.matches[0];
   if (lookup.error !== null || lookup.data?.name !== trimmed || first === undefined) return null;
   return (

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AssetListFilterSchema } from './analysis';
+import { AssetCancelResultSchema, AssetOperationProgressSchema } from './asset-operation';
 import { AssetMergeResultSchema, AssetNameMatchesSchema } from './asset-trash';
 import {
   AssetDetailSchema,
@@ -89,9 +90,19 @@ export const assetChannels = {
     request: z.object({ sourceId: IdSchema, targetId: IdSchema }),
     response: AssetMergeResultSchema,
   },
+  /** The progress of the running asset merge or purge; null when none runs. Never waits for the queue. */
+  'assets:operationProgress': {
+    request: EmptyRequestSchema,
+    response: AssetOperationProgressSchema.nullable(),
+  },
+  /** Marks the running asset merge or purge as cancelling. */
+  'assets:cancelOperation': {
+    request: EmptyRequestSchema,
+    response: AssetCancelResultSchema,
+  },
   /** The live assets whose name equals the typed one, for the same-name hint. */
   'assets:findByName': {
-    request: z.object({ name: z.string().max(200) }),
+    request: z.object({ name: z.string().max(200), excludeId: IdSchema.optional() }),
     response: AssetNameMatchesSchema,
   },
   'relations:list': {

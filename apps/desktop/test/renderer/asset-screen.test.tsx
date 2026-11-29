@@ -66,7 +66,15 @@ function assetDetail(p: Partial<AssetDetail> = {}): AssetDetail {
 }
 
 function project(name: string) {
-  return { id: nextId(), name, description: '', status: 'active' as const, createdAt: NOW, updatedAt: NOW };
+  return {
+    id: nextId(),
+    name,
+    description: '',
+    status: 'active' as const,
+    createdAt: NOW,
+    updatedAt: NOW,
+    deletedAt: null,
+  };
 }
 
 function assignment(assetId: string, name: string): AssetAssignment {
@@ -1979,4 +1987,42 @@ it('files tab: Caption all sends the asset scope', async () => {
   expect(callsOf(api, 'captions:preview')[0]).toMatchObject({
     target: { kind: 'fileFilter', filter: { scope: { kind: 'asset', assetId: asset.id } } },
   });
+});
+
+it('renaming: a name another live asset has shows the hint, Open opens it and saving is not blocked', async () => {
+  const user = userEvent.setup();
+  const asset = assetDetail({ name: 'Oak tree' });
+  const other = { id: nextId(), name: 'Pine' };
+  const onOpenAsset = vi.fn();
+  const api = install(asset, {
+    'assets:findByName': (request: { name: string }) => ({ matches: request.name === 'Pine' ? [other] : [] }),
+    'assets:update': () => ({ ...asset, name: 'Pine' }),
+  });
+  render(<Harness id={asset.id} onOpenAsset={onOpenAsset} />);
+  const name = await screen.findByRole('textbox', { name: 'Name' });
+  await user.clear(name);
+  await user.type(name, 'Pine');
+  expect(await screen.findByText('An asset with this name already exists')).toBeTruthy();
+  expect(callsOf(api, 'assets:findByName').at(-1)).toEqual({ name: 'Pine', excludeId: asset.id });
+  await user.click(screen.getByRole('link', { name: 'Open' }));
+  expect(onOpenAsset).toHaveBeenCalledWith(other.id);
+  await user.type(name, '{Enter}');
+  await waitFor(() => expect(callsOf(api, 'assets:update')).toHaveLength(1));
+});
+
+it('renaming: the stored name asks nothing and shows no hint', async () => {
+  const user = userEvent.setup();
+  const asset = assetDetail({ name: 'Oak tree' });
+  const api = install(asset, { 'assets:findByName': () => ({ matches: [{ id: nextId(), name: 'Oak tree' }] }) });
+  render(<Harness id={asset.id} />);
+  const name = await screen.findByRole('textbox', { name: 'Name' });
+  await user.type(name, 'x');
+  await user.type(name, '{Backspace}');
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  });
+  expect(screen.queryByText('An asset with this name already exists')).toBeNull();
+  expect(callsOf(api, 'assets:findByName').every((request) => (request as { name: string }).name !== 'Oak tree')).toBe(
+    true,
+  );
 });

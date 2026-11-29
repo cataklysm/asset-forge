@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AssetStatusSchema, FileRoleSchema, type AssetDetail, type FileRole } from '@assetforge/contracts';
 import { ApiError, call, describeError } from '../api';
 import { distinct } from '../format';
@@ -17,6 +18,7 @@ import { ALERT, BUTTON, PAGE_TITLE, SELECT } from '../ui';
 import { AssetActions } from './AssetActions';
 import { CommitInput } from './CommitInput';
 import { ImportStatus } from './ImportProgressView';
+import { SameNameHint } from './SameNameHint';
 import { SourceList } from './SourceList';
 import { TagRow } from './TagRow';
 
@@ -88,6 +90,8 @@ interface Props extends ImportControlsProps {
   onGone(): void;
   /** Called with the target once the asset is merged into it. */
   onMerged(targetId: string): void;
+  /** Opens another asset, such as the one the same-name hint names. */
+  onOpenAsset(id: string): void;
 }
 
 /**
@@ -98,6 +102,8 @@ interface Props extends ImportControlsProps {
  */
 export function AssetHeader(props: Props) {
   const { asset, types, typesError, onRetryTypes, onSave, errors } = props;
+  // The name as typed, for the same-name hint; saving is never blocked by it.
+  const [typedName, setTypedName] = useState(asset.name);
   return (
     <header className="space-y-2">
       <h1 className="sr-only">{asset.name}</h1>
@@ -109,6 +115,7 @@ export function AssetHeader(props: Props) {
           value={asset.name}
           maxLength={200}
           onCommit={(name) => onSave({ name })}
+          onDraft={setTypedName}
         />
         <select
           className={SELECT}
@@ -136,6 +143,9 @@ export function AssetHeader(props: Props) {
         </select>
         <ImportControls {...props} />
       </div>
+      {typedName.trim() !== asset.name.trim() && (
+        <SameNameHint name={typedName} excludeId={props.assetId} onOpen={props.onOpenAsset} />
+      )}
       <AssetFields {...props} />
       {/* Without types the type select is empty: the failed load is named and can be repeated. */}
       {typesError !== null && (

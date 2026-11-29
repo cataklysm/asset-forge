@@ -14,6 +14,7 @@ import { ProviderSettingsProvider } from '../../src/renderer/src/provider-contex
 import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts-context';
 import { NO_GALLERY_FILES } from '../../src/renderer/src/gallery-file-view';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
+import { NO_SELECTION } from '../../src/renderer/src/selection';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { deferred, fakeError, fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
 import { assetSummary, nextId, pageOf, projectSummary, tagOf } from './fixtures';
@@ -32,7 +33,13 @@ const TYPE: AssetType = {
   defaultWorkflowTemplateId: null,
 };
 
-const INITIAL: AssetListState = { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null };
+const INITIAL: AssetListState = {
+  filters: NO_FILTERS,
+  scrollOffset: 0,
+  openedIndex: null,
+  selectedId: null,
+  selection: NO_SELECTION,
+};
 
 type ListRequest = IpcRequest<'assets:list'>;
 
@@ -66,6 +73,7 @@ function assignment(assetId: string, projectName: string): AssetAssignment {
       status: project.status,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
+      deletedAt: null,
     },
   };
 }
@@ -439,6 +447,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
     scrollOffset: 4400,
     openedIndex: null,
     selectedId: items[2]!.id,
+    selection: { selected: new Map([[items[2]!.id, items[2]!]]), anchor: 2 },
   });
 
   api.calls.length = 0;
@@ -864,6 +873,7 @@ it('a project filter naming a deleted project shows a fallback name and stays re
   render(<Harness initial={{ ...INITIAL, filters: { ...NO_FILTERS, projectId: 'gone' } }} />);
   const remove = await screen.findByRole('button', { name: 'Remove project Deleted project' });
   expect(screen.getByText('Deleted project')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
   await userEvent.setup().click(remove);
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0 }));
   expect(screen.getByRole('combobox', { name: 'Project' })).toBeTruthy();
@@ -947,7 +957,7 @@ it('merging the selected asset from the Selection column drops the selection and
   const states: AssetListState[] = [];
   install({
     'assets:list': listOf([oak, pine]),
-    'assets:merge': () => ({ merged: true, moved: 2, failed: 0 }),
+    'assets:merge': () => ({ merged: true, moved: 2, failed: 0, cancelled: false }),
   });
   render(<Harness onOpen={onOpen} onState={(next) => states.push(next)} />);
   await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));

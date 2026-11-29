@@ -275,6 +275,7 @@ describe('asset workflow repository', () => {
       status: 'active',
       createdAt: TS,
       updatedAt: TS,
+      deletedAt: null,
     });
     await db.projectAssets.insert({
       projectId: uuid(40),

@@ -27,6 +27,7 @@ import { hasFilters, NO_PROJECT_FILTERS, type AssetFilters, type ProjectFilters 
 import { failedFirstEntry } from '../paged-view';
 import { ALERT, BUTTON, MUTED, SELECT } from '../ui';
 import { NewProjectDialog } from './NewProjectDialog';
+import { useProjectTrash } from './use-project-trash';
 import { useProjectsScreen, type ProjectsScreenInput } from './use-projects-screen';
 
 /** The project statuses of the status filter. */
@@ -39,6 +40,8 @@ interface Props extends ProjectsScreenInput {
   onOpenAsset(id: string): void;
   /** Shows the gallery with these filters. */
   onShowAssets(filters: Pick<AssetFilters, 'projectId' | 'tagNames' | 'tagLabels'>): void;
+  /** Whether an import runs; Delete waits for it. */
+  busy?: boolean;
 }
 
 /**
@@ -52,6 +55,13 @@ export function ProjectsScreen(props: Props) {
   // The title shows the number of all projects, independent of the filters.
   const all = useLoad(() => call('projects:list', { limit: 1, offset: 0 }), []);
   const { paged, effective, viewKey, tableProps, selectedProject, setFilter } = useProjectsScreen(props);
+  const projectTrash = useProjectTrash({
+    project: selectedProject,
+    paged,
+    state,
+    onStateChange: props.onStateChange,
+    reloadAll: all.reload,
+  });
   const { filters } = state;
   const total = paged.state.total;
   return (
@@ -66,6 +76,9 @@ export function ProjectsScreen(props: Props) {
           project={selectedProject}
           tagNames={filters.tagNames}
           onOpenAsset={onOpenAsset}
+          onDelete={projectTrash.trash}
+          deleteError={projectTrash.error}
+          deleteDisabled={props.busy === true || projectTrash.busy}
           onShowAll={() => {
             if (selectedProject !== null)
               onShowAssets({

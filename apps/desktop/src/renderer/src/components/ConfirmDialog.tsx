@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { CANCEL_LABEL } from '../labels';
 import { BUTTON } from '../ui';
 import { Dialog } from './Dialog';
@@ -13,6 +13,8 @@ interface Props {
   description?: string;
   /** The label of the confirm button. */
   confirmLabel: string;
+  /** Content between the question and the buttons, e.g. the progress of the confirmed action. */
+  children?: ReactNode;
   /** While the confirmed action runs: both buttons are disabled. */
   busy: boolean;
   /** Called by the confirm button. */
@@ -24,14 +26,15 @@ interface Props {
 /**
  * Asks before an irreversible action. Cancel has the initial focus; Esc cancels, except while busy.
  *
- * @param props the question, the confirm label, the busy flag and the two callbacks
+ * @param props the question, the content, the confirm label, the busy flag and the two callbacks
  * @returns the dialog
  */
-export function ConfirmDialog({ open, title, description, confirmLabel, busy, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, description, children, confirmLabel, busy, onConfirm, onCancel }: Props) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open={open} title={title} onClose={() => !busy && onCancel()} initialFocusRef={cancelRef}>
       {description !== undefined && <p className="mb-4 text-sm text-muted">{description}</p>}
+      {children !== undefined && <div className="mb-4">{children}</div>}
       <div className="flex justify-end gap-2">
         <button type="button" className={BUTTON} disabled={busy} onClick={onConfirm}>
           {confirmLabel}

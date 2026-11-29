@@ -23,13 +23,18 @@ export const TrashedAssetListSchema = pageOf(TrashedAssetSchema);
 /** One page of trashed assets. */
 export type TrashedAssetList = z.infer<typeof TrashedAssetListSchema>;
 
-/** The answer of `assets:purge`: whether the asset is gone and how many files could not be purged. */
-export const AssetPurgeResultSchema = z.object({ purged: z.boolean(), failed: CountSchema });
+/** The answer of `assets:purge`: whether the asset is gone, how many files could not be purged and whether a cancel stopped the run. */
+export const AssetPurgeResultSchema = z.object({ purged: z.boolean(), failed: CountSchema, cancelled: z.boolean() });
 /** The answer of `assets:purge`. */
 export type AssetPurgeResult = z.infer<typeof AssetPurgeResultSchema>;
 
 /** The answer of `assets:merge`: whether the source is gone, how many files moved and how many could not. */
-export const AssetMergeResultSchema = z.object({ merged: z.boolean(), moved: CountSchema, failed: CountSchema });
+export const AssetMergeResultSchema = z.object({
+  merged: z.boolean(),
+  moved: CountSchema,
+  failed: CountSchema,
+  cancelled: z.boolean(),
+});
 /** The answer of `assets:merge`. */
 export type AssetMergeResult = z.infer<typeof AssetMergeResultSchema>;
 

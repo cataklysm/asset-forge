@@ -189,9 +189,10 @@ export interface AssetRepository {
    *
    * @param name the typed name
    * @param limit the most matches to answer
+   * @param excludeId an asset to leave out, the one being renamed
    * @returns the matches, by name then id
    */
-  findByName(name: string, limit: number): Promise<{ id: string; name: string }[]>;
+  findByName(name: string, limit: number, excludeId?: string): Promise<{ id: string; name: string }[]>;
   /**
    * Moves what the source asset owns into the target and deletes the source in one transaction.
    *

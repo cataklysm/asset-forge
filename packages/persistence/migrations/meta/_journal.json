@@ -169,6 +169,13 @@
       "when": 1795911583655,
       "tag": "0023_asset_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795940671276,
+      "tag": "0024_project_trash",
+      "breakpoints": true
     }
   ]
 }

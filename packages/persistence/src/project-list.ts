@@ -4,6 +4,7 @@ import { and, asc, count, eq, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { carriesTag, hasAssetTag, hasFileTag } from './asset-filters.js';
 import { assetIdIsLive } from './asset-live.js';
+import { projectIsLive } from './project-live.js';
 import { qualified } from './qualified.js';
 import { file, project, projectAsset } from './schema.js';
 import { filterTags, type NamedTag } from './tag-lookup.js';
@@ -47,7 +48,7 @@ const hasMember = (tagIds: readonly string[], extra?: SQL): SQL =>
  * @returns the condition
  */
 function projectListWhere(query: ProjectQuery, tags: readonly FilterTag[]): SQL | undefined {
-  const conditions: (SQL | undefined)[] = [];
+  const conditions: (SQL | undefined)[] = [projectIsLive()];
   if (query.status !== undefined) conditions.push(eq(project.status, query.status));
   if (query.query !== undefined) {
     const text = foldSearchWord(query.query);
@@ -76,6 +77,7 @@ const pageQuery = (transaction: ListTransaction, query: ProjectQuery, where: SQL
       status: project.status,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
+      deletedAt: project.deletedAt,
       assetCount: sql<number>`(select count(*) from ${projectAsset} where ${memberProjectId} = ${projectId} and ${assetIdIsLive(memberAssetId)})`,
       // `file` is reached through `file_asset_id_kind_idx` for each member; the unary `+` keeps
       // SQLite from picking the less selective `file_asset_id_status_idx` instead.

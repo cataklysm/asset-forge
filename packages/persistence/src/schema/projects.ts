@@ -14,8 +14,13 @@ export const project = sqliteTable(
     status: text('status', { enum: PROJECT_STATUSES }).notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    /** When the project was moved to the trash; null while it is live. */
+    deletedAt: text('deleted_at'),
   },
-  (table) => [check('project_status_check', oneOf(table.status, PROJECT_STATUSES))],
+  (table) => [
+    index('project_deleted_at_idx').on(table.deletedAt),
+    check('project_status_check', oneOf(table.status, PROJECT_STATUSES)),
+  ],
 );
 
 /** The assignment of an asset to a project with its project-specific data; removing it never touches the asset. */

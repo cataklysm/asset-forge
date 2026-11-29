@@ -23,7 +23,7 @@ function Harness() {
   );
 }
 
-function install(counts: { count: number; assetCount: number }, handlers: FakeHandlers = {}) {
+function install(counts: { count: number; assetCount: number; projectCount: number }, handlers: FakeHandlers = {}) {
   return installFakeApi({
     'trash:summary': () => counts,
     'files:list': () => pageOf([], counts.count),
@@ -35,7 +35,7 @@ function install(counts: { count: number; assetCount: number }, handlers: FakeHa
 }
 
 it('has the tabs Files and Assets with their counts', async () => {
-  install({ count: 3, assetCount: 2 });
+  install({ count: 3, assetCount: 2, projectCount: 0 });
   render(<Harness />);
   expect(await screen.findByRole('tab', { name: 'Files 3' })).toBeTruthy();
   expect(await screen.findByRole('tab', { name: 'Assets 2' })).toBeTruthy();
@@ -43,7 +43,7 @@ it('has the tabs Files and Assets with their counts', async () => {
 
 it('the Assets tab shows the trashed assets', async () => {
   const user = userEvent.setup();
-  install({ count: 0, assetCount: 1 });
+  install({ count: 0, assetCount: 1, projectCount: 0 });
   render(<Harness />);
   await user.click(await screen.findByRole('tab', { name: /Assets/ }));
   expect(await screen.findByText('Old oak')).toBeTruthy();
@@ -51,7 +51,10 @@ it('the Assets tab shows the trashed assets', async () => {
 
 it('Empty trash with files and assets in the trash names both counts in its confirmation', async () => {
   const user = userEvent.setup();
-  const api = install({ count: 3, assetCount: 2 }, { 'trash:empty': () => ({ purged: 5, failed: 0 }) });
+  const api = install(
+    { count: 3, assetCount: 2, projectCount: 0 },
+    { 'trash:empty': () => ({ purged: 5, failed: 0 }) },
+  );
   render(<Harness />);
   const empty = (await screen.findByRole('button', { name: 'Empty trash' })) as HTMLButtonElement;
   await waitFor(() => expect(empty.disabled).toBe(false));
@@ -62,7 +65,7 @@ it('Empty trash with files and assets in the trash names both counts in its conf
 });
 
 it('Empty trash is enabled when only assets are in the trash', async () => {
-  install({ count: 0, assetCount: 2 });
+  install({ count: 0, assetCount: 2, projectCount: 0 });
   render(<Harness />);
   await screen.findByRole('tab', { name: 'Assets 2' });
   await waitFor(() =>

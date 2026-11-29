@@ -230,6 +230,7 @@ export async function assign(fixture: Fixture, projectId: string, assetId: strin
       status: 'active',
       createdAt: TS,
       updatedAt: TS,
+      deletedAt: null,
     });
   }
   await fixture.db.projectAssets.insert({
@@ -272,7 +273,7 @@ export async function addWorkflow(fixture: Fixture, assetId: string): Promise<st
 export function addDownloadJob(
   fixture: Fixture,
   assetId: string,
-  status: 'queued' | 'retry_wait' | 'running',
+  status: 'queued' | 'retry_wait' | 'running' | 'failed' | 'cancelled' | 'succeeded',
   version: 1 | 2 = 1,
 ): string {
   const id = fixture.newId();

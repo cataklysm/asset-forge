@@ -12,7 +12,7 @@ import { asset, file } from './schema.js';
  *
  * @returns the uncorrelated subquery
  */
-const trashedAssetIds = (): SQL =>
+export const trashedAssetIds = (): SQL =>
   sql`(select ${qualified(asset, asset.id)} from ${asset} where unlikely(${qualified(asset, asset.deletedAt)} is not null))`;
 
 /**

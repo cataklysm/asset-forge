@@ -5,6 +5,7 @@ import {
   type AssetPurgeResult,
   type TrashedAssetList,
 } from '@assetforge/contracts';
+import type { AssetOperationHooks } from './asset-operation.js';
 import { purgeTrashedAsset } from './asset-purge.js';
 import { InvalidOperationError, NotFoundError } from './errors.js';
 import { cancelJobsOnTrash, type PurgeFailureReport } from './file-trash-steps.js';
@@ -39,6 +40,35 @@ export async function trashAsset(session: WorkspaceSession, control: JobControl,
   if (!(await session.database.assets.trash(assetId, session.now().toISOString()))) {
     throw new InvalidOperationError(TRASHED_ASSET_MESSAGE);
   }
+}
+
+/** The outcome of one asset of a batch: no error when it was trashed. */
+export type AssetBatchItem = { assetId: string; error: Error | null };
+
+/**
+ * Moves several live assets to the trash, one after the other; each does what `trashAsset` does and a failure is
+ * reported for its asset and never stops the next.
+ *
+ * @param session the open workspace
+ * @param control the job control that stops running jobs of the files
+ * @param assetIds the assets, in request order
+ * @returns one item per asset, in request order: no error when trashed, otherwise the error
+ */
+export async function trashAssets(
+  session: WorkspaceSession,
+  control: JobControl,
+  assetIds: readonly string[],
+): Promise<AssetBatchItem[]> {
+  const items: AssetBatchItem[] = [];
+  for (const assetId of assetIds) {
+    try {
+      await trashAsset(session, control, assetId);
+      items.push({ assetId, error: null });
+    } catch (error) {
+      items.push({ assetId, error: error instanceof Error ? error : new Error('Unexpected error', { cause: error }) });
+    }
+  }
+  return items;
 }
 
 /**
@@ -82,7 +112,8 @@ export async function restoreAsset(session: WorkspaceSession, assetId: string): 
  * @param control the job control that stops running jobs of the files
  * @param assetId the asset
  * @param onFailure called once per file that could not be purged, with its error, so the host can log the code
- * @returns whether the asset is gone and how many files could not be purged
+ * @param hooks progress and cancel of a running purge, if tracked
+ * @returns whether the asset is gone, how many files could not be purged and whether a cancel stopped the purge
  * @throws NotFoundError for an unknown asset; InvalidOperationError for a live one
  */
 export async function purgeAsset(
@@ -90,10 +121,11 @@ export async function purgeAsset(
   control: JobControl,
   assetId: string,
   onFailure?: PurgeFailureReport,
+  hooks?: AssetOperationHooks,
 ): Promise<AssetPurgeResult> {
   await requireTrashedAsset(session, assetId);
-  const { purged, failed } = await purgeTrashedAsset(session, control, assetId, onFailure);
-  return { purged, failed };
+  const { purged, failed, cancelled } = await purgeTrashedAsset(session, control, assetId, onFailure, hooks);
+  return { purged, failed, cancelled };
 }
 
 /**
@@ -125,10 +157,15 @@ export function trashedAssetCount(session: WorkspaceSession): Promise<number> {
  *
  * @param session the open workspace
  * @param name the typed name; surrounding white space is ignored
+ * @param excludeId an asset to leave out, such as the one being renamed
  * @returns at most `ASSET_NAME_MATCH_LIMIT` matches; none for an empty name
  */
-export async function findAssetsByName(session: WorkspaceSession, name: string): Promise<AssetNameMatches> {
+export async function findAssetsByName(
+  session: WorkspaceSession,
+  name: string,
+  excludeId?: string,
+): Promise<AssetNameMatches> {
   const trimmed = name.trim();
   if (trimmed === '') return { matches: [] };
-  return { matches: await session.database.assets.findByName(trimmed, ASSET_NAME_MATCH_LIMIT) };
+  return { matches: await session.database.assets.findByName(trimmed, ASSET_NAME_MATCH_LIMIT, excludeId) };
 }

@@ -4,6 +4,7 @@ import type { AssetSummary } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { call } from '../api';
 import { useAnalysisDialogs } from '../components/AnalysisDialogs';
+import { AssetBatchBar } from '../components/AssetBatchBar';
 import { AssetGrid, type AssetViewProps } from '../components/AssetGrid';
 import { AssetSelection } from '../components/AssetSelection';
 import { AssetTable } from '../components/AssetTable';
@@ -11,8 +12,11 @@ import { AssetToolbar } from '../components/AssetToolbar';
 import { NewAssetDialog } from '../components/NewAssetDialog';
 import { Page } from '../components/Page';
 import { ListRetry } from '../components/PageFailure';
+import { ResultStrip } from '../components/ResultStrip';
 import { pagesForRows } from '../gallery';
 import { assetListFilters, isFileView, type GalleryFilesState } from '../gallery-file-view';
+import { useAssetDelete } from '../hooks/useAssetDelete';
+import { useAssetSelection } from '../hooks/useAssetSelection';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLoad } from '../hooks/useLoad';
 import { usePagedList } from '../hooks/usePagedList';
@@ -81,6 +85,8 @@ interface Props {
   files: GalleryFilesState;
   /** Changes the file view's kept state. */
   onFilesChange(change: SetStateAction<GalleryFilesState>): void;
+  /** True while an import runs; deleting assets waits until it ended. */
+  busy?: boolean;
   /** Opens an asset. */
   onOpen(id: string): void;
 }
@@ -92,7 +98,7 @@ interface Props {
  * @returns the screen
  */
 export function AssetsScreen(props: Props) {
-  const { state, onStateChange, onOpen, files, onFilesChange } = props;
+  const { state, onStateChange, onOpen, files, onFilesChange, busy = false } = props;
   const [view, setView] = useState<AssetView>(() => readView(deviceStorage()));
   const [creating, setCreating] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
@@ -195,6 +201,16 @@ export function AssetsScreen(props: Props) {
   const selectedAsset =
     loadedSelection?.item ?? (lastSelected.current?.id === state.selectedId ? lastSelected.current : null);
 
+  const picks = useAssetSelection({
+    state,
+    onStateChange,
+    paged,
+    filterKey: listKey(assetFilters, ''),
+    selectedAsset,
+  });
+  const remove = useAssetDelete({ picks, paged, lastSelected, onOpen, busy });
+  const several = picks.selection.selected.size > 1;
+
   const typeItems = types.data ?? [];
   const typeName = (id: string) => typeItems.find((type) => type.id === id)?.name ?? '–';
 
@@ -230,31 +246,13 @@ export function AssetsScreen(props: Props) {
     [viewKey],
   );
 
-  /** Selects an asset for the Selection column. */
-  function select(_index: number, asset: AssetSummary) {
-    lastSelected.current = asset;
-    if (state.selectedId !== asset.id) onStateChange({ ...state, selectedId: asset.id });
-  }
-
-  /** The selected asset went to the trash: the selection is dropped and the list reads again. */
-  function afterTrashed() {
-    lastSelected.current = null;
-    onStateChange({ ...state, selectedId: null });
-    paged.refresh();
-  }
-
   /**
-   * The selected asset was merged away: the selection is dropped and the target opens.
+   * Opens an asset; the shell keeps where the gallery was.
    *
-   * @param targetId the asset that took the files
+   * @param index the asset's list index; null when unknown
+   * @param asset the asset
+   * @param scrollOffset the gallery's scroll position
    */
-  function afterMerged(targetId: string) {
-    lastSelected.current = null;
-    onStateChange({ ...state, selectedId: null });
-    onOpen(targetId);
-  }
-
-  /** Opens an asset; the shell keeps where the gallery was. */
   function openAsset(index: number | null, asset: AssetSummary, scrollOffset: number) {
     opened.current = true;
     lastSelected.current = asset;
@@ -281,8 +279,14 @@ export function AssetsScreen(props: Props) {
           total,
           restore: restore.current,
           typeName,
-          selectedId: state.selectedId,
-          onSelect: select,
+          selection: picks.selection,
+          onClickItem: picks.onClickItem,
+          onToggle: picks.onToggle,
+          onFocusItem: picks.onFocusItem,
+          onPointerDown: picks.onPointerDown,
+          onSelectAll: picks.onSelectAll,
+          onClear: picks.onClear,
+          onDeleteKey: remove.deleteKey,
           onOpen: openAsset,
           onRows,
           onRetry: paged.retry,
@@ -329,7 +333,7 @@ export function AssetsScreen(props: Props) {
       }
       toolbar={toolbar}
       detail={
-        fileView ? undefined : (
+        fileView || several ? undefined : (
           <AssetSelection
             asset={selectedAsset}
             typeName={typeName}
@@ -337,8 +341,9 @@ export function AssetsScreen(props: Props) {
             analyseBlocked={analysis.blocked}
             onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
             onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
-            onTrashed={afterTrashed}
-            onMerged={afterMerged}
+            onTrashed={remove.afterTrashed}
+            onMerged={remove.afterMerged}
+            busy={busy}
           />
         )
       }
@@ -356,6 +361,19 @@ export function AssetsScreen(props: Props) {
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
+          <AssetBatchBar
+            assets={[...picks.selection.selected.values()]}
+            busy={remove.deleting || busy}
+            onDelete={(assets) => void remove.deleteAssets(assets)}
+            onClear={picks.clear}
+          />
+          {remove.result !== null && (
+            <ResultStrip
+              title={remove.result.title}
+              failures={remove.result.failures}
+              onDismiss={remove.dismissResult}
+            />
+          )}
           {failedPage !== null ? (
             <ListRetry failed={failedPage} onRetry={paged.retry} />
           ) : total === null ? (

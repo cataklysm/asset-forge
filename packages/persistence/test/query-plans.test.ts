@@ -154,6 +154,19 @@ describe('query plans', () => {
     expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
   });
 
+  test('the files of a trashed asset walk the same index in the same order and read the trash mark once', async () => {
+    const statements = await ranSelects(() =>
+      db.files.list({ scope: { kind: 'trashedAsset', assetId: uuid(20) }, offset: 0, limit: 100 }),
+    );
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    expect(lines.some((line) => line.includes('file_asset_id_imported_at_id_idx'))).toBe(true);
+    expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
+    expect(lines.some((line) => /^SEARCH asset USING (COVERING )?INDEX asset_deleted_at_idx/.test(line))).toBe(true);
+    expect(lines.filter((line) => /^SCAN asset/.test(line))).toEqual([]);
+  });
+
   test('the file lists read the trashed assets once through asset_deleted_at_idx', async () => {
     const scopes = [{ kind: 'all' }, { kind: 'inbox' }, { kind: 'asset', assetId: uuid(20) }] as const;
     for (const scope of scopes) {
@@ -176,6 +189,17 @@ describe('query plans', () => {
         expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
       }
     }
+  });
+
+  test('the trashed project list and its count read project through project_deleted_at_idx', async () => {
+    const statements = await ranSelects(() => db.projects.listTrashed({ offset: 0, limit: 50 }));
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    expect(lines.some((line) => /^SEARCH project USING (COVERING )?INDEX project_deleted_at_idx/.test(line))).toBe(
+      true,
+    );
+    expect(lines.filter((line) => /^SCAN project/.test(line))).toEqual([]);
   });
 
   test('the gallery page checks the trash mark on the walked rows without leaving its index', async () => {

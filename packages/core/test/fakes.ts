@@ -19,6 +19,7 @@ import type {
   AssetSource,
   AssetType,
   TrashedAssetList,
+  TrashedProjectList,
   FileKind,
   FileList,
   FileOrigin,
@@ -741,9 +742,11 @@ class InMemoryFiles implements FileRepository {
     const inScope = (r: FileRecord) =>
       scope.kind === 'trash'
         ? r.deletedAt !== null
-        : r.deletedAt === null &&
-          !this.inTrashedAsset(r) &&
-          (scope.kind === 'all' || r.assetId === (scope.kind === 'asset' ? scope.assetId : null));
+        : scope.kind === 'trashedAsset'
+          ? r.deletedAt === null && r.assetId === scope.assetId && this.inTrashedAsset(r)
+          : r.deletedAt === null &&
+            !this.inTrashedAsset(r) &&
+            (scope.kind === 'all' || r.assetId === (scope.kind === 'asset' ? scope.assetId : null));
     // Newest import first; the trash lists the newest deletion first.
     const order = (a: FileRecord, b: FileRecord) =>
       scope.kind === 'trash'
@@ -987,7 +990,11 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     return ids.map((fileId) => {
       const f = this.files.records.get(fileId)!;
       const analysable =
-        f.status === 'complete' && f.deletedAt === null && r.mimeTypes.includes(f.mimeType) && f.sha256 !== null;
+        f.status === 'complete' &&
+        f.deletedAt === null &&
+        !this.files.inTrashedAsset(f) &&
+        r.mimeTypes.includes(f.mimeType) &&
+        f.sha256 !== null;
       return {
         fileId,
         analysable,
@@ -1409,6 +1416,7 @@ class InMemoryProjects implements ProjectRepository {
     private readonly links: AssignmentRows,
     private readonly files: InMemoryFiles,
     private readonly tags: InMemoryTags,
+    private readonly assetIsLive: (assetId: string) => boolean,
   ) {}
 
   async insert(project: Project): Promise<void> {
@@ -1430,6 +1438,61 @@ class InMemoryProjects implements ProjectRepository {
     return next;
   }
 
+  async trash(id: string, deletedAt: string): Promise<boolean> {
+    const row = this.rows.get(id);
+    if (!row || row.deletedAt !== null) return false;
+    this.rows.set(id, { ...row, deletedAt });
+    return true;
+  }
+
+  async restore(id: string, updatedAt: string): Promise<Project | null> {
+    const row = this.rows.get(id);
+    if (!row || row.deletedAt === null) return null;
+    const next = { ...row, deletedAt: null, updatedAt };
+    this.rows.set(id, next);
+    return next;
+  }
+
+  async purge(id: string): Promise<'purged' | 'missing' | 'not_trashed'> {
+    const row = this.rows.get(id);
+    if (!row) return 'missing';
+    if (row.deletedAt === null) return 'not_trashed';
+    for (const [key, link] of this.links) if (link.projectId === id) this.links.delete(key);
+    this.rows.delete(id);
+    return 'purged';
+  }
+
+  private trashedRows(): Project[] {
+    return [...this.rows.values()]
+      .filter((p) => p.deletedAt !== null)
+      .sort((x, y) => (y.deletedAt! < x.deletedAt! ? -1 : y.deletedAt! > x.deletedAt! ? 1 : x.id < y.id ? -1 : 1));
+  }
+
+  async listTrashed(page: Page): Promise<TrashedProjectList> {
+    const all = this.trashedRows();
+    const items = all.slice(page.offset, page.offset + page.limit).map((p) => ({
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      deletedAt: p.deletedAt!,
+      assetCount: this.liveMemberIds(p.id).length,
+    }));
+    return { items, total: all.length };
+  }
+
+  async listTrashedIds(): Promise<string[]> {
+    return this.trashedRows().map((p) => p.id);
+  }
+
+  async countTrashed(): Promise<number> {
+    return this.trashedRows().length;
+  }
+
+  /** The members that are not in the asset trash, the only ones the trash list counts. */
+  private liveMemberIds(projectId: string): string[] {
+    return this.memberIds(projectId).filter((assetId) => this.assetIsLive(assetId));
+  }
+
   private memberIds(projectId: string): string[] {
     return [...this.links.values()].filter((l) => l.projectId === projectId).map((l) => l.assetId);
   }
@@ -1441,6 +1504,7 @@ class InMemoryProjects implements ProjectRepository {
     const matchingMembers = (projectId: string) =>
       this.memberIds(projectId).filter((id) => carriesTags(this.tags, this.files, id, names));
     const sorted = [...this.rows.values()]
+      .filter((p) => p.deletedAt === null)
       .filter((p) => q.status === undefined || p.status === q.status)
       .filter((p) => text === undefined || [p.name, p.description].some((t) => foldSearchWord(t).includes(text)))
       .filter((p) => names.length === 0 || matchingMembers(p.id).length > 0)
@@ -1480,6 +1544,7 @@ class InMemoryAssets implements AssetRepository {
     private readonly covers: CoverChoices,
     private readonly tags: InMemoryTags,
     private readonly sources: InMemoryAssetSources,
+    private readonly projects: InMemoryProjects,
   ) {}
 
   coverOf(assetId: string): AssetCover {
@@ -1586,10 +1651,10 @@ class InMemoryAssets implements AssetRepository {
     return [...this.rows.values()].filter((a) => a.deletedAt !== null).length;
   }
 
-  async findByName(name: string, limit: number): Promise<{ id: string; name: string }[]> {
+  async findByName(name: string, limit: number, excludeId?: string): Promise<{ id: string; name: string }[]> {
     const wanted = foldSearchWord(name.trim());
     return [...this.rows.values()]
-      .filter((a) => a.deletedAt === null && foldSearchWord(a.name) === wanted)
+      .filter((a) => a.deletedAt === null && a.id !== excludeId && foldSearchWord(a.name) === wanted)
       .sort(byNameThenId)
       .slice(0, limit)
       .map((a) => ({ id: a.id, name: a.name }));
@@ -1709,7 +1774,10 @@ class InMemoryAssets implements AssetRepository {
       .filter((a) => q.typeId === undefined || a.typeId === q.typeId)
       .filter((a) => q.status === undefined || a.status === q.status)
       .filter(
-        (a) => q.projectId === undefined || this.links.has(assignmentKey({ projectId: q.projectId, assetId: a.id })),
+        (a) =>
+          q.projectId === undefined ||
+          (this.links.has(assignmentKey({ projectId: q.projectId, assetId: a.id })) &&
+            this.projects.rows.get(q.projectId)?.deletedAt === null),
       )
       .filter((a) => carriesTags(this.tags, this.files, a.id, q.tagNames ?? []))
       .filter((a) => q.fileRole === undefined || this.completeFiles(a.id).some((f) => f.role === q.fileRole))
@@ -1720,7 +1788,9 @@ class InMemoryAssets implements AssetRepository {
       const coverFileId = this.coverOf(a.id).coverFileId;
       return {
         ...a,
-        projectCount: [...this.links.values()].filter((l) => l.assetId === a.id).length,
+        projectCount: [...this.links.values()].filter(
+          (l) => l.assetId === a.id && this.projects.rows.get(l.projectId)?.deletedAt === null,
+        ).length,
         fileCount: [...this.files.records.values()].filter((f) => f.assetId === a.id).length,
         workflowProgress: this.workflows.progressOfAsset(a.id),
         coverFileId,
@@ -1772,6 +1842,7 @@ class InMemoryProjectAssets implements ProjectAssetRepository {
     return [...this.links.values()]
       .filter((l) => l.assetId === assetId)
       .map((l) => ({ ...l, project: this.projects.rows.get(l.projectId)! }))
+      .filter((l) => l.project.deletedAt === null)
       .sort((a, b) => byNameThenId(a.project, b.project));
   }
 
@@ -1951,7 +2022,12 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly fileMoves = new InMemoryFileMoves(this.files);
   readonly assetTypes = new InMemoryAssetTypes();
   private readonly links = new AssignmentRows();
-  readonly projects = new InMemoryProjects(this.links, this.files, this.tags);
+  readonly projects = new InMemoryProjects(
+    this.links,
+    this.files,
+    this.tags,
+    (assetId) => !this.assets.isTrashed(assetId),
+  );
   readonly workflowTemplates = new InMemoryWorkflowTemplates();
   readonly assetWorkflows = new InMemoryAssetWorkflows(this.workflowTemplates);
   readonly assets = new InMemoryAssets(
@@ -1961,6 +2037,7 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     this.covers,
     this.tags,
     this.assetSources,
+    this.projects,
   );
   readonly projectAssets = new InMemoryProjectAssets(this.links, this.projects, this.assets);
   readonly relations = new InMemoryRelations(this.assets);

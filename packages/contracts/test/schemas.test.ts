@@ -328,6 +328,7 @@ describe('assignment and relation views', () => {
     status: 'active',
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
   };
   const member = {
     projectId: uuid,
@@ -428,6 +429,7 @@ describe('library IPC requests', () => {
       status: 'active',
       createdAt: now,
       updatedAt: now,
+      deletedAt: null,
       assetCount: 1,
     };
     expect(ProjectSummarySchema.safeParse(base).success).toBe(false);
@@ -781,8 +783,12 @@ describe('trash channels', () => {
     expect(ipcContract['trash:empty'].response.safeParse({ purged: -1, failed: 0 }).success).toBe(false);
     expect(ipcContract['trash:empty'].response.safeParse({ purged: 1.5, failed: 0 }).success).toBe(false);
     expect(ipcContract['trash:summary'].request.safeParse({}).success).toBe(true);
-    expect(ipcContract['trash:summary'].response.safeParse({ count: 0, assetCount: 0 }).success).toBe(true);
-    expect(ipcContract['trash:summary'].response.safeParse({ count: -1, assetCount: 0 }).success).toBe(false);
+    expect(ipcContract['trash:summary'].response.safeParse({ count: 0, assetCount: 0, projectCount: 0 }).success).toBe(
+      true,
+    );
+    expect(ipcContract['trash:summary'].response.safeParse({ count: -1, assetCount: 0, projectCount: 0 }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -919,8 +925,12 @@ describe('asset trash channels', () => {
   });
 
   it('the answers carry counts, and a name lookup holds at most five matches', () => {
-    expect(ipcContract['assets:purge'].response.safeParse({ purged: true, failed: 0 }).success).toBe(true);
-    expect(ipcContract['assets:merge'].response.safeParse({ merged: true, moved: 2, failed: 0 }).success).toBe(true);
+    expect(ipcContract['assets:purge'].response.safeParse({ purged: true, failed: 0, cancelled: false }).success).toBe(
+      true,
+    );
+    expect(
+      ipcContract['assets:merge'].response.safeParse({ merged: true, moved: 2, failed: 0, cancelled: false }).success,
+    ).toBe(true);
     const match = { id: uuid, name: 'Oak' };
     expect(ipcContract['assets:findByName'].response.safeParse({ matches: Array(5).fill(match) }).success).toBe(true);
     expect(ipcContract['assets:findByName'].response.safeParse({ matches: Array(6).fill(match) }).success).toBe(false);

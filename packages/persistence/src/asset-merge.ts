@@ -198,18 +198,20 @@ function mergeWorkflow(transaction: TrashTransaction, { sourceId, targetId }: Me
 }
 
 /**
- * Rewrites `target.assetId` of the waiting (`queued`, `retry_wait`) download jobs, payload versions 1 and 2, that
- * target the source; a running download is left alone.
+ * Rewrites `target.assetId` of the download jobs, payload versions 1 and 2, that target the source and can still
+ * run or be retried (`queued`, `retry_wait`, `failed`, `cancelled`), so a retry places the file in the target; a
+ * running or finished download is left alone. Only the waiting ones get a new `updated_at`.
  *
  * @param transaction the caller's transaction
  * @param pair the source and the target
- * @param now the jobs' new updated_at
+ * @param now the new updated_at of the waiting jobs
  * @returns nothing
  */
 function retargetDownloads(transaction: TrashTransaction, { sourceId, targetId }: MergePair, now: string): void {
   const field = (path: string) => jsonField(sql`payload`, path);
   transaction.run(sql`
-    update job set payload = json_set(payload, '$.target.assetId', ${targetId}), updated_at = ${now}
-    where type = ${FILE_DOWNLOAD_JOB} and status in ('queued', 'retry_wait')
+    update job set payload = json_set(payload, '$.target.assetId', ${targetId}),
+      updated_at = case when status in ('queued', 'retry_wait') then ${now} else updated_at end
+    where type = ${FILE_DOWNLOAD_JOB} and status in ('queued', 'retry_wait', 'failed', 'cancelled')
       and ${field('$.v')} in (1, 2) and ${field('$.target.assetId')} = ${sourceId}`);
 }
