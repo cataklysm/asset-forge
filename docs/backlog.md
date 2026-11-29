@@ -379,11 +379,10 @@ Deferred by design:
 
 Known gaps:
 
-- `Delete` in the gallery (key and bar) has no import-state guard; the gallery has no import state of its own, so a delete during an import is allowed.
-- `rowLine` of `TrashedAssets` (the cancelled or failed purge line of a row) is cleared only by the next purge.
+- `isGoneError` in `trash-request.ts` treats every `invalid_operation` as gone, so a future other refusal of `projects:trash` would look like a success.
 - A failed restore in `TrashedAssetView` does not re-check whether the asset is still in the trash.
 - A mouse released outside the window leaves the pointer flag of the gallery selection set until the next click.
-- The scope `trashedAsset` has no status filter, so its total can exceed `TrashedAsset.fileCount` when pending or failed files carry the asset.
+- The scope `trashedAsset` has no status filter, while `TrashedAsset.fileCount` counts complete files only, so the two numbers differ when pending or failed files carry the asset.
 - A `ProjectScreen` or details view of a project that was trashed elsewhere leaves without an error; nothing tells the user why.
 - Delete-with-menu-open in the gallery has no own test (the key handler only acts when the event target is the item itself).
 - No test covers select-all in the gallery while a page is pending (the retrigger cannot be forced reliably in jsdom); the file lists have the same gap.

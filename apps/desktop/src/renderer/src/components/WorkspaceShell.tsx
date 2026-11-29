@@ -289,6 +289,7 @@ function screenFor(
           onStateChange={state.setAssetList}
           files={shell.galleryFiles}
           onFilesChange={state.setGalleryFiles}
+          busy={busy}
           onOpen={(id) => setView({ name: 'asset', id })}
         />
       );

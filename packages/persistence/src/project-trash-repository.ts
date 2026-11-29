@@ -14,7 +14,7 @@ import { project, projectAsset } from './schema.js';
 type PurgeOutcome = Awaited<ReturnType<ProjectRepository['purge']>>;
 
 /**
- * Marks a live project as trashed.
+ * Marks a live project as trashed and sets its update time to the same moment.
  *
  * @param database the workspace database
  * @param id the project
@@ -24,7 +24,7 @@ type PurgeOutcome = Awaited<ReturnType<ProjectRepository['purge']>>;
 export async function trashProject(database: BetterSQLite3Database, id: string, deletedAt: string): Promise<boolean> {
   const result = database
     .update(project)
-    .set({ deletedAt })
+    .set({ deletedAt, updatedAt: deletedAt })
     .where(and(eq(project.id, id), isNull(project.deletedAt)))
     .run();
   return result.changes > 0;

@@ -106,6 +106,40 @@ it('a purge left unfinished without a failed file asks to run it again', async (
   expect(screen.queryByText(/0 files/)).toBeNull();
 });
 
+it('the message of a failed Restore stays visible when the list is empty afterwards', async () => {
+  const user = userEvent.setup();
+  let items = [trashedAsset({ name: 'Old oak' })];
+  installFakeApi({
+    'assetTypes:list': () => [TYPE],
+    'assets:listTrashed': () => ({ items, total: items.length }),
+    'assets:restore': () => {
+      items = [];
+      throw fakeError('internal_error', 'The restore failed');
+    },
+  });
+  render(<TrashedAssets reloadToken={0} onChanged={() => {}} onOpen={() => {}} />);
+  await user.click(await screen.findByRole('button', { name: 'Restore' }));
+  expect(await screen.findByText('The restore failed')).toBeTruthy();
+  expect(await screen.findByText('No assets in the trash')).toBeTruthy();
+});
+
+it('a restore started on a row clears the line of an earlier purge', async () => {
+  const user = userEvent.setup();
+  install([trashedAsset({ name: 'Old oak' })], {
+    'assets:purge': () => ({ purged: false, failed: 0, cancelled: true }),
+    'assets:restore': () => {
+      throw fakeError('internal_error', 'The restore failed');
+    },
+  });
+  render(<TrashedAssets reloadToken={0} onChanged={() => {}} onOpen={() => {}} />);
+  await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete permanently' }));
+  expect(await screen.findByText('Cancelled')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Restore' }));
+  await screen.findByText('The restore failed');
+  expect(screen.queryByText('Cancelled')).toBeNull();
+});
+
 it('a failed page shows its message beside Retry', async () => {
   install([], {
     'assets:listTrashed': () => {
@@ -131,6 +165,7 @@ it('a running purge keeps the confirmation open with its progress and Cancel', a
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
   expect(await within(dialog).findByText('1 of 3')).toBeTruthy();
+  expect(within(dialog).getByRole('progressbar', { name: 'Purge progress' })).toBeTruthy();
   expect(screen.getByRole('dialog')).toBe(dialog);
   await user.click(within(dialog).getByTitle('Stops after the current file'));
   await waitFor(() => expect(callsOf(api, 'assets:cancelOperation')).toHaveLength(1));

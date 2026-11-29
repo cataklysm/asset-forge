@@ -4,6 +4,10 @@ import { assetCount, fileCount, projectCount } from './counts';
 
 /** Moves the asset to the trash. */
 export const DELETE_ASSET_TITLE = 'Moves the asset and its files to the trash';
+/** The accessible name of the progress bar of a merge. */
+export const MERGE_PROGRESS_LABEL = 'Merge progress';
+/** The accessible name of the progress bar of a purge. */
+export const PURGE_PROGRESS_LABEL = 'Purge progress';
 /** Opens the merge dialog. */
 export const MERGE_INTO_LABEL = 'Merge into…';
 export const MERGE_INTO_TITLE = 'Moves the files of this asset into another asset';

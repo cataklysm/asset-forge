@@ -85,6 +85,8 @@ interface Props {
   files: GalleryFilesState;
   /** Changes the file view's kept state. */
   onFilesChange(change: SetStateAction<GalleryFilesState>): void;
+  /** True while an import runs; deleting assets waits until it ended. */
+  busy?: boolean;
   /** Opens an asset. */
   onOpen(id: string): void;
 }
@@ -96,7 +98,7 @@ interface Props {
  * @returns the screen
  */
 export function AssetsScreen(props: Props) {
-  const { state, onStateChange, onOpen, files, onFilesChange } = props;
+  const { state, onStateChange, onOpen, files, onFilesChange, busy = false } = props;
   const [view, setView] = useState<AssetView>(() => readView(deviceStorage()));
   const [creating, setCreating] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
@@ -206,7 +208,7 @@ export function AssetsScreen(props: Props) {
     filterKey: listKey(assetFilters, ''),
     selectedAsset,
   });
-  const remove = useAssetDelete({ picks, paged, lastSelected, onOpen });
+  const remove = useAssetDelete({ picks, paged, lastSelected, onOpen, busy });
   const several = picks.selection.selected.size > 1;
 
   const typeItems = types.data ?? [];
@@ -360,7 +362,7 @@ export function AssetsScreen(props: Props) {
         <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
           <AssetBatchBar
             assets={[...picks.selection.selected.values()]}
-            busy={remove.deleting}
+            busy={remove.deleting || busy}
             onDelete={(assets) => void remove.deleteAssets(assets)}
             onClear={picks.clear}
           />

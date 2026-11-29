@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { TrashedAsset } from '@assetforge/contracts';
 import { call } from '../api';
 import { formatDateTime } from '../format';
@@ -65,9 +65,13 @@ export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
   );
   const { list, items, total, failed } = table;
 
+  // A row line belongs to the list as it was read; a new reading drops it.
+  useEffect(() => setRowLine(null), [reloadToken]);
+
   // Puts one asset back; Restore and Delete permanently wait until it is done.
-  const restore = (asset: TrashedAsset) =>
-    runTrashRequest(() => call('assets:restore', { assetId: asset.id }), {
+  const restore = (asset: TrashedAsset) => {
+    setRowLine(null);
+    return runTrashRequest(() => call('assets:restore', { assetId: asset.id }), {
       setBusy,
       setError,
       finish: () => {
@@ -75,6 +79,7 @@ export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
         onChanged();
       },
     });
+  };
 
   // Ends the confirmation once the purge answered; its line, if any, shows on the row of the asset.
   const purged = (line: string | null) => {
@@ -85,14 +90,23 @@ export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
   };
 
   if (failed !== null) return <ListRetry failed={failed} onRetry={list.retry} />;
-  if (total === 0) return <p className={MUTED}>{TRASH_ASSETS_EMPTY_TEXT}</p>;
+  const alert = error !== null && (
+    <p role="alert" className={ALERT}>
+      {error}
+    </p>
+  );
+  // The message of a failed Restore stays visible even when the last asset is gone from the list.
+  if (total === 0) {
+    return (
+      <div className="flex flex-col gap-3">
+        {alert}
+        <p className={MUTED}>{TRASH_ASSETS_EMPTY_TEXT}</p>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {error !== null && (
-        <p role="alert" className={ALERT}>
-          {error}
-        </p>
-      )}
+      {alert}
       <div className="min-h-0 flex-1 overflow-auto" onScroll={table.onScroll}>
         <table aria-label={TRASHED_ASSETS_LABEL} className="w-full text-left text-sm">
           <thead className={MUTED}>

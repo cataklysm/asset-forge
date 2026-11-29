@@ -44,6 +44,11 @@ describe('trash and restore', () => {
     expect((await fixture.db.projects.get(P1))?.deletedAt).toBe(T1);
   });
 
+  test('trash also sets the update time', async () => {
+    await fixture.db.projects.trash(P1, T1);
+    expect(await fixture.db.projects.get(P1)).toMatchObject({ deletedAt: T1, updatedAt: T1 });
+  });
+
   test('restore returns the row and keeps every assignment field', async () => {
     const before = await fixture.db.projectAssets.get({ projectId: P1, assetId: A1 });
     await fixture.db.projects.trash(P1, T1);

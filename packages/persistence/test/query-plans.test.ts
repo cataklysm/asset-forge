@@ -191,6 +191,17 @@ describe('query plans', () => {
     }
   });
 
+  test('the trashed project list and its count read project through project_deleted_at_idx', async () => {
+    const statements = await ranSelects(() => db.projects.listTrashed({ offset: 0, limit: 50 }));
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    expect(lines.some((line) => /^SEARCH project USING (COVERING )?INDEX project_deleted_at_idx/.test(line))).toBe(
+      true,
+    );
+    expect(lines.filter((line) => /^SCAN project/.test(line))).toEqual([]);
+  });
+
   test('the gallery page checks the trash mark on the walked rows without leaving its index', async () => {
     const statements = await ranSelects(() => db.assets.list({ offset: 0, limit: 50 }));
     const page = statements.find((statement) => /order by lower\(/i.test(statement.source));

@@ -9,6 +9,7 @@ import {
   mergeFailedLine,
   mergeFilesLine,
   MERGE_LABEL,
+  MERGE_PROGRESS_LABEL,
   MERGE_TITLE,
 } from '../labels';
 import { useTrash } from '../trash-context';
@@ -87,6 +88,7 @@ export function MergeAssetDialog({ sourceId, sourceName, fileCount, onClose, onM
             total={operation.progress?.total ?? 0}
             cancelling={operation.cancelRequested || operation.progress?.cancelling === true}
             onCancel={operation.cancel}
+            label={MERGE_PROGRESS_LABEL}
           />
         )}
         <div className="flex justify-end gap-2">

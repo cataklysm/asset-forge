@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { TrashedAsset } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { useAssetOperation } from '../hooks/useAssetOperation';
-import { CANCELLED_LINE, PURGE_LABEL, purgeAssetFailedLine, purgeAssetTitle } from '../labels';
+import { CANCELLED_LINE, PURGE_LABEL, PURGE_PROGRESS_LABEL, purgeAssetFailedLine, purgeAssetTitle } from '../labels';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CountProgressView } from './CountProgressView';
 
@@ -90,6 +90,7 @@ export function PurgeAssetDialog({ asset, onFinished, onCancel }: Props) {
           total={operation.progress.total}
           cancelling={operation.progress.cancelling || operation.cancelRequested}
           onCancel={operation.cancel}
+          label={PURGE_PROGRESS_LABEL}
         />
       )}
     </ConfirmDialog>

@@ -88,7 +88,7 @@ it('while the merge runs the dialog shows the progress and the merge button is b
   await user.click(mergeButton());
   expect(mergeButton().disabled).toBe(true);
   expect(await screen.findByText('1 of 3')).toBeTruthy();
-  expect(screen.getByRole('progressbar')).toBeTruthy();
+  expect(screen.getByRole('progressbar', { name: 'Merge progress' })).toBeTruthy();
   gate.resolve({ merged: true, moved: 3, failed: 0, cancelled: false });
 });
 

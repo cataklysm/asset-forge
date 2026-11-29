@@ -20,6 +20,8 @@ export interface AssetDeleteDependencies {
   lastSelected: MutableRefObject<AssetSummary | null>;
   /** Opens an asset. */
   onOpen(id: string): void;
+  /** True while an import runs; deleting does nothing then. */
+  busy?: boolean;
 }
 
 /** The delete actions and their state. */
@@ -48,14 +50,16 @@ export interface AssetDelete {
  * @returns the actions and their state
  */
 export function useAssetDelete(dependencies: AssetDeleteDependencies): AssetDelete {
-  const { picks, paged, lastSelected, onOpen } = dependencies;
+  const { picks, paged, lastSelected, onOpen, busy = false } = dependencies;
   const trash = useTrash();
   const [result, setResult] = useState<BatchResult | null>(null);
   const running = useRef(false);
   const [deleting, setDeleting] = useState(false);
 
-  const run = (assets: readonly AssetSummary[]) =>
-    deleteBatch(assets, dependencies, trash.refresh, { running, setResult, setDeleting });
+  const run = async (assets: readonly AssetSummary[]) => {
+    if (busy) return;
+    await deleteBatch(assets, dependencies, trash.refresh, { running, setResult, setDeleting });
+  };
 
   return {
     result,

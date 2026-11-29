@@ -52,7 +52,7 @@ function install(handlers: FakeHandlers) {
   });
 }
 
-function Harness(props: { initial?: AssetListState; onState?(state: AssetListState): void }) {
+function Harness(props: { initial?: AssetListState; onState?(state: AssetListState): void; busy?: boolean }) {
   const [state, setState] = useState(props.initial ?? INITIAL);
   const [files, setFiles] = useState(NO_GALLERY_FILES);
   return (
@@ -65,6 +65,7 @@ function Harness(props: { initial?: AssetListState; onState?(state: AssetListSta
           props.onState?.(next);
           setState(next);
         }}
+        busy={props.busy}
         onOpen={() => {}}
       />
     </TagsProvider>
@@ -252,6 +253,22 @@ it('the Delete key trashes the focused asset, or the whole selection when it is 
   itemOf('Asset 1').focus();
   await user.keyboard('{Delete}');
   await waitFor(() => expect(trashed(api)).toEqual([[items[2]!.id], [items[0]!.id, items[1]!.id]]));
+});
+
+it('while an import runs the Delete key and the bar button send no trash request', async () => {
+  const user = userEvent.setup();
+  const api = install({ 'assets:list': listOf(many(3)), 'assets:trashMany': TRASH_OK });
+  render(<Harness busy />);
+  await screen.findByText('Asset 0');
+  await user.click(itemOf('Asset 0'));
+  await user.keyboard('{Control>}');
+  await user.click(itemOf('Asset 1'));
+  await user.keyboard('{/Control}');
+  expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  itemOf('Asset 1').focus();
+  await user.keyboard('{Delete}');
+  expect(trashed(api)).toEqual([]);
 });
 
 it('the Delete key does nothing with Shift or on key repeat', async () => {
