@@ -7,6 +7,7 @@ import { FileDetailDialog } from '../components/FileDetailDialog';
 import { Page } from '../components/Page';
 import { Tabs } from '../components/Tabs';
 import { TrashedAssets } from '../components/TrashedAssets';
+import { TrashedProjects } from '../components/TrashedProjects';
 import { batchResult, ResultStrip, type BatchResult } from '../components/ResultStrip';
 import { SelectionBar } from '../components/SelectionBar';
 import { runExclusive } from '../exclusive';
@@ -26,6 +27,7 @@ import {
   RESTORE_SELECTION_TITLE,
   TRASH_EMPTY_TEXT,
   TRASH_ASSETS_TAB_LABEL,
+  TRASH_PROJECTS_TAB_LABEL,
   TRASH_FILES_TAB_LABEL,
   TRASH_LABEL,
   TRASH_SECTIONS_LABEL,
@@ -59,7 +61,7 @@ interface Settle {
 type Pending = { kind: 'purge'; files: FileRecord[]; settle?: Settle } | { kind: 'empty' };
 
 /** The tabs of the screen. */
-type TrashSection = 'files' | 'assets';
+type TrashSection = 'files' | 'assets' | 'projects';
 
 /**
  * The question of the open confirmation.
@@ -67,10 +69,11 @@ type TrashSection = 'files' | 'assets';
  * @param pending what the confirmation will do
  * @param files the number of files in the trash
  * @param assets the number of assets in the trash
+ * @param projects the number of projects in the trash
  * @returns the question
  */
-function confirmTitle(pending: Pending, files: number, assets: number): string {
-  return pending.kind === 'purge' ? purgeConfirmTitle(pending.files.length) : emptyTrashTitle(files, assets);
+function confirmTitle(pending: Pending, files: number, assets: number, projects: number): string {
+  return pending.kind === 'purge' ? purgeConfirmTitle(pending.files.length) : emptyTrashTitle(files, assets, projects);
 }
 
 /** The props of the trash screen. */
@@ -117,9 +120,10 @@ export function TrashScreen({ state, onStateChange }: Props) {
   const all = useLoad(() => call('files:list', { limit: 1, offset: 0, scope: TRASH }), [reloadToken]);
   const total = all.data?.total ?? null;
   const assetTotal = trash.assetCount ?? 0;
+  const projectTotal = trash.projectCount ?? 0;
 
   // An open Empty trash confirmation has nothing left to do once a count reload finds the trash empty.
-  const nothingToEmpty = pending?.kind === 'empty' && total === 0 && assetTotal === 0 && !busy;
+  const nothingToEmpty = pending?.kind === 'empty' && total === 0 && assetTotal === 0 && projectTotal === 0 && !busy;
   useEffect(() => {
     if (nothingToEmpty) setPending(null);
   }, [nothingToEmpty]);
@@ -240,7 +244,7 @@ export function TrashScreen({ state, onStateChange }: Props) {
         <button
           type="button"
           className={BUTTON}
-          disabled={total === null || (total === 0 && assetTotal === 0) || busy}
+          disabled={total === null || (total === 0 && assetTotal === 0 && projectTotal === 0) || busy}
           title={EMPTY_TRASH_TITLE}
           onClick={() => setPending({ kind: 'empty' })}
         >
@@ -267,11 +271,12 @@ export function TrashScreen({ state, onStateChange }: Props) {
           tabs={[
             { id: 'files', label: TRASH_FILES_TAB_LABEL, count: total },
             { id: 'assets', label: TRASH_ASSETS_TAB_LABEL, count: trash.assetCount },
+            { id: 'projects', label: TRASH_PROJECTS_TAB_LABEL, count: trash.projectCount },
           ]}
         >
-          {section === 'assets' ? (
-            <TrashedAssets reloadToken={reloadToken} onChanged={trash.refresh} />
-          ) : (
+          {section === 'assets' && <TrashedAssets reloadToken={reloadToken} onChanged={trash.refresh} />}
+          {section === 'projects' && <TrashedProjects reloadToken={reloadToken} onChanged={trash.refresh} />}
+          {section === 'files' && (
             <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
               <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
                 <button
@@ -350,7 +355,7 @@ export function TrashScreen({ state, onStateChange }: Props) {
           // Closed in the same render that finds the trash empty, so the title never names zero files.
           open={pending !== null && !nothingToEmpty}
           // Empty trash names the count as it is now: a reload that answers while the dialog is open updates it.
-          title={pending === null ? '' : confirmTitle(pending, total ?? 0, assetTotal)}
+          title={pending === null ? '' : confirmTitle(pending, total ?? 0, assetTotal, projectTotal)}
           confirmLabel={pending?.kind === 'empty' ? EMPTY_TRASH_LABEL : PURGE_LABEL}
           busy={busy}
           onConfirm={() => pending !== null && void confirmed(pending)}
