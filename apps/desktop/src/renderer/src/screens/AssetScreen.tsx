@@ -176,8 +176,8 @@ export function AssetScreen({
   const importTriggerRef = useRef<HTMLButtonElement>(null);
   // The target of the open URL import dialog: the role as chosen when the dialog opened.
   const [urlImportTarget, setUrlImportTarget] = useState<FileTarget | null>(null);
-  // The same for the open site import dialog.
-  const [siteImportTarget, setSiteImportTarget] = useState<FileTarget | null>(null);
+  // The website dialog captures the destination and an optional asset source URL together.
+  const [siteImport, setSiteImport] = useState<{ target: FileTarget; url?: string } | null>(null);
   // The strip above the tabs: the result of an import or of an analysis start.
   const [result, setResult] = useState<BatchResult | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -319,7 +319,7 @@ export function AssetScreen({
         importProgress={importProgress}
         onImportFiles={() => void localImport.pick()}
         onUrlImport={() => setUrlImportTarget({ assetId: id, role: importRole })}
-        onSiteImport={() => setSiteImportTarget({ assetId: id, role: importRole })}
+        onSiteImport={(url) => setSiteImport({ target: { assetId: id, role: importRole }, url })}
         analysisBlocked={analysis.blocked}
         onAnalyse={() => analysis.start({ kind: 'asset', assetId: id })}
         onCaption={() => analysis.captionStart({ kind: 'asset', assetId: id })}
@@ -381,11 +381,12 @@ export function AssetScreen({
           onClose={() => setUrlImportTarget(null)}
         />
       )}
-      {siteImportTarget !== null && (
+      {siteImport !== null && (
         <SiteImportDialog
-          target={siteImportTarget}
+          target={siteImport.target}
+          initialUrl={siteImport.url}
           destinationName={asset.name}
-          onClose={() => setSiteImportTarget(null)}
+          onClose={() => setSiteImport(null)}
           onImported={() => loaded.reload()}
         />
       )}

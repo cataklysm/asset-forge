@@ -235,3 +235,29 @@ The owner chose upper bounds of **1,000 gallery pages and 20,000 file URLs per e
 - The real SQLite/application-wiring test sends 20,000 selected URLs through validated `sites:import`, the actual queue worker and lineage tracking. It verifies all 20,000 queued downloads, the final Jobs entry and the guard against prematurely clearing the extraction. The first run exceeded the former 30-second test deadline; the larger integration fixture passes with a 120-second deadline. This is a correctness check, not a download-throughput guarantee.
 - Targeted checks passed: 60 contract tests, 10 extraction/concurrency tests, 45 desktop profile/IPC/renderer tests and 20 persistence tests. Typecheck, formatting and lint passed with zero errors; existing lint warnings remain. The production dependency audit reported zero vulnerabilities, and an isolated Electron production build passed without changing the stable `out/` main bundle. Coverage percentages remain uninstrumented.
 - The complete workspace suite passed: **5,497 tests**, with one pre-existing conditional seed skipped. Remote `main` remained at `16f584a` during final integration review, so no competing source changes required resolution.
+
+## Website import from an asset source
+
+User journey: open a saved asset source in the existing website import dialog, with the gallery address,
+matching saved profile, current asset and selected import role already set. Opening the dialog queues no work.
+No separate plan was supplied for this small addition.
+
+- Each source row has an accessible **Import from site** download button. It is disabled during a local import;
+  opening and copying source links remain available.
+- Profile matching uses the existing site/subdomain rule and prefers the most specific saved site. An explicitly
+  requested profile keeps precedence. Without a matching profile, the new-profile form receives the source's
+  site address. URL edits remain intact when switching profiles, and the ordinary import entry reopens empty.
+- RED checkpoint `2a8d7c9`: the focused renderer run executed eight tests, with six expected failures for the
+  absent source button and URL/profile prefilling. The source-list, dialog and asset-screen tests cover button
+  actions, disabled state, profile selection, fallback configuration, no automatic enqueue, and captured target/role.
+- GREEN: `pnpm --filter @assetforge/desktop test -- test/renderer/source-list.test.tsx test/renderer/site-import-dialog.test.tsx test/renderer/asset-screen.test.tsx test/renderer/site-import-queue.test.tsx test/renderer/extractions-screen.test.tsx test/renderer/import-preferences.test.tsx`
+  passed **153 tests**. After extracting the initial-profile helper, the dialog file passed all **17 tests** again.
+- `pnpm typecheck` passed across the workspace; the final desktop-only `tsc --noEmit` check also passed.
+  ESLint reported zero errors for the changed production files; existing style warnings remain.
+  `pnpm audit --prod --json` reported zero vulnerabilities. Formatting and whitespace checks passed.
+- The extended `test/native/run-unified-import-smoke.mjs` passed against a Vite development fixture and the
+  existing sandboxed preload. Native Electron verified the prefilled source URL, matching profile, asset/role,
+  no automatic crawl or external-source opening, and a bounded dialog at 1024 × 640. Existing import geometry
+  checks also cover 1280 × 800. Screenshots were inspected locally under `.test-build/source-site-import/`.
+- Native IPC responses are synthetic; no live source was fetched and no user workspace was modified.
+  Coverage percentages remain uninstrumented; the complete workspace test suite was not rerun for this UI addition.

@@ -1,11 +1,12 @@
 import type { AssetSource } from '@assetforge/contracts';
-import { Copy, X } from 'lucide-react';
+import { Copy, Download, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ADD_SOURCE_PLACEHOLDER,
   COPY_SOURCE_FAILED,
   COPY_SOURCE_TITLE,
   REMOVE_SOURCE_TITLE,
+  SITE_IMPORT_LABEL,
   SOURCES_LABEL,
 } from '../labels';
 import { ALERT, ICON_BUTTON_INLINE, INPUT, LABEL } from '../ui';
@@ -16,7 +17,7 @@ import { Link } from './Link';
 interface Props {
   /** The asset's sources, oldest first. */
   sources: readonly AssetSource[];
-  /** Disables adding and removing (e.g. while an import runs); open and copy stay usable. */
+  /** Disables adding, removing and importing; open and copy stay usable. */
   disabled: boolean;
   /** Rejects when the source was not added; the caller reports the error, the typed text stays. */
   onAdd(url: string): Promise<void>;
@@ -24,6 +25,8 @@ interface Props {
   onRemove(sourceId: string): Promise<void>;
   /** Asks the main process to open a source; the caller reports a failure. */
   onOpen(sourceId: string): Promise<void>;
+  /** Opens the website import dialog with this source address. */
+  onImport(url: string): void;
 }
 
 /**
@@ -33,7 +36,7 @@ interface Props {
  * @param props the sources, the disabled state and the actions
  * @returns the group
  */
-export function SourceList({ sources, disabled, onAdd, onRemove, onOpen }: Props) {
+export function SourceList({ sources, disabled, onAdd, onRemove, onOpen, onImport }: Props) {
   const labelId = useId();
   const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
@@ -138,6 +141,16 @@ export function SourceList({ sources, disabled, onAdd, onRemove, onOpen }: Props
               >
                 {source.url}
               </Link>
+              <button
+                type="button"
+                className={`shrink-0 ${ICON_BUTTON_INLINE}`}
+                title={SITE_IMPORT_LABEL}
+                aria-label={SITE_IMPORT_LABEL}
+                disabled={disabled}
+                onClick={() => onImport(source.url)}
+              >
+                <Download size={14} aria-hidden />
+              </button>
               <button
                 type="button"
                 className={`shrink-0 ${ICON_BUTTON_INLINE}`}

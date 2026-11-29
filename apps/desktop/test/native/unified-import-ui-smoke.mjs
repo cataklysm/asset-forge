@@ -10,13 +10,31 @@ app.setPath('userData', process.env.ASSETFORGE_SMOKE_USER_DATA);
 app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 const requests = [];
+const sourceUrl = 'https://gallery.example.com/albums/forest-guardian?view=all';
+const profile = {
+  id: '22222222-2222-4222-8222-222222222222',
+  name: 'Gallery originals',
+  site: 'example.com',
+  thumbnails: '//a/@href',
+  pagination: '',
+  file: '',
+  kinds: ['image'],
+  minBytes: 0,
+  urlContains: '',
+  maxPages: 20,
+  maxFiles: 1000,
+};
 const asset = {
   ...assetSummary({ id: '11111111-1111-4111-8111-111111111111', name: 'Forest guardian' }),
-  sources: [],
+  sources: [{ id: '33333333-3333-4333-8333-333333333333', url: sourceUrl, createdAt: '2026-11-29T12:00:00Z' }],
   coverIsChosen: false,
 };
 const files = [];
 const handlers = {
+  'sites:list': () => ({
+    profiles: [{ ...profile, id: '44444444-4444-4444-8444-444444444444', site: 'other.example' }, profile],
+  }),
+  'sites:listCrawls': () => ({ items: [], total: 0 }),
   'assets:get': () => asset,
   'assetTypes:list': () => [
     {
@@ -150,6 +168,31 @@ app.whenReady().then(async () => {
     await evaluate(
       `${dialog}.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`,
     );
+    await screenshot('asset-source-download-button.png');
+    await evaluate(`document.querySelector('button[aria-label="Import from site"]').click()`);
+    const siteDialog = `Array.from(document.querySelectorAll('dialog[open]')).find(dialog => dialog.textContent.includes('Import from site'))`;
+    await wait(`${siteDialog}?.querySelector('select')?.value === ${JSON.stringify(profile.id)}`);
+    assert.equal(await evaluate(`${siteDialog}.querySelector('textarea').value`), sourceUrl);
+    assert.ok(
+      await evaluate(
+        `${siteDialog}.textContent.includes('Forest guardian') && ${siteDialog}.textContent.includes('Texture')`,
+      ),
+    );
+    assert.equal(requests.filter((request) => request.channel === 'sites:enqueueCrawl').length, 0);
+    assert.equal(requests.filter((request) => request.channel === 'assets:openSource').length, 0);
+    const siteGeometry = await evaluate(
+      `(() => { const rect = ${siteDialog}.getBoundingClientRect(); return {left:rect.left, top:rect.top, right:rect.right, bottom:rect.bottom, width:innerWidth, height:innerHeight}; })()`,
+    );
+    assert.ok(
+      siteGeometry.left >= 0 &&
+        siteGeometry.top >= 0 &&
+        siteGeometry.right <= siteGeometry.width &&
+        siteGeometry.bottom <= siteGeometry.height,
+      JSON.stringify(siteGeometry),
+    );
+    await screenshot('asset-source-site-dialog.png');
+    await click('Close');
+    await wait(`document.querySelectorAll('dialog[open]').length === 0`);
     window.webContents.debugger.attach('1.3');
     const { root } = await window.webContents.debugger.sendCommand('DOM.getDocument');
     const { nodeId } = await window.webContents.debugger.sendCommand('DOM.querySelector', {
@@ -188,7 +231,7 @@ app.whenReady().then(async () => {
     assert.equal(location, process.env.ASSETFORGE_IMPORT_SMOKE_URL);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS: native popover geometry, captured role, mixed-file ZIP cancel/unpack, one import request and no file navigation.',
+      'PASS: native popover geometry, source website dialog with matching profile/URL/asset/role, no automatic crawl, mixed-file ZIP cancel/unpack, one import request and no file navigation.',
     );
   } catch (error) {
     console.error(error);

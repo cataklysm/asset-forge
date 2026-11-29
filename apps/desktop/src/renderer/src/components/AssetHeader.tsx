@@ -49,8 +49,8 @@ interface ImportControlsProps {
   onImportFiles(): void;
   /** Opens the URL import dialog. */
   onUrlImport(): void;
-  /** Opens the site import dialog. */
-  onSiteImport(): void;
+  /** Opens the site import dialog, optionally prefilled from an asset source. */
+  onSiteImport(url?: string): void;
   /** Why Analyse is blocked; null when it is not. */
   analysisBlocked: string | null;
   /** Starts the analysis of the asset. */
@@ -238,7 +238,7 @@ function AnalysisButtons({ analysisBlocked, onAnalyse, onCaption }: ImportContro
  * @param props the asset, whether an import runs and the mutations
  * @returns the row
  */
-function AssetFields({ assetId, asset, importing, onAssetChange, reported }: Props) {
+function AssetFields({ assetId, asset, importing, onAssetChange, reported, onSiteImport }: Props) {
   return (
     <div className="flex flex-wrap items-start gap-4">
       <div className="min-w-64 flex-1">
@@ -261,6 +261,7 @@ function AssetFields({ assetId, asset, importing, onAssetChange, reported }: Pro
             reported(async () => onAssetChange(await call('assets:removeSource', { assetId, sourceId })))
           }
           onOpen={(sourceId) => reported(() => call('assets:openSource', { assetId, sourceId }))}
+          onImport={onSiteImport}
         />
       </div>
     </div>

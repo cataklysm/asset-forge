@@ -41,12 +41,29 @@ interface Props {
   /** Configuration-only dialog used by the extraction page. */
   setupOnly?: boolean;
   initialProfileId?: string;
+  /** A source address to prefill and use for saved-profile matching. */
+  initialUrl?: string;
   onQueued?(crawlId: string): void;
 }
 
 /** The shared workspace is hosted either by the existing dialog or by a full navigation page. */
 type WorkspaceProps = Omit<Props, 'onClose'> &
   ({ presentation: 'dialog'; onClose(): void } | { presentation: 'page'; onClose?: never });
+
+/**
+ * Selects an explicit profile or the closest saved site for an asset source.
+ * @param profiles current saved profiles
+ * @param id explicitly requested profile, when editing an extraction
+ * @param url optional source address
+ * @returns the initial saved profile, or undefined for a new one
+ */
+function initialProfile(profiles: readonly SiteProfile[], id: string | undefined, url: string | undefined) {
+  if (id !== undefined) return profiles.find((profile) => profile.id === id);
+  if (url === undefined) return profiles[0];
+  return profiles
+    .filter((profile) => belongsToSite(url, profile.site))
+    .sort((left, right) => right.site.length - left.site.length)[0];
+}
 
 /**
  * Opens the shared import workspace in the existing asset/inbox dialog.
@@ -71,6 +88,7 @@ export function SiteImportWorkspace({
   presentation,
   setupOnly = false,
   initialProfileId,
+  initialUrl,
   onQueued,
 }: WorkspaceProps) {
   const navigation = useImportNavigation();
@@ -82,7 +100,7 @@ export function SiteImportWorkspace({
   const [profiles, setProfiles] = useState<SiteProfile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraftState] = useState<ProfileDraft>(newDraft);
-  const [urls, setUrls] = useState('');
+  const [urls, setUrls] = useState(initialUrl ?? '');
   const [selectedCrawlId, setSelectedCrawlId] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [busy, setBusy] = useState<SiteImportBusy>(null);
@@ -108,14 +126,10 @@ export function SiteImportWorkspace({
       ({ profiles: loaded }) => {
         if (disposed.current) return;
         setProfiles(loaded);
-        const first =
-          initialProfileId === undefined ? loaded[0] : loaded.find((profile) => profile.id === initialProfileId);
-        if (first !== undefined) {
-          setSelectedId(first.id);
-          setDraftState(draftOf(first));
-        } else if (initialProfileId !== undefined) {
-          setError(SITE_PROFILE_UNAVAILABLE);
-        }
+        const first = initialProfile(loaded, initialProfileId, initialUrl);
+        setSelectedId(first?.id ?? null);
+        setDraftState(first === undefined ? { ...newDraft(), siteAddress: initialUrl ?? '' } : draftOf(first));
+        if (first === undefined && initialProfileId !== undefined) setError(SITE_PROFILE_UNAVAILABLE);
       },
       (caught: unknown) => {
         if (!disposed.current) setError(messageOf(caught));
@@ -124,7 +138,7 @@ export function SiteImportWorkspace({
     return () => {
       disposed.current = true;
     };
-  }, [initialProfileId]);
+  }, [initialProfileId, initialUrl]);
 
   const saved = profiles.find((profile) => profile.id === selectedId) ?? null;
   const dirty = saved === null || !sameDraft(draft, draftOf(saved));
