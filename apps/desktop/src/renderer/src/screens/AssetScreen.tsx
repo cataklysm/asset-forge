@@ -50,6 +50,8 @@ interface Props {
   onMissing?(): void;
   /** Opens another asset (a relation). */
   onOpenAsset(id: string): void;
+  /** Called after this asset was merged into the target, so the shell drops its selection; else `onOpenAsset`. */
+  onMerged?(targetId: string): void;
   /** Opens a project (an assignment). */
   onOpenProject(id: string): void;
   /** True while an import runs; the shell blocks navigation meanwhile. */
@@ -162,6 +164,7 @@ export function AssetScreen({
   onBack,
   onMissing,
   onOpenAsset,
+  onMerged,
   onOpenProject,
   onBusyChange,
 }: Props) {
@@ -341,7 +344,7 @@ export function AssetScreen({
         errors={headerErrors}
         fileCount={fileCount.count ?? 0}
         onGone={onMissing ?? onBack}
-        onMerged={onOpenAsset}
+        onMerged={onMerged ?? onOpenAsset}
         importRole={importRole}
         onImportRoleChange={setImportRole}
         importing={importing}

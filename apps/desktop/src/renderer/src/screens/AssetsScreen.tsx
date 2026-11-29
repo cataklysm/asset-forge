@@ -243,6 +243,17 @@ export function AssetsScreen(props: Props) {
     paged.refresh();
   }
 
+  /**
+   * The selected asset was merged away: the selection is dropped and the target opens.
+   *
+   * @param targetId the asset that took the files
+   */
+  function afterMerged(targetId: string) {
+    lastSelected.current = null;
+    onStateChange({ ...state, selectedId: null });
+    onOpen(targetId);
+  }
+
   /** Opens an asset; the shell keeps where the gallery was. */
   function openAsset(index: number | null, asset: AssetSummary, scrollOffset: number) {
     opened.current = true;
@@ -327,7 +338,7 @@ export function AssetsScreen(props: Props) {
             onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
             onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
             onTrashed={afterTrashed}
-            onMerged={onOpen}
+            onMerged={afterMerged}
           />
         )
       }

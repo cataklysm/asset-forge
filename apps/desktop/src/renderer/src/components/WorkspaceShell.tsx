@@ -288,6 +288,10 @@ function screenFor(
             setView({ name: 'assets' });
           }}
           onOpenAsset={(id) => setView({ name: 'asset', id })}
+          onMerged={(targetId) => {
+            if (shell.assetList.selectedId === view.id) state.setAssetList({ ...shell.assetList, selectedId: null });
+            setView({ name: 'asset', id: targetId });
+          }}
           onOpenProject={(id) => setView({ name: 'project', id })}
           onBusyChange={setBusy}
         />
