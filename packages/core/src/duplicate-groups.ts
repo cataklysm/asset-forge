@@ -110,7 +110,9 @@ export function buildDuplicateGroups(rows: DuplicateCandidate[], options: Duplic
     bucket.push(row);
     copies.set(row.sha256, bucket);
   }
-  const variants = [...copies.values()].sort((a, b) => area(b[0]!) - area(a[0]!) || a[0]!.id.localeCompare(b[0]!.id));
+  const variants = [...copies.values()].sort(
+    (left, right) => area(right[0]!) - area(left[0]!) || left[0]!.id.localeCompare(right[0]!.id),
+  );
   const references = new References();
   const groups: DuplicateMatches[] = [];
   const radius = { strict: 6, balanced: 10, broad: 14 }[options.sensitivity];
@@ -128,9 +130,9 @@ export function buildDuplicateGroups(rows: DuplicateCandidate[], options: Duplic
               );
             })
             .sort(
-              (a, b) =>
-                fingerprintDistance(file.phash!, a.files[0]!.phash!) -
-                fingerprintDistance(file.phash!, b.files[0]!.phash!),
+              (left, right) =>
+                fingerprintDistance(file.phash!, left.files[0]!.phash!) -
+                fingerprintDistance(file.phash!, right.files[0]!.phash!),
             )
         : [];
     if (matches[0]) {

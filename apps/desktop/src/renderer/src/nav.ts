@@ -6,6 +6,7 @@ export type View =
   | { name: 'project'; id: string }
   | { name: 'prompts'; id?: string }
   | { name: 'trainingSets'; id?: string }
+  | { name: 'duplicates'; asset?: { id: string; name: string } }
   | { name: 'inbox' }
   | { name: 'trash' }
   | { name: 'jobs' }

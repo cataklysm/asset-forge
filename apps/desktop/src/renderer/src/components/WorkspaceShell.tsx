@@ -1,4 +1,5 @@
 import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
+import { DuplicatesScreen } from '../screens/DuplicatesScreen';
 import type { PausedHost, PausedProvider, WorkspaceSummary } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { BackupStateContext, backupFailureOf, useBackupState } from '../hooks/useBackupState';
@@ -315,6 +316,7 @@ function screenFor(
           }}
           onOpenProject={(id) => setView({ name: 'project', id })}
           onBusyChange={setBusy}
+          onFindDuplicates={(asset) => setView({ name: 'duplicates', asset })}
         />
       );
     case 'project':
@@ -343,6 +345,8 @@ function screenFor(
       );
     case 'jobs':
       return <JobsScreen />;
+    case 'duplicates':
+      return <DuplicatesScreen initialAsset={view.asset} onOpenAsset={(id) => setView({ name: 'asset', id })} />;
     case 'extractions':
       return <ExtractionsScreen onOpenJobs={() => setView({ name: 'jobs' })} />;
     case 'settings':

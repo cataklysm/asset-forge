@@ -34,6 +34,8 @@ function describeSourceError(error: unknown): string {
 
 /** The import and analysis controls of the header. */
 interface ImportControlsProps {
+  /** Shows this asset's duplicate groups. */
+  onFindDuplicates?(): void;
   importTriggerRef?: RefObject<HTMLButtonElement | null>;
   /** The role imported files get. */
   importRole: FileRole;
@@ -182,6 +184,11 @@ function ImportControls(props: Props) {
       />
       <ImportStatus state={importProgress} />
       <AnalysisButtons {...props} />
+      {props.onFindDuplicates && (
+        <button type="button" className={BUTTON} disabled={importing} onClick={props.onFindDuplicates}>
+          Find duplicates
+        </button>
+      )}
       <AssetActions
         assetId={props.assetId}
         assetName={props.asset.name}

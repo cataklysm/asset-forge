@@ -54,6 +54,8 @@ interface Props {
   onMerged?(targetId: string): void;
   /** Opens a project (an assignment). */
   onOpenProject(id: string): void;
+  /** Opens the workspace duplicate review scoped to this asset. */
+  onFindDuplicates?(asset: { id: string; name: string }): void;
   /** True while an import runs; the shell blocks navigation meanwhile. */
   onBusyChange(busy: boolean): void;
 }
@@ -166,6 +168,7 @@ export function AssetScreen({
   onOpenAsset,
   onMerged,
   onOpenProject,
+  onFindDuplicates,
   onBusyChange,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
@@ -319,6 +322,7 @@ export function AssetScreen({
         analysisBlocked={analysis.blocked}
         onAnalyse={() => analysis.start({ kind: 'asset', assetId: id })}
         onCaption={() => analysis.captionStart({ kind: 'asset', assetId: id })}
+        onFindDuplicates={onFindDuplicates ? () => onFindDuplicates({ id, name: asset.name }) : undefined}
       />
 
       {result !== null && (

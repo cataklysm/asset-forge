@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Copy,
   FolderOpen,
   Images,
   Inbox,
@@ -42,7 +43,16 @@ export { BUSY_TITLE } from './busy-title';
 
 /** A screen of the main navigation. */
 export type Section =
-  'assets' | 'projects' | 'prompts' | 'trainingSets' | 'inbox' | 'trash' | 'jobs' | 'extractions' | 'settings';
+  | 'assets'
+  | 'projects'
+  | 'prompts'
+  | 'trainingSets'
+  | 'duplicates'
+  | 'inbox'
+  | 'trash'
+  | 'jobs'
+  | 'extractions'
+  | 'settings';
 
 /** The props of `AppShell`. */
 interface Props {
@@ -95,6 +105,7 @@ const NAV: { section: Section; label: string; icon: LucideIcon }[] = [
   { section: 'prompts', label: PROMPTS_LABEL, icon: ScrollText },
   { section: 'trainingSets', label: TRAINING_SETS_LABEL, icon: Images },
   { section: 'inbox', label: INBOX_NAV_LABEL, icon: Inbox },
+  { section: 'duplicates', label: 'Duplicates', icon: Copy },
   { section: 'trash', label: TRASH_LABEL, icon: Trash2 },
   { section: 'jobs', label: JOBS_NAV_LABEL, icon: ListChecks },
   { section: 'extractions', label: EXTRACTIONS_NAV_LABEL, icon: ScanSearch },

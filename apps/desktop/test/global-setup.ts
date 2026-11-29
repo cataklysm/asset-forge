@@ -10,6 +10,17 @@ import { build } from 'esbuild';
  */
 export async function setup(): Promise<void> {
   await build({
+    entryPoints: [
+      fileURLToPath(new URL('../../../packages/persistence/src/duplicate-search-worker.ts', import.meta.url)),
+    ],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    external: ['better-sqlite3'],
+    outfile: fileURLToPath(new URL('../.test-build/duplicate-search-worker.mjs', import.meta.url)),
+    logLevel: 'warning',
+  });
+  await build({
     entryPoints: [fileURLToPath(new URL('../../../packages/persistence/src/backup-check-worker.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
