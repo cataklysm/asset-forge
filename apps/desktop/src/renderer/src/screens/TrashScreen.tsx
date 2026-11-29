@@ -247,7 +247,9 @@ export function TrashScreen({ state, onStateChange }: Props) {
         <button
           type="button"
           className={BUTTON}
-          disabled={total === null || (total === 0 && assetTotal === 0 && projectTotal === 0) || busy}
+          disabled={
+            total === null || (total === 0 && assetTotal === 0 && projectTotal === 0) || busy || openAsset !== null
+          }
           title={EMPTY_TRASH_TITLE}
           onClick={() => setPending({ kind: 'empty' })}
         >

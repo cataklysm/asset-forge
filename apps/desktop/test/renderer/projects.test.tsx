@@ -969,3 +969,65 @@ it('a rename outside the filter reloads the projects list and the matching conte
   expect(matchingRequests(api).at(-1)).toEqual({ projectId: project.id, tagNames: ['oak'], limit: 20, offset: 0 });
   expect(within(details()).getByRole('link', { name: 'Old oak' })).toBeTruthy();
 });
+
+it('the project screen leaves for the list without an error when the project is unknown', async () => {
+  const onNavigate = vi.fn();
+  installFakeApi({
+    'projects:get': () => {
+      throw fakeError('not_found', 'The project does not exist');
+    },
+    'assetTypes:list': () => [TYPE],
+    'assignments:listByProject': () => pageOf([]),
+    'assets:list': () => pageOf([]),
+  });
+  render(<ProjectScreen id={nextId()} onNavigate={onNavigate} />);
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('the project screen leaves for the list when the project is in the trash', async () => {
+  const onNavigate = vi.fn();
+  installFakeApi({
+    'projects:get': () => {
+      throw fakeError('invalid_operation', 'The project is in the trash');
+    },
+    'assetTypes:list': () => [TYPE],
+    'assignments:listByProject': () => {
+      throw fakeError('invalid_operation', 'The project is in the trash');
+    },
+    'assets:list': () => pageOf([]),
+  });
+  render(<ProjectScreen id={nextId()} onNavigate={onNavigate} />);
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects' }));
+});
+
+it('an action that finds the project in the trash reads it again and leaves', async () => {
+  const user = userEvent.setup();
+  const onNavigate = vi.fn();
+  const project: Project = {
+    id: nextId(),
+    name: 'Forest',
+    description: '',
+    status: 'active',
+    createdAt: NOW,
+    updatedAt: NOW,
+    deletedAt: null,
+  };
+  let trashed = false;
+  installFakeApi({
+    'projects:get': () => {
+      if (trashed) throw fakeError('invalid_operation', 'The project is in the trash');
+      return project;
+    },
+    'projects:update': () => {
+      trashed = true;
+      throw fakeError('invalid_operation', 'The project is in the trash');
+    },
+    'assetTypes:list': () => [TYPE],
+    'assignments:listByProject': () => pageOf([]),
+    'assets:list': () => pageOf([]),
+  });
+  render(<ProjectScreen id={project.id} onNavigate={onNavigate} />);
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'Status' }), 'archived');
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects' }));
+});

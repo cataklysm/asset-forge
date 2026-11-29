@@ -156,3 +156,60 @@ it('the detail dialog of such a file has no editing control and ignores the Dele
   expect(callsOf(api, 'files:trashMany')).toEqual([]);
   expect(callsOf(api, 'files:purgeMany')).toEqual([]);
 });
+
+async function purgeInView(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete Old oak permanently?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+}
+
+it('a cancelled purge keeps the view, reads the asset and the files again and shows the line', async () => {
+  const user = userEvent.setup();
+  let fileCount = 1;
+  const api = install({
+    'assets:purge': () => {
+      fileCount = 0;
+      return { purged: false, failed: 0, cancelled: true };
+    },
+    'assets:listTrashed': () => pageOf([{ ...ASSET, fileCount, name: 'Old oak' }], 1),
+    'files:list': (request: { scope: { kind: string } }) =>
+      request.scope.kind === 'trashedAsset' && fileCount === 0
+        ? pageOf([], 0)
+        : pageOf([fileRecord({ originalName: 'bark.png', assetId: ASSET.id, assetTrashed: true })], 1),
+  });
+  render(<Screen />);
+  await openView(user);
+  await screen.findByText('bark.png');
+  const before = callsOf(api, 'files:list').length;
+  await purgeInView(user);
+  expect(await screen.findByText('Cancelled')).toBeTruthy();
+  await waitFor(() => expect(callsOf(api, 'files:list').length).toBeGreaterThan(before));
+  await waitFor(() => expect(screen.queryByText('bark.png')).toBeNull());
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy();
+});
+
+it('leaves the view when the asset is no longer in the trash after a purge that did not finish', async () => {
+  const user = userEvent.setup();
+  let present = true;
+  install({
+    'assets:purge': () => {
+      present = false;
+      return { purged: false, failed: 1, cancelled: false };
+    },
+    'assets:listTrashed': () => pageOf(present ? [ASSET] : [], present ? 1 : 0),
+  });
+  render(<Screen />);
+  await openView(user);
+  await purgeInView(user);
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull());
+});
+
+it('Empty trash is disabled while a trashed asset is open', async () => {
+  const user = userEvent.setup();
+  install({ 'trash:summary': () => ({ count: 1, assetCount: 1, projectCount: 0 }) });
+  render(<Screen />);
+  const empty = (await screen.findByRole('button', { name: 'Empty trash' })) as HTMLButtonElement;
+  await waitFor(() => expect(empty.disabled).toBe(false));
+  await openView(user);
+  expect(empty.disabled).toBe(true);
+});

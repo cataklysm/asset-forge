@@ -160,3 +160,21 @@ it('the Trash navigation entry counts files, assets and projects together', asyn
   const link = screen.getByRole('link', { name: 'Trash, 3 files, 2 assets, 1 project' });
   expect(within(link).getByText('6')).toBeTruthy();
 });
+
+it('a failed purge of the last project keeps its message visible', async () => {
+  const user = userEvent.setup();
+  const project = trashedProject({ name: 'Forest' });
+  let attempted = false;
+  install([project], {
+    'projects:purge': () => {
+      attempted = true;
+      throw fakeError('internal_error', 'The purge failed');
+    },
+    // The list is empty by the time it is read again, as when another window removed the project.
+    'projects:listTrashed': () => (attempted ? pageOf([], 0) : pageOf([project], 1)),
+  });
+  render(<TrashedProjects reloadToken={0} onChanged={() => {}} />);
+  await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete permanently' }));
+  expect(await screen.findByText('The purge failed')).toBeTruthy();
+});

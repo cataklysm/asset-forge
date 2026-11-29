@@ -1,8 +1,8 @@
-import { useState, type UIEvent } from 'react';
+import { useState } from 'react';
 import type { TrashedProject } from '@assetforge/contracts';
-import { call, describeError } from '../api';
+import { call } from '../api';
 import { formatDateTime } from '../format';
-import { usePagedList } from '../hooks/usePagedList';
+import { useTrashedTable } from '../hooks/useTrashedTable';
 import {
   label,
   PURGE_LABEL,
@@ -18,16 +18,12 @@ import {
   TRASHED_PROJECTS_LABEL,
   TRASH_PROJECTS_EMPTY_TEXT,
 } from '../labels';
-import { PAGE_SIZE } from '../paged-list';
-import { failedFirstEntry } from '../paged-view';
+import { runTrashRequest } from '../trash-request';
 import { ALERT, BUTTON_INLINE, MUTED } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ListRetry } from './PageFailure';
 
 // The projects in the trash with Restore and Delete permanently.
-
-/** The distance from the bottom of the table in pixels at which the next page is asked for. */
-const NEAR_BOTTOM_PX = 200;
 
 /** The props of `TrashedProjects`. */
 interface Props {
@@ -35,16 +31,6 @@ interface Props {
   reloadToken: number;
   /** Called after a restore or a purge, so the counts can be read again. */
   onChanged(): void;
-}
-
-/**
- * The pages to keep loaded for a number of wanted pages.
- *
- * @param pages how many pages from the start are wanted
- * @returns the page numbers
- */
-function firstPages(pages: number): number[] {
-  return Array.from({ length: pages }, (_, index) => index);
 }
 
 /** The actions of one trashed project: Restore, and Delete permanently which asks first. */
@@ -79,32 +65,6 @@ function RowActions({ disabled, onRestore, onPurge }: ActionsProps) {
   );
 }
 
-/** Where `runRequest` reports to. */
-interface RequestReport {
-  setBusy(busy: boolean): void;
-  setError(message: string | null): void;
-  finish(): void;
-}
-
-/**
- * Runs one request with the busy flag and the error line; `finish` runs after it, whatever the outcome.
- *
- * @param action the request
- * @param report where the state goes
- */
-async function runRequest(action: () => Promise<unknown>, report: RequestReport): Promise<void> {
-  report.setBusy(true);
-  report.setError(null);
-  try {
-    await action();
-  } catch (caught) {
-    report.setError(describeError(caught));
-  } finally {
-    report.setBusy(false);
-    report.finish();
-  }
-}
-
 /**
  * A table of the trashed projects, newest deletion first, loaded page by page while the table is scrolled.
  *
@@ -112,32 +72,17 @@ async function runRequest(action: () => Promise<unknown>, report: RequestReport)
  * @returns the table, or its empty or failed state
  */
 export function TrashedProjects({ reloadToken, onChanged }: Props) {
-  const [pages, setPages] = useState(1);
   const [purging, setPurging] = useState<TrashedProject | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const list = usePagedList<TrashedProject>(
-    `trashed-projects:${reloadToken}`,
-    (offset, limit) => call('projects:listTrashed', { offset, limit }),
-    firstPages(pages),
+  const table = useTrashedTable<TrashedProject>(`trashed-projects:${reloadToken}`, (offset, limit) =>
+    call('projects:listTrashed', { offset, limit }),
   );
-  const total = list.state.total;
-  const items = firstPages(pages).flatMap((page) => {
-    const entry = list.state.pages.get(page);
-    return entry?.status === 'loaded' ? entry.items : [];
-  });
-  const failed = failedFirstEntry(list.state);
-
-  // Asks for the next page when the table is scrolled close to its end.
-  const onScroll = (event: UIEvent<HTMLDivElement>) => {
-    const element = event.currentTarget;
-    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
-    if (nearBottom && total !== null && pages * PAGE_SIZE < total) setPages((count) => count + 1);
-  };
+  const { list, items, total, failed } = table;
 
   // Runs one request; both buttons wait for it, and the list and the counts are read again after it.
   const run = (action: () => Promise<unknown>) =>
-    runRequest(action, {
+    runTrashRequest(action, {
       setBusy,
       setError,
       finish: () => {
@@ -148,15 +93,23 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
     });
 
   if (failed !== null) return <ListRetry failed={failed} onRetry={list.retry} />;
-  if (total === 0) return <p className={MUTED}>{TRASH_PROJECTS_EMPTY_TEXT}</p>;
+  const alert = error !== null && (
+    <p role="alert" className={ALERT}>
+      {error}
+    </p>
+  );
+  // The message of a failed Restore or purge stays visible even when the last project is gone from the list.
+  if (total === 0)
+    return (
+      <div className="flex flex-col gap-3">
+        {alert}
+        <p className={MUTED}>{TRASH_PROJECTS_EMPTY_TEXT}</p>
+      </div>
+    );
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {error !== null && (
-        <p role="alert" className={ALERT}>
-          {error}
-        </p>
-      )}
-      <div className="min-h-0 flex-1 overflow-auto" onScroll={onScroll}>
+      {alert}
+      <div className="min-h-0 flex-1 overflow-auto" onScroll={table.onScroll}>
         <table aria-label={TRASHED_PROJECTS_LABEL} className="w-full text-left text-sm">
           <thead className={MUTED}>
             <tr>

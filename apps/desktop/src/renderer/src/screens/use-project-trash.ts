@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '@assetforge/contracts';
-import { ApiError, call, describeError } from '../api';
+import { call, describeError } from '../api';
 import type { PagedList } from '../hooks/usePagedList';
 import type { ProjectListState } from '../list-state';
 import { useTrash } from '../trash-context';
+import { isGoneError } from '../trash-request';
 
 /** What `useProjectTrash` works on. */
 interface Input {
@@ -28,16 +29,6 @@ export interface ProjectTrash {
 }
 
 /**
- * Whether the answer says the project is gone from the list already (unknown or in the trash).
- *
- * @param error the failure of `projects:trash`
- * @returns true for `not_found` and `invalid_operation`
- */
-function isAlreadyGone(error: unknown): boolean {
-  return error instanceof ApiError && (error.code === 'not_found' || error.code === 'invalid_operation');
-}
-
-/**
  * Moves the selected project to the trash, clears the selection and reloads the list, the count and the trash
  * summary. A project that is already gone is treated as deleted, without an error.
  *
@@ -48,25 +39,36 @@ export function useProjectTrash(input: Input): ProjectTrash {
   const trash = useTrash();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The list state is read when the request ends, not when it started: the user may have moved on meanwhile.
+  const latest = useRef(input);
+  useEffect(() => {
+    latest.current = input;
+  });
 
   /** Sends the request and runs the clean-up for a trashed or already gone project. */
   function run() {
     if (input.project === null || busy) return;
     setBusy(true);
     setError(null);
-    call('projects:trash', { projectId: input.project.id })
+    const projectId = input.project.id;
+    call('projects:trash', { projectId })
       .then(
-        () => finish(),
-        (failure: unknown) => (isAlreadyGone(failure) ? finish() : setError(describeError(failure))),
+        () => finish(projectId),
+        (failure: unknown) => (isGoneError(failure) ? finish(projectId) : setError(describeError(failure))),
       )
       .finally(() => setBusy(false));
   }
 
-  /** Clears the selection and reloads what shows the project. */
-  function finish() {
-    input.onStateChange({ ...input.state, selectedId: null });
-    input.paged.refresh();
-    input.reloadAll();
+  /**
+   * Clears the selection and reloads what shows the project.
+   * @param projectId - The project that left the list.
+   */
+  function finish(projectId: string) {
+    const current = latest.current;
+    // Only a selection that still is the deleted project is cleared.
+    if (current.state.selectedId === projectId) current.onStateChange({ ...current.state, selectedId: null });
+    current.paged.refresh();
+    current.reloadAll();
     trash.refresh();
   }
 

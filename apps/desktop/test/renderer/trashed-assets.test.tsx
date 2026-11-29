@@ -149,3 +149,29 @@ it('a cancelled purge shows Cancelled on the list', async () => {
   expect(await screen.findByText('Cancelled')).toBeTruthy();
   expect(screen.queryByText('Not finished. Run it again')).toBeNull();
 });
+
+it('a double click on Restore or Delete permanently does not open the view', async () => {
+  const user = userEvent.setup();
+  const opened: string[] = [];
+  install([trashedAsset({ name: 'Old oak' })]);
+  render(<TrashedAssets reloadToken={0} onChanged={() => {}} onOpen={(asset) => opened.push(asset.id)} />);
+  await user.dblClick(await screen.findByRole('button', { name: 'Delete permanently' }));
+  await user.keyboard('{Escape}');
+  expect(opened).toEqual([]);
+  await user.dblClick(screen.getByRole('button', { name: 'Restore' }));
+  expect(opened).toEqual([]);
+});
+
+it('the line of a cancelled purge shows on the row of its asset, not as a list alert', async () => {
+  const user = userEvent.setup();
+  const first = trashedAsset({ name: 'Old oak' });
+  const second = trashedAsset({ name: 'Old elm' });
+  install([first, second], { 'assets:purge': () => ({ purged: false, failed: 0, cancelled: true }) });
+  render(<TrashedAssets reloadToken={0} onChanged={() => {}} onOpen={() => {}} />);
+  await screen.findByText('Old elm');
+  const row = screen.getByText('Old oak').closest('tr')!;
+  await user.click(within(row).getByRole('button', { name: 'Delete permanently' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete permanently' }));
+  expect(await within(row).findByText('Cancelled')).toBeTruthy();
+  expect(within(screen.getByText('Old elm').closest('tr')!).queryByText('Cancelled')).toBeNull();
+});

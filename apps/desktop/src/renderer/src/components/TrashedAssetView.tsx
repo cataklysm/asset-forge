@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import type { FileRecord, TrashedAsset } from '@assetforge/contracts';
-import { call, describeError } from '../api';
+import { call } from '../api';
 import { fileMenuItems } from '../file-actions';
 import { useFileDialog } from '../hooks/useFileDialog';
+import { useTrashedAsset } from '../hooks/useTrashedAsset';
 import {
   PURGE_ASSET_TITLE,
   PURGE_LABEL,
@@ -14,6 +15,7 @@ import {
 import { NO_FILE_FILTERS, type AssetView, type FileFilters } from '../list-state';
 import { NO_SELECTION, refreshSelected, type FileSelection } from '../selection';
 import { useTags } from '../tags-context';
+import { runTrashRequest } from '../trash-request';
 import { ALERT, BUTTON } from '../ui';
 import { Breadcrumb } from './Breadcrumb';
 import { FileBrowser } from './FileBrowser';
@@ -38,7 +40,15 @@ interface Props {
  * @param props the asset and the callback that reports an error
  * @returns the browser
  */
-function TrashedAssetFiles({ asset, onError }: { asset: TrashedAsset; onError(message: string | null): void }) {
+function TrashedAssetFiles({
+  asset,
+  version,
+  onError,
+}: {
+  asset: TrashedAsset;
+  version: number;
+  onError(message: string | null): void;
+}) {
   const [view, setView] = useState<AssetView>('grid');
   const [filters, setFilters] = useState<FileFilters>(NO_FILE_FILTERS);
   const [selection, setSelection] = useState<FileSelection>(NO_SELECTION);
@@ -57,7 +67,7 @@ function TrashedAssetFiles({ asset, onError }: { asset: TrashedAsset; onError(me
         onViewChange={setView}
         selection={selection}
         onSelectionChange={setSelection}
-        reloadToken={renameToken}
+        reloadToken={renameToken + version}
         onOpen={detail.open}
         menuItems={(file: FileRecord) =>
           fileMenuItems(file, { cover: null, onDetails: () => detail.open(file), onError })
@@ -88,33 +98,6 @@ function TrashedAssetFiles({ asset, onError }: { asset: TrashedAsset; onError(me
   );
 }
 
-/** What `restoreAsset` reports to. */
-interface RestoreReport {
-  setBusy(busy: boolean): void;
-  setError(message: string | null): void;
-  onChanged(): void;
-  onBack(): void;
-}
-
-/**
- * Puts the asset back and returns to the list.
- *
- * @param assetId the asset
- * @param report where the outcome goes
- */
-async function restoreAsset(assetId: string, report: RestoreReport): Promise<void> {
-  report.setBusy(true);
-  report.setError(null);
-  try {
-    await call('assets:restore', { assetId });
-    report.onChanged();
-    report.onBack();
-  } catch (caught) {
-    report.setError(describeError(caught));
-    report.setBusy(false);
-  }
-}
-
 /**
  * The Restore and Delete permanently buttons of the view.
  *
@@ -140,33 +123,43 @@ function ViewActions({ busy, onRestore, onPurge }: { busy: boolean; onRestore():
  * @param props the asset, the way back and the change callback
  * @returns the view
  */
-export function TrashedAssetView({ asset, onBack, onChanged }: Props) {
+export function TrashedAssetView({ asset: opened, onBack, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [purging, setPurging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { asset, version, refresh } = useTrashedAsset(opened, onBack);
+
+  const restore = () =>
+    runTrashRequest(() => call('assets:restore', { assetId: asset.id }), {
+      setBusy,
+      setError,
+      finish: (succeeded) => {
+        onChanged();
+        if (succeeded) onBack();
+      },
+    });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Breadcrumb listLabel={TRASH_LABEL} current={asset.name} onList={onBack} />
-      <ViewActions
-        busy={busy}
-        onRestore={() => void restoreAsset(asset.id, { setBusy, setError, onChanged, onBack })}
-        onPurge={() => setPurging(true)}
-      />
+      <ViewActions busy={busy} onRestore={() => void restore()} onPurge={() => setPurging(true)} />
       {error !== null && (
         <p role="alert" className={ALERT}>
           {error}
         </p>
       )}
-      <TrashedAssetFiles asset={asset} onError={setError} />
+      <TrashedAssetFiles asset={asset} version={version} onError={setError} />
       <PurgeAssetDialog
         asset={purging ? asset : null}
         onFinished={(line) => {
-          // A gone asset returns to the list; any other outcome shows its line here.
+          // A gone asset returns to the list; after any other outcome files may be gone, so the view reads again.
           setPurging(false);
           onChanged();
           if (line === null) onBack();
-          else setError(line);
+          else {
+            setError(line);
+            refresh();
+          }
         }}
         onCancel={() => setPurging(false)}
       />
