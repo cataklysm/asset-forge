@@ -1,81 +1,45 @@
-import { useEffect, useState } from 'react';
-import type { DuplicateDetail, DuplicatePage, DuplicateQuery, DuplicateStatus } from '@assetforge/contracts';
-import { call, describeError } from '../api';
+import { useEffect, useRef } from 'react';
+import type { DuplicateQuery } from '@assetforge/contracts';
+import { call } from '../api';
+import { useDuplicateValue } from './useDuplicateValue';
 
-/** Status polling never overlaps requests and stops publishing when the page unmounts. */
-class DuplicatePoller {
-  private alive = true;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  constructor(
-    private readonly publish: (status: DuplicateStatus) => void,
-    private readonly report: (message: string) => void,
-  ) {}
-  start(): void {
-    void this.poll();
-  }
-  stop(): void {
-    this.alive = false;
-    clearTimeout(this.timer);
-  }
-  private async poll(): Promise<void> {
-    try {
-      const status = await call('duplicates:status', {});
-      if (this.alive) this.publish(status);
-    } catch (cause) {
-      if (this.alive) this.report(describeError(cause));
-    }
-    if (this.alive) this.timer = setTimeout(() => void this.poll(), 2000);
-  }
+/** @returns current counters independently of the catalog's expensive matching reads */
+function readStatus() {
+  return call('duplicates:status', {});
+}
+/** @param query current group page @returns bounded group summaries */
+function readGroups(query: DuplicateQuery) {
+  return call('duplicates:list', query);
+}
+/** @param query current detail page @returns bounded comparison data */
+function readDetail(query: DuplicateQuery & { id: string }) {
+  return call('duplicates:group', query);
 }
 
+const EMPTY_GROUPS = { items: [], total: 0 };
+
 /** Bounded catalog pages, with stale-response guards and polling only while mounted. */
-export function useDuplicates(query: DuplicateQuery, groupId: string | null, detailOffset: number, token: number) {
-  const [status, setStatus] = useState<DuplicateStatus | null>(null);
-  const [groups, setGroups] = useState<DuplicatePage>({ items: [], total: 0 });
-  const [detail, setDetail] = useState<DuplicateDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const key = JSON.stringify(query);
+export function useDuplicates(query: DuplicateQuery, groupId: string | null, detailOffset: number) {
+  const counters = useDuplicateValue('index', {}, readStatus, true, true);
+  const ready = counters.value !== null;
+  const groups = useDuplicateValue(JSON.stringify(query), query, readGroups, ready);
+  const detailQuery = { ...query, id: groupId ?? '', offset: detailOffset, limit: 50 };
+  const detail = useDuplicateValue(JSON.stringify(detailQuery), detailQuery, readDetail, ready && groupId !== null);
+  const revision = counters.value?.revision;
+  const previousRevision = useRef<number | undefined>(undefined);
   useEffect(() => {
-    const poller = new DuplicatePoller(setStatus, setError);
-    poller.start();
-    return () => poller.stop();
-  }, [token]);
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    setError(null);
-    void call('duplicates:list', query)
-      .then(
-        (result) => {
-          if (alive) setGroups(result);
-        },
-        (cause) => {
-          if (alive) setError(describeError(cause));
-        },
-      )
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [key, status?.revision, token]);
-  useEffect(() => {
-    let alive = true;
-    setDetail(null);
-    if (groupId)
-      void call('duplicates:group', { ...query, id: groupId, offset: detailOffset, limit: 50 }).then(
-        (result) => {
-          if (alive) setDetail(result);
-        },
-        (cause) => {
-          if (alive) setError(describeError(cause));
-        },
-      );
-    return () => {
-      alive = false;
-    };
-  }, [key, groupId, detailOffset, status?.revision, token]);
-  return { status, groups, detail, error, loading };
+    if (previousRevision.current !== undefined && revision !== previousRevision.current) {
+      groups.refresh();
+      detail.refresh();
+    }
+    previousRevision.current = revision;
+  }, [revision, groups.refresh, detail.refresh]);
+  return {
+    status: counters.value,
+    groups: groups.value ?? EMPTY_GROUPS,
+    detail: detail.value,
+    error: counters.error ?? groups.error ?? detail.error,
+    loading: groups.value === null,
+    refresh: counters.refresh,
+  };
 }

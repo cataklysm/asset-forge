@@ -1,4 +1,4 @@
-import { Copy, RefreshCw, Trash2, X } from 'lucide-react';
+import { Copy, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { DuplicateQuery } from '@assetforge/contracts';
 import { call, describeError } from '../api';
@@ -11,6 +11,14 @@ import { DuplicateFileCard, DuplicatePicture } from '../components/DuplicateFile
 import { DuplicateViewer } from '../components/DuplicateViewer';
 import { Page } from '../components/Page';
 import { DuplicatePager, DuplicateIndexStatus } from '../components/DuplicateControls';
+
+/** The viewer retains the context it was opened with while the catalog changes behind it. */
+interface ViewerContext {
+  query: DuplicateQuery;
+  groupId: string;
+  initialIndex: number;
+  total: number;
+}
 
 /** Runs an explicit review action, reporting a failure without discarding the user's context. */
 async function performAction(
@@ -56,13 +64,12 @@ export function DuplicatesScreen({
   const [groupId, setGroupId] = useState<string | null>(null);
   const [detailOffset, setDetailOffset] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
-  const [token, setToken] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string[] | null>(null);
-  const [viewer, setViewer] = useState<number | null>(null);
+  const [viewer, setViewer] = useState<ViewerContext | null>(null);
   const query: DuplicateQuery = { mode, sensitivity, assetId: asset?.id ?? null, includeIgnored, offset, limit: 25 };
-  const data = useDuplicates(query, groupId, detailOffset, token);
+  const data = useDuplicates(query, groupId, detailOffset);
   const visibleSelected = selected.filter((id) => data.detail?.items.some((member) => member.file.id === id));
   const trash = useTrash();
   function reset() {
@@ -76,8 +83,7 @@ export function DuplicatesScreen({
     setDetailOffset(0);
     setSelected([]);
   }
-  const action = (work: () => Promise<unknown>) =>
-    performAction(work, setBusy, setError, () => setToken((value) => value + 1));
+  const action = (work: () => Promise<unknown>) => performAction(work, setBusy, setError, data.refresh);
   const remove = () =>
     trashSelected(
       confirm ?? [],
@@ -105,15 +111,6 @@ export function DuplicatesScreen({
             />
             Dismissed
           </label>
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={busy || data.loading}
-            onClick={() => setToken((value) => value + 1)}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
         </>
       }
     >
@@ -291,7 +288,14 @@ export function DuplicatesScreen({
                                 : [...value, member.file.id],
                             )
                           }
-                          onOpen={() => setViewer(detailOffset + index)}
+                          onOpen={() =>
+                            setViewer({
+                              query,
+                              groupId: groupId!,
+                              initialIndex: detailOffset + index,
+                              total: data.detail!.total,
+                            })
+                          }
                           onOpenAsset={onOpenAsset}
                           onDismiss={() =>
                             void action(() =>
@@ -330,15 +334,7 @@ export function DuplicatesScreen({
         onCancel={() => setConfirm(null)}
         onConfirm={() => void action(remove)}
       />
-      {viewer !== null && groupId && data.detail && (
-        <DuplicateViewer
-          query={query}
-          groupId={groupId}
-          initialIndex={viewer}
-          total={data.detail.total}
-          onClose={() => setViewer(null)}
-        />
-      )}
+      {viewer !== null && <DuplicateViewer {...viewer} onClose={() => setViewer(null)} />}
     </Page>
   );
 }
