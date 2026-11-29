@@ -11,7 +11,7 @@ import { TrashScreen, type TrashListState } from '../../src/renderer/src/screens
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { TrashProvider } from '../../src/renderer/src/trash-context';
 import { deferred, fakeError, installFakeApi, type FakeHandlers } from './fake-api';
-import { nextId, pageOf, tagOf, trashedRecord } from './fixtures';
+import { nextId, pageOf, tagOf, trashedAsset, trashedRecord } from './fixtures';
 import { renameHandlers, renameThroughDialog, RenameTrigger } from './rename-flow';
 
 const INITIAL: TrashListState = { filters: NO_FILE_FILTERS, scrollOffset: 0 };
@@ -33,7 +33,7 @@ function files() {
 }
 
 /**
- * The trash whose restore, purge and empty remove the files from the served list. `failing` names
+ * The trash whose restore and purge remove the files from the served list. `failing` names
  * files whose items answer with an error instead.
  */
 function install(initial: FileRecord[], options: { failing?: string[]; handlers?: FakeHandlers } = {}) {
@@ -55,11 +55,8 @@ function install(initial: FileRecord[], options: { failing?: string[]; handlers?
     'tags:suggest': () => [],
     'files:restoreMany': batch,
     'files:purgeMany': batch,
-    'trash:empty': () => {
-      const purged = items.length;
-      items = [];
-      return { purged, failed: 0 };
-    },
+    'assets:listTrashed': () => pageOf([], 0),
+    'projects:listTrashed': () => pageOf([], 0),
     ...options.handlers,
   });
   return api;
@@ -207,7 +204,32 @@ it('cancelling the confirmation sends nothing', async () => {
   expect(screen.getByText('hero.png')).toBeTruthy();
 });
 
-it('Empty trash asks with the total and calls trash:empty', async () => {
+/** Opens Empty trash and confirms it. */
+async function confirmEmpty(user: ReturnType<typeof userEvent.setup>, question: string) {
+  await user.click(screen.getByRole('button', { name: 'Empty trash' }));
+  const dialog = await screen.findByRole('dialog', { name: question });
+  await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
+}
+
+/** Trashed assets the fake serves until they are purged; the screen counts them through trash:summary, which this
+ * harness does not load, so the confirmation names the files only. */
+function trashedAssets(names: string[], purge: (assetId: string) => Promise<void> | void = () => {}) {
+  let assets = names.map((name) => trashedAsset({ name }));
+  return {
+    ids: () => assets.map((asset) => asset.id),
+    handlers: {
+      'assets:listTrashed': (r: { offset: number; limit: number }) =>
+        pageOf(assets.slice(r.offset, r.offset + r.limit), assets.length),
+      'assets:purge': async ({ assetId }: { assetId: string }) => {
+        await purge(assetId);
+        assets = assets.filter((asset) => asset.id !== assetId);
+        return { purged: true, failed: 0, cancelled: false };
+      },
+    },
+  };
+}
+
+it('Empty trash asks with the total and deletes the trash step by step', async () => {
   const user = userEvent.setup();
   const { hero, loose, third } = files();
   const api = install([hero, loose, third]);
@@ -217,46 +239,58 @@ it('Empty trash asks with the total and calls trash:empty', async () => {
   expect(empty.getAttribute('title')).toBe('Removes every file in the trash from disk; asks first');
   await user.click(empty);
   const dialog = await screen.findByRole('dialog', { name: 'Delete 3 files permanently?' });
-  expect(callsOf(api, 'trash:empty')).toEqual([]);
+  expect(callsOf(api, 'files:purgeMany')).toEqual([]);
   await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
-  await waitFor(() => expect(callsOf(api, 'trash:empty')).toEqual([{}]));
+  await waitFor(() => expect(callsOf(api, 'files:purgeMany')).toEqual([{ fileIds: [hero.id, loose.id, third.id] }]));
   expect(await screen.findByText('Trash is empty')).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(callsOf(api, 'trash:empty')).toEqual([]);
 });
 
-it('Empty trash runs in the background and ends with a toast that opens the trash', async () => {
+it('Empty trash shows its progress, removes the items as it goes and ends with a toast that opens the trash', async () => {
   const user = userEvent.setup();
-  const { hero, loose } = files();
+  const { hero } = files();
   const held = deferred<void>();
-  let items = [hero, loose];
-  install(items, {
-    handlers: {
-      'files:list': (r: ListRequest) => pageOf(items.slice(r.offset, r.offset + r.limit), items.length),
-      'trash:empty': async () => {
-        await held.promise;
-        items = [];
-        return { purged: 2, failed: 0 };
-      },
-    },
-  });
+  const assets = trashedAssets(['Rock'], () => held.promise);
+  const api = install([hero], { handlers: assets.handlers });
   const onNavigate = vi.fn();
   render(<Harness onNavigate={onNavigate} />);
-  await waitFor(() => expect(title()).toBe('Trash2'));
-  await user.click(screen.getByRole('button', { name: 'Empty trash' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Delete 2 files permanently?' });
-  await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
-  // The screen is free at once; a second empty cannot start while the first runs.
+  await waitFor(() => expect(title()).toBe('Trash1'));
+  await confirmEmpty(user, 'Delete 1 file permanently?');
+  // The screen is free at once; the bar replaces Empty trash while the run holds on the asset.
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  const empty = screen.getByRole('button', { name: 'Empty trash' }) as HTMLButtonElement;
-  expect(empty.disabled).toBe(true);
-  expect(empty.getAttribute('title')).toBe('The trash is being emptied');
-  expect(screen.getByText('hero.png')).toBeTruthy();
+  const bar = await screen.findByRole('progressbar', { name: 'Emptying the trash' });
+  await waitFor(() => expect(bar.getAttribute('aria-valuetext')).toBe('1 of 2'));
+  expect(screen.queryByRole('button', { name: 'Empty trash' })).toBeNull();
+  await waitFor(() => expect(screen.queryByText('hero.png')).toBeNull());
+  expect(callsOf(api, 'assets:purge')).toEqual([{ assetId: assets.ids()[0] }]);
   await act(async () => held.resolve());
   const toast = await screen.findByRole('button', { name: 'Trash emptied: 2 deleted' });
   expect(toast.getAttribute('title')).toBe('Opens the trash');
-  expect(await screen.findByText('Trash is empty')).toBeTruthy();
+  expect(screen.queryByRole('progressbar', { name: 'Emptying the trash' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Empty trash' })).toBeTruthy();
   await user.click(toast);
   expect(onNavigate).toHaveBeenCalledWith({ name: 'trash' });
+});
+
+it('Cancel stops emptying the trash after the current step', async () => {
+  const user = userEvent.setup();
+  const { hero } = files();
+  const held = deferred<void>();
+  const assets = trashedAssets(['Rock', 'Tree'], () => held.promise);
+  const api = install([hero], { handlers: assets.handlers });
+  render(<Harness />);
+  await waitFor(() => expect(title()).toBe('Trash1'));
+  await confirmEmpty(user, 'Delete 1 file permanently?');
+  await waitFor(() => expect(callsOf(api, 'assets:purge')).toHaveLength(1));
+  const cancel = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+  expect(cancel.getAttribute('title')).toBe('Stops after the current step; what is deleted stays deleted');
+  await user.click(cancel);
+  expect(cancel.disabled).toBe(true);
+  await act(async () => held.resolve());
+  expect(await screen.findByRole('button', { name: 'Trash emptying cancelled: 2 deleted' })).toBeTruthy();
+  expect(callsOf(api, 'assets:purge')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Empty trash' })).toBeTruthy();
 });
 
 it('a failed Empty trash ends with a failure toast', async () => {
@@ -264,16 +298,14 @@ it('a failed Empty trash ends with a failure toast', async () => {
   const { hero } = files();
   install([hero], {
     handlers: {
-      'trash:empty': () => {
+      'files:purgeMany': () => {
         throw fakeError('invalid_operation', 'Storage is not reachable');
       },
     },
   });
   render(<Harness />);
   await waitFor(() => expect(title()).toBe('Trash1'));
-  await user.click(screen.getByRole('button', { name: 'Empty trash' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Delete 1 file permanently?' });
-  await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
+  await confirmEmpty(user, 'Delete 1 file permanently?');
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toBe('Trash not emptied: Storage is not reachable');
   await waitFor(() =>
@@ -352,17 +384,15 @@ it('the Empty trash confirmation closes when a count reload finds the trash empt
   expect(api.calls.filter((entry) => entry.channel === 'trash:empty')).toHaveLength(0);
 });
 
-it('Empty trash reports failures by count only', async () => {
+it('Empty trash reports failures with the first message', async () => {
   const user = userEvent.setup();
   const { hero, loose } = files();
-  install([hero, loose], { handlers: { 'trash:empty': () => ({ purged: 1, failed: 1 }) } });
+  install([hero, loose], { failing: [loose.id] });
   render(<Harness />);
   await waitFor(() => expect(title()).toBe('Trash2'));
-  await user.click(screen.getByRole('button', { name: 'Empty trash' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Delete 2 files permanently?' });
-  await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
+  await confirmEmpty(user, 'Delete 2 files permanently?');
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toBe('Trash emptied: 1 deleted, 1 failed');
+  expect(alert.textContent).toBe('Trash emptied: 1 deleted, 1 failed (The file is locked)');
 });
 
 it('Empty trash is disabled for an empty trash', async () => {

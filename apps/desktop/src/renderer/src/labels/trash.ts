@@ -74,25 +74,36 @@ export function backgroundDeleteMessage(outcome: {
 export const backgroundDeleteTitle = (place: string) => `Opens ${place}`;
 
 /**
- * The toast of an emptied trash.
+ * The toast after emptying the trash: 'Trash emptied: 6 deleted, 1 failed (<message>)', 'Trash emptying cancelled:
+ * 3 deleted', 'Trash emptying stopped: 3 deleted, <reason>' or, when a stop came before anything was deleted,
+ * 'Trash not emptied: <reason>'.
  *
- * @param purged how many items were deleted permanently
- * @param failed how many could not be deleted
- * @returns 'Trash emptied: 6 deleted, 1 failed'
+ * @param outcome how many items went, how many failed with the first failure's message, whether it was cancelled, and
+ * the error that stopped it (null when it ran to the end or was cancelled)
+ * @returns the toast's text
  */
-export function emptyTrashMessage(purged: number, failed: number): string {
-  const failures = failed > 0 ? `, ${failed} failed` : '';
-  return `Trash emptied: ${purged} deleted${failures}`;
+export function emptyTrashMessage(outcome: {
+  purged: number;
+  failed: number;
+  firstFailure: string | null;
+  cancelled: boolean;
+  stopped: string | null;
+}): string {
+  if (outcome.stopped !== null && outcome.purged === 0 && outcome.failed === 0) {
+    return `Trash not emptied: ${outcome.stopped}`;
+  }
+  let head = 'Trash emptied';
+  if (outcome.stopped !== null) head = 'Trash emptying stopped';
+  else if (outcome.cancelled) head = 'Trash emptying cancelled';
+  const parts = [`${head}: ${outcome.purged} deleted`];
+  if (outcome.failed > 0) parts.push(`${outcome.failed} failed (${outcome.firstFailure ?? ''})`);
+  if (outcome.stopped !== null) parts.push(outcome.stopped);
+  return parts.join(', ');
 }
 
-/**
- * The toast of an empty that failed as a whole.
- *
- * @param reason the error's message
- * @returns 'Trash not emptied: <reason>'
- */
-export const emptyTrashFailedMessage = (reason: string) => `Trash not emptied: ${reason}`;
+/** The label beside the progress of a running empty. */
+export const EMPTYING_TRASH_LABEL = 'Emptying the trash';
+/** The tooltip of its Cancel. */
+export const CANCEL_EMPTY_TITLE = 'Stops after the current step; what is deleted stays deleted';
 /** The tooltip of those toasts. */
 export const EMPTY_TRASH_TOAST_TITLE = 'Opens the trash';
-/** The tooltip of Empty trash while an empty runs. */
-export const EMPTY_TRASH_RUNNING_TITLE = 'The trash is being emptied';
