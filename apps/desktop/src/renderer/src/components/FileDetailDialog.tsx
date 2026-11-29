@@ -22,6 +22,7 @@ import type { ViewerList } from './FileBrowser';
 import { ImageStage, type ViewerControls } from './ImageStage';
 import { ProposalMarker } from './ProposalMarker';
 import { isReadOnlyFile } from '../read-only-file';
+import { useOpenTrainingSet } from '../training-set-navigation';
 import { VideoStage, videoControls } from './VideoStage';
 import { ViewerToolbar } from './ViewerToolbar';
 
@@ -114,7 +115,7 @@ export function FileDetailDialog({
   onFileChange,
   onMeasured,
   onOpenAsset,
-  onOpenSet,
+  onOpenSet: givenOpenSet,
   setsToken,
   list,
   raise,
@@ -122,6 +123,8 @@ export function FileDetailDialog({
   onClose,
 }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const shellOpenSet = useOpenTrainingSet();
+  const onOpenSet = givenOpenSet ?? shellOpenSet;
   // Error and viewer controls belong to the file they came from; stepping on leaves them behind.
   const [failure, setFailure] = useState<{ fileId: string; message: string } | null>(null);
   const [stage, setStage] = useState<{ fileId: string; controls: ViewerControls } | null>(null);

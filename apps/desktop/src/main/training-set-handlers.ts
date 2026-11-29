@@ -1,4 +1,4 @@
-﻿import type { TrainingSetChannel } from '@assetforge/contracts';
+import type { TrainingSetChannel } from '@assetforge/contracts';
 import {
   addTrainingSetFiles,
   createTrainingSet,

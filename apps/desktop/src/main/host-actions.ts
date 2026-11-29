@@ -1,4 +1,4 @@
-﻿import type { WorkspaceSummary } from '@assetforge/contracts';
+import type { WorkspaceSummary } from '@assetforge/contracts';
 import { InvalidOperationError } from '@assetforge/core';
 
 // What the handlers ask of the host (Electron): its dialogs and the actions only it can perform. Tests fake both.

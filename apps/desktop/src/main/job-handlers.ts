@@ -1,4 +1,4 @@
-﻿import {
+import {
   IMAGE_GENERATE_JOB,
   ImageGeneratePayloadSchema,
   purposeOf,

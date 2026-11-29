@@ -22,7 +22,7 @@ const TARGET_EXISTS_CODES = new Set(['EEXIST', 'ENOTEMPTY', 'EPERM']);
 /** What the export folder adapter is built with. */
 export interface ExportFolderOptions {
   /** The folders a chosen directory must stay out of, asked at every check so later workspaces count. */
-  roots: () => ForbiddenRoots;
+  roots: () => ForbiddenRoots | Promise<ForbiddenRoots>;
 }
 
 /**
@@ -54,7 +54,7 @@ export function createExportFolders(options: ExportFolderOptions): ExportFolders
  * @returns resolves when the directory may be used
  */
 async function checkDirectory(directory: string, options: ExportFolderOptions): Promise<void> {
-  await validateDirectoryRule(directory, options.roots());
+  await validateDirectoryRule(directory, await options.roots());
 }
 
 /**

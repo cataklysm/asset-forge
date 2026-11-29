@@ -21,7 +21,9 @@ import {
   type MockProvider,
 } from '../../../docker/mock-provider/server.mjs';
 import { ANALYSIS_PROMPTS_FILE, LAST_USED_WRITE_FAILED } from '../src/main/analysis-prompts.js';
-import { createWorkspaceManager } from '../src/main/composition.js';
+import { createWorkspaceManager, forbiddenRootsOf } from '../src/main/composition.js';
+import { createExportFolders } from '../src/main/export-folder.js';
+import { JsonWorkspaceRegistry } from '../src/main/json-registry.js';
 import { dispatch, type IpcHandlers } from '../src/main/ipc.js';
 import { createWorkspaceHandlers } from '../src/main/workspace-handlers.js';
 import { createChangeFeed } from '../src/main/change-feed.js';
@@ -38,6 +40,8 @@ let jobHost: JobHost;
 let pause: PauseGate;
 let handlers: IpcHandlers;
 let logs: string[];
+/** The folders the fake host action was asked to open. */
+let openedFolders: string[];
 /** The id of the mock's provider entry. */
 let entryId: string;
 /** The provider store the handlers and the job host read. */
@@ -61,6 +65,7 @@ beforeEach(async () => {
   await mkdir(sources, { recursive: true });
   manager = createWorkspaceManager({ userDataPath: join(base, 'userData'), migrationsFolder: MIGRATIONS_FOLDER });
   logs = [];
+  openedFolders = [];
 });
 afterEach(async () => {
   await jobHost?.workspaceClosing();
@@ -77,6 +82,10 @@ async function setup(failures: MockFailure[] = [], firstEntry?: () => never): Pr
   entryId = provider.entry.id;
   store = provider.store;
   pause = createPauseGate({});
+  const exportFolders = createExportFolders({
+    roots: () =>
+      forbiddenRootsOf(join(base, 'userData'), new JsonWorkspaceRegistry(join(base, 'userData', 'settings.json'))),
+  });
   jobHost = createJobHost({
     feed: createChangeFeed(),
     manager,
@@ -89,6 +98,7 @@ async function setup(failures: MockFailure[] = [], firstEntry?: () => never): Pr
     pause,
     firstEntry: firstEntry ?? (() => provider.store.first()),
     ...noGenerations,
+    exportJobs: { ...noGenerations.exportJobs, folders: exportFolders },
     remote: hangingRemote,
     limits: { ...DEFAULT_LIMITS, local_gpu: 1 },
   });
@@ -106,12 +116,17 @@ async function setup(failures: MockFailure[] = [], firstEntry?: () => never): Pr
       openPath: async () => '',
       showItemInFolder: () => {},
       openExternal: async () => {},
-      openFolder: async () => {},
+      openFolder: async (path) => {
+        openedFolders.push(path);
+      },
       workspaceOpened: () => jobHost.workspaceOpened(),
       workspaceClosing: () => jobHost.workspaceClosing(),
     },
     jobHost,
-    servicesWithPrompts(join(base, 'userData'), (line) => logs.push(line), provider.store),
+    servicesWithPrompts(join(base, 'userData'), (line) => logs.push(line), provider.store, {
+      folders: exportFolders,
+      progress: noGenerations.exportJobs.progress,
+    }),
   );
 }
 
@@ -405,6 +420,32 @@ describe('job IPC', () => {
     });
     expect(await ok('jobs:retryFailed', {})).toEqual({ retried: 0 });
     expect(await ok('jobs:list', { ...page, status: 'cancelled' })).toMatchObject({ total: 1 });
+  });
+
+  it('shows the folder of a succeeded export, keeps the directory out of the job list and refuses a download', async () => {
+    await setup();
+    await ok('workspace:create', { name: 'Test', rootPath: join(base, 'workspace') });
+    const [fileId] = await importImages(1);
+    await ok('captions:save', { fileId: fileId!, text: 'a caption', baseUpdatedAt: null });
+    const set = await ok('trainingSets:create', { name: 'Shown', description: '' });
+    await ok('trainingSets:addFiles', { setId: set.id, fileIds: [fileId!] });
+    const directory = join(base, 'exports');
+    await mkdir(directory, { recursive: true });
+    await ok('trainingSets:export', { setId: set.id, directory, missingCaption: 'skip' });
+    await until((s) => s.succeeded === 1);
+    const [job] = (await ok('jobs:list', page)).items;
+
+    expect(JSON.stringify(job)).not.toContain(directory);
+    expect(job!.trainingSetExport).toMatchObject({ setName: 'Shown', exported: 1 });
+    await ok('jobs:showExportFolder', { jobId: job!.id });
+    expect(openedFolders).toEqual([join(directory, job!.trainingSetExport!.folderName)]);
+
+    await ok('files:importUrls', { urls: ['https://example.org/a.png'] });
+    const download = (await ok('jobs:list', page)).items.find((candidate) => candidate.type === 'file.download');
+    expect(await call('jobs:showExportFolder', { jobId: download!.id })).toEqual({
+      ok: false,
+      error: { code: 'invalid_operation', message: 'This job has no export folder' },
+    });
   });
 
   it('puts a running job back to queued when another workspace opens', async () => {

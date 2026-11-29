@@ -56,23 +56,8 @@ export interface AppServices {
   isSiteLane?: (host: string) => boolean;
   /** The host side of the backup channels; without it the backup place cannot be changed. */
   backup?: BackupWiring;
-  /** The export folders and progress of the training set export; wired by the composition. */
-  trainingSets?: Pick<TrainingSetHandlerDependencies, 'folders' | 'progress'>;
-}
-
-/** Stands in until the composition wires the export: any use of it fails like an unexpected error. */
-const unwiredTrainingSets = {
-  folders: new Proxy({} as ExportFolders, { get: unwired }),
-  progress: new Proxy({} as ExportProgressTracker, { get: unwired }),
-};
-
-/**
- * The trap of the unwired stand-ins.
- *
- * @throws Error always
- */
-function unwired(): never {
-  throw new Error('The training set export is not wired');
+  /** The export folders and progress of the training set export. */
+  trainingSets: Pick<TrainingSetHandlerDependencies, 'folders' | 'progress'>;
 }
 
 /**
@@ -144,7 +129,7 @@ export function createWorkspaceHandlers(
     ...createPromptHandlers(manager),
     ...createAssetTrashHandlers(manager, jobs),
     ...createProjectTrashHandlers(manager),
-    ...createTrainingSetHandlers({ manager, jobs, ...(services.trainingSets ?? unwiredTrainingSets) }),
+    ...createTrainingSetHandlers({ manager, jobs, ...services.trainingSets }),
     'jobs:showExportFolder': createShowExportFolder({ manager, host, isDirectory }),
     'dialog:pickDirectory': () => dialogs.pickDirectory(),
     'dialog:pickExportDirectory': () => dialogs.pickExportDirectory(),

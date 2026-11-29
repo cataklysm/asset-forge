@@ -687,6 +687,40 @@ it('Settings in a dialog closes it and the detail dialog beneath, then shows the
   expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
 });
 
+it('a training set link in the detail dialog opens that set on the Training sets screen', async () => {
+  const set = { id: '00000000-0000-4000-8000-0000000000e1', name: 'Oak set' };
+  const { user, api } = await inboxWithProposal({
+    'trainingSets:forFile': () => [set],
+    'trainingSets:list': () => pageOf([]),
+    'trainingSets:get': () => ({
+      id: set.id,
+      name: set.name,
+      description: '',
+      memberCount: 0,
+      withoutCaption: 0,
+      unavailable: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }),
+  }).then(async (opened) => {
+    await opened.user.click(opened.tile);
+    await opened.user.keyboard('{Enter}');
+    return opened;
+  });
+  const detail = await screen.findByRole('dialog', { name: 'fox.png' });
+  await user.click(await within(detail).findByText('Oak set'));
+
+  await waitFor(() =>
+    expect(
+      api.calls.some((c) => c.channel === 'trainingSets:get' && (c.request as { setId: string }).setId === set.id),
+    ).toBe(true),
+  );
+  expect(
+    screen.getAllByRole('link', { name: 'Training sets' }).some((link) => link.getAttribute('aria-current') === 'page'),
+  ).toBe(true);
+  expect(screen.queryByRole('dialog', { name: 'fox.png' })).toBeNull();
+});
+
 /**
  * Types into the caption field of the open detail dialog, so it holds unsaved text.
  *

@@ -12,8 +12,7 @@ Small findings in code that is being changed anyway are fixed in the same change
 
 Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each needs a design before a plan.
 
-- **Duplicate check by hash.** The content hash is used to avoid duplicates. Today an import only reports that a file with the same SHA-256 already exists (`duplicateOf`, counted in the inbox's import result) and imports it all the same. Decided by the owner: a duplicate is never skipped (files would be missing and the user would wonder why) but is clearly identifiable, on an import into an asset as well as into the inbox; the check is workspace-wide (the same content may already sit in another asset the owner did not think of searching for); there is a "Find duplicates" action for what already exists; files in the trash do not count. Open for the design: how a duplicate is marked and where the marker stays visible after the import (tile, table, detail dialog, filter), how the other copies are reached from it, what "Find duplicates" shows and which actions it offers, and whether a stored hash index is needed. Order decided by the owner (2026-11-28): after the image captions and their training-set export.
-- **Training-set export** (the reason for the image captions, asked for on 2026-11-27). Export images together with a same-named `.txt` holding each image's caption, for LoRA training. Open for the design: the unit of an export (a selection, an asset, a project, a file filter), the folder layout, the file naming (and what happens when two exported files share a name), and what happens to files without a caption. Needs its own design round, which comes next (before the duplicate check).
+- **Duplicate check by hash.** The content hash is used to avoid duplicates. Today an import only reports that a file with the same SHA-256 already exists (`duplicateOf`, counted in the inbox's import result) and imports it all the same. Decided by the owner: a duplicate is never skipped (files would be missing and the user would wonder why) but is clearly identifiable, on an import into an asset as well as into the inbox; the check is workspace-wide (the same content may already sit in another asset the owner did not think of searching for); there is a "Find duplicates" action for what already exists; files in the trash do not count. Open for the design: how a duplicate is marked and where the marker stays visible after the import (tile, table, detail dialog, filter), how the other copies are reached from it, what "Find duplicates" shows and which actions it offers, and whether a stored hash index is needed. Order decided by the owner (2026-11-28): after the image captions and their training-set export; both are built, so this comes next.
 
 ## Correctness and robustness
 
@@ -386,6 +385,30 @@ Not covered by any automated check; the owner checks these by hand:
 - Cancel a merge of a large asset on the NAS halfway, look at both assets, run it again.
 - Cancel a permanent delete halfway, then restore the asset: the remaining files are there.
 - Trash and restore a project with assignments that carry notes and approvals.
+
+## Training sets
+
+Built in `docs/superpowers/specs/2026-11-29-training-sets-design.md`.
+
+Leftovers:
+
+- Reordering members (the order is the order they were added).
+- Captions per set (the `.txt` is always the file's own caption).
+- A trigger word in the set (ai-toolkit inserts its own).
+- Other trainers' layouts (kohya's `<repeats>_<name>` folders), resizing, cropping, bucketing, an ai-toolkit config file.
+- ZIP output.
+- Export of videos, SVG, models and documents.
+- Continuing an export without rewriting the members already written (a retried run rewrites its `.partial` folder).
+- A size check of converted members (TIFF, GIF, AVIF written from the `full` rendition) against the 8192 px cap.
+- An `Open` action in the result of `Add to training set`; only the link in the file detail dialog opens a set.
+
+Manual checks (not covered by any automated check):
+
+- Export a set to a NAS folder and train once with ai-toolkit.
+- Cancel an export and retry it.
+- Quit during an export and start again.
+- `Show in folder` after the folder was moved.
+- An export target on a USB drive that is unplugged during the run.
 
 ## Found while clearing the backlog (2026-11-28)
 

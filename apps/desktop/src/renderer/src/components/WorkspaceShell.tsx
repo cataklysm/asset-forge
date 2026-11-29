@@ -20,6 +20,7 @@ import { ProjectScreen } from '../screens/ProjectScreen';
 import { ProjectsScreen } from '../screens/ProjectsScreen';
 import { PromptsScreen } from '../screens/PromptsScreen';
 import { TrainingSetsScreen } from '../screens/TrainingSetsScreen';
+import { OpenTrainingSetProvider } from '../training-set-navigation';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { TrashScreen } from '../screens/TrashScreen';
 import type { TagRename } from '../tag-rename';
@@ -394,6 +395,10 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
     (id: string) => leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'prompts', id }),
     [confirmLeave, view, setView],
   );
+  const openSet = useCallback(
+    (id: string) => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'trainingSets', id }),
+    [confirmLeave, view, setView],
+  );
   const openSettings = useCallback(
     () => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'settings' }),
     [confirmLeave, view, setView],
@@ -424,14 +429,16 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
           {/* A running import keeps the screen, as it does for the navigation: Settings is disabled. */}
           <OpenSettingsProvider onOpenSettings={openSettings} blocked={busy ? BUSY_TITLE : null}>
             <StudioProvider onOpenPrompt={openPrompt}>
-              <BackupStateContext.Provider value={backupState}>
-                {error !== null && (
-                  <p role="alert" className={`mx-6 mt-6 ${ALERT}`}>
-                    {error}
-                  </p>
-                )}
-                {screenFor(view, { shell, busy, setBusy, setView, showAssets, visit: shown.visit })}
-              </BackupStateContext.Provider>
+              <OpenTrainingSetProvider onOpenSet={openSet}>
+                <BackupStateContext.Provider value={backupState}>
+                  {error !== null && (
+                    <p role="alert" className={`mx-6 mt-6 ${ALERT}`}>
+                      {error}
+                    </p>
+                  )}
+                  {screenFor(view, { shell, busy, setBusy, setView, showAssets, visit: shown.visit })}
+                </BackupStateContext.Provider>
+              </OpenTrainingSetProvider>
             </StudioProvider>
           </OpenSettingsProvider>
         </JobsAppShell>

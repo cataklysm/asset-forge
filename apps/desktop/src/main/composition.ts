@@ -163,7 +163,10 @@ function workspaceBackups(
  * @param registry gives every registered workspace
  * @returns every workspace root and the app data folder
  */
-async function forbiddenRootsOf(userDataPath: string, registry: JsonWorkspaceRegistry): Promise<LocationContext> {
+export async function forbiddenRootsOf(
+  userDataPath: string,
+  registry: JsonWorkspaceRegistry,
+): Promise<LocationContext> {
   const workspaceRoots = (await registry.list()).map((workspace) => workspace.rootPath);
   return { workspaceRoots, userDataPath };
 }

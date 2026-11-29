@@ -16,7 +16,9 @@ import {
 import { createAnalysisServices, type AnalysisServices } from './analysis-services.js';
 import { restrictAppPermissions } from './app-permissions.js';
 import { closeApp } from './app-shutdown.js';
-import { createWorkspaceManager, sweepAllLocalTemporary } from './composition.js';
+import { createWorkspaceManager, forbiddenRootsOf, sweepAllLocalTemporary } from './composition.js';
+import { createExportFolders } from './export-folder.js';
+import { createTrainingImageSource } from './training-image-source.js';
 import { JsonWorkspaceRegistry } from './json-registry.js';
 import { RunningRestores } from './running-restores.js';
 import { ElectronDialogs } from './electron-dialogs.js';
@@ -152,6 +154,8 @@ function start(): void {
     env: process.env,
     images: { jpeg: (path, signal) => pool.jpeg(path, signal) },
     generationImages: createGenerationImageSource(previews),
+    trainingImages: createTrainingImageSource(previews),
+    exportFolders: createExportFolders({ roots: () => forbiddenRootsOf(app.getPath('userData'), registry) }),
     log: mainLog,
     appVersion: app.getVersion(),
     siteSessions,

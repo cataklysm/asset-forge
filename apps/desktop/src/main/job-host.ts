@@ -39,6 +39,7 @@ import {
   type Scheduler,
 } from '@assetforge/jobs';
 import type { ChangeFeed } from './change-feed.js';
+import { exportHandlerFor, type ExportJobDependencies } from './export-job-wiring.js';
 import { createSiteDiscoveryHandler, type SiteDiscoveryRuntime } from './site-discovery.js';
 import { mainLog, jobRecoveryLine, schedulerLogLine, type JobRecoveryCounts } from './main-log.js';
 
@@ -124,6 +125,8 @@ export interface JobHostDependencies {
   imageProviders: ImageProviderDirectory;
   /** Reads the image a generation sends. */
   generationImages: GenerationImageSource;
+  /** What the training set export jobs run with. */
+  exportJobs: ExportJobDependencies;
   /** The network side of the URL import's download jobs. */
   remote: RemoteFileSource;
   /** The logins of the site profiles for site downloads; without it a site download fails as its profile missing. */
@@ -453,7 +456,7 @@ export function workspaceHandlers(
   dependencies: JobHostDependencies,
   session: WorkspaceSession,
 ): Record<string, JobHandler> {
-  const { feed } = dependencies;
+  const { feed, vision, images } = dependencies;
   return {
     ...(dependencies.discovery === undefined
       ? {}
@@ -465,18 +468,14 @@ export function workspaceHandlers(
       provider: dependencies.provider,
       effects: feed,
     }),
-    [CAPTION_FILE_JOB]: createCaptionFileHandler({
-      session,
-      vision: dependencies.vision,
-      images: dependencies.images,
-      effects: feed,
-    }),
+    [CAPTION_FILE_JOB]: createCaptionFileHandler({ session, vision, images, effects: feed }),
     [IMAGE_GENERATE_JOB]: createImageGenerateHandler({
       session,
       providers: dependencies.imageProviders,
       images: dependencies.generationImages,
       effects: feed,
     }),
+    ...exportHandlerFor(dependencies.exportJobs, session, feed),
     [FILE_DOWNLOAD_JOB]: createFileDownloadHandler({
       session,
       remote: dependencies.remote,
