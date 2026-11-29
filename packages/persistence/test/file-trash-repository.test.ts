@@ -133,6 +133,22 @@ function expectInvariant(): void {
 }
 
 describe('file trash repository', () => {
+  test('the filename-only import check returns only complete live names from its captured asset', async () => {
+    const original = 'Cafe\u0301.JPG';
+    await addFile(original, { assetId: PUMP, role: 'reference' });
+    await addFile('other.png', { assetId: MOTEL, role: 'reference' });
+    await addFile('inbox.png');
+    await addFile('pending.png', { assetId: PUMP, role: 'reference' }, { complete: false });
+    const failed = await addFile('failed.png', { assetId: PUMP, role: 'reference' }, { complete: false });
+    await db.files.markFailed(failed, 'Test failure');
+    const trashed = await addFile('trashed.png', { assetId: PUMP, role: 'reference' });
+    await db.fileMoves.begin(trashMove(trashed));
+    await db.fileMoves.commit(trashed);
+    expect(await db.files.completeOriginalNames(PUMP)).toEqual([original]);
+    expect(await db.files.completeOriginalNames(MOTEL)).toEqual(['other.png']);
+    expect(await db.files.completeOriginalNames(uuid(999))).toEqual([]);
+  });
+
   test('commit of a trash move records the origin and clears the placement', async () => {
     const f = await addFile('f.png', { assetId: PUMP, role: 'texture' });
     const committed = await trash(f, '2026-02-03T00:00:00.000Z');

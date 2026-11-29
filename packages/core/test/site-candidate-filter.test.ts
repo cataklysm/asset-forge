@@ -32,6 +32,12 @@ function fixture(rows: Array<Partial<FileRecord>>) {
 }
 
 describe('asset-scoped site filename filtering', () => {
+  it('preserves Unicode full-filename matching in the filename projection', async () => {
+    const { session } = fixture([{ originalName: 'Cafe\u0301.JPG' }]);
+    const [candidate] = await core.buildSiteCandidates(session, ['https://example.com/Caf%C3%A9.jpg'], TARGET, SOURCE);
+    expect(candidate).toMatchObject({ expectedName: 'Café.jpg', alreadyPresent: true });
+  });
+
   it('reads only complete filenames instead of hydrating every file with tags and caption metadata', async () => {
     const { session, list, completeOriginalNames } = fixture([{ originalName: 'photo.jpg' }]);
     const [candidate] = await core.buildSiteCandidates(session, ['https://example.com/photo.jpg'], TARGET, SOURCE);
