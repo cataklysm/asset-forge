@@ -1,5 +1,6 @@
 // Every UI text of the renderer, one file per subject under `labels/`; this file is the one entry point.
 export * from './labels/analysis';
+export * from './labels/asset-trash';
 export * from './labels/analysis-dialogs';
 export * from './labels/analysis-prompts';
 export * from './labels/asset-screen';

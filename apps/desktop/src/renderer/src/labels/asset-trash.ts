@@ -1,0 +1,95 @@
+import { assetCount, fileCount } from './counts';
+
+// The texts of the asset trash, the asset merge and the same-name hint.
+
+/** Moves the asset to the trash. */
+export const DELETE_ASSET_TITLE = 'Moves the asset and its files to the trash';
+/** Opens the merge dialog. */
+export const MERGE_INTO_LABEL = 'Merge into…';
+export const MERGE_INTO_TITLE = 'Moves the files of this asset into another asset';
+export const MERGE_TITLE = 'Cannot be undone';
+
+/**
+ * The heading of the merge dialog.
+ *
+ * @param name the name of the asset that is merged away
+ * @returns the heading
+ */
+export function mergeDialogTitle(name: string): string {
+  return `Merge ${name}`;
+}
+
+/**
+ * What the merge does with the files.
+ *
+ * @param count the number of files of the source asset
+ * @param targetName the name of the chosen target
+ * @returns '3 files move to Oak tree'
+ */
+export function mergeFilesLine(count: number, targetName: string): string {
+  return `${count} files move to ${targetName}`;
+}
+
+/**
+ * The partial result of a merge that stopped.
+ *
+ * @param failed the number of files that could not be moved
+ * @returns '2 files could not be moved'
+ */
+export function mergeFailedLine(failed: number): string {
+  return `${failed} files could not be moved`;
+}
+
+/**
+ * The partial result of a permanent delete of an asset.
+ *
+ * @param failed the number of files that could not be deleted
+ * @returns '2 files could not be deleted'
+ */
+export function purgeAssetFailedLine(failed: number): string {
+  return `${failed} files could not be deleted`;
+}
+
+/** The hint under the name of a new asset when a live asset has the same name. */
+export const SAME_NAME_HINT = 'An asset with this name already exists';
+/** Follows the hint to the existing asset. */
+export const SAME_NAME_OPEN_LABEL = 'Open';
+
+/** The tabs of the Trash screen. */
+export const TRASH_SECTIONS_LABEL = 'Trash sections';
+export const TRASH_FILES_TAB_LABEL = 'Files';
+export const TRASH_ASSETS_TAB_LABEL = 'Assets';
+/** Shown when no asset is in the trash. */
+export const TRASH_ASSETS_EMPTY_TEXT = 'No assets in the trash';
+/** The accessible name of the table of trashed assets. */
+export const TRASHED_ASSETS_LABEL = 'Assets in the trash';
+export const TRASHED_COVER_COLUMN = 'Cover';
+export const TRASHED_NAME_COLUMN = 'Name';
+export const TRASHED_TYPE_COLUMN = 'Type';
+export const TRASHED_FILES_COLUMN = 'Files';
+export const TRASHED_DELETED_COLUMN = 'Deleted';
+export const TRASHED_ACTIONS_COLUMN = 'Actions';
+export const RESTORE_ASSET_TITLE = 'Puts the asset back with its files';
+export const PURGE_ASSET_TITLE = 'Removes the asset and its files from disk; asks first';
+
+/**
+ * The question of Empty trash naming both counts.
+ *
+ * @param files the number of files in the trash
+ * @param assets the number of assets in the trash
+ * @returns 'Delete 3 files and 2 assets permanently?', or one noun when the other count is zero
+ */
+export function emptyTrashTitle(files: number, assets: number): string {
+  const parts = [files > 0 || assets === 0 ? fileCount(files) : null, assets > 0 ? assetCount(assets) : null];
+  return `Delete ${parts.filter((part) => part !== null).join(' and ')} permanently?`;
+}
+
+/**
+ * The question of deleting one trashed asset for good.
+ *
+ * @param name the asset's name
+ * @returns the question
+ */
+export function purgeAssetTitle(name: string): string {
+  return `Delete ${name} permanently?`;
+}

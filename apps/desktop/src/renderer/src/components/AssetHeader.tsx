@@ -14,6 +14,7 @@ import {
 } from '../labels';
 import { roleOptions } from '../role-options';
 import { ALERT, BUTTON, PAGE_TITLE, SELECT } from '../ui';
+import { AssetActions } from './AssetActions';
 import { CommitInput } from './CommitInput';
 import { ImportStatus } from './ImportProgressView';
 import { SourceList } from './SourceList';
@@ -81,6 +82,12 @@ interface Props extends ImportControlsProps {
   reported: Reported;
   /** The messages shown below the header. */
   errors: readonly string[];
+  /** The number of files of the asset, for the merge dialog. */
+  fileCount: number;
+  /** Called once the asset is in the trash. */
+  onGone(): void;
+  /** Called with the target once the asset is merged into it. */
+  onMerged(targetId: string): void;
 }
 
 /**
@@ -156,10 +163,10 @@ export function AssetHeader(props: Props) {
  * @param props the import and analysis state and actions
  * @returns the controls
  */
-function ImportControls(props: ImportControlsProps) {
+function ImportControls(props: Props) {
   const { importRole, importing, importProgress } = props;
   return (
-    <div className="ml-auto flex items-center gap-2">
+    <div className="ml-auto flex flex-wrap items-center gap-2">
       <select
         className={SELECT}
         aria-label="Role for imported files"
@@ -180,6 +187,14 @@ function ImportControls(props: ImportControlsProps) {
       </button>
       <ImportStatus state={importProgress} />
       <AnalysisButtons {...props} />
+      <AssetActions
+        assetId={props.assetId}
+        assetName={props.asset.name}
+        fileCount={props.fileCount}
+        disabled={importing}
+        onGone={props.onGone}
+        onMerged={props.onMerged}
+      />
     </div>
   );
 }

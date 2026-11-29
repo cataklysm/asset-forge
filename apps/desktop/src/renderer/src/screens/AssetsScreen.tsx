@@ -236,6 +236,13 @@ export function AssetsScreen(props: Props) {
     if (state.selectedId !== asset.id) onStateChange({ ...state, selectedId: asset.id });
   }
 
+  /** The selected asset went to the trash: the selection is dropped and the list reads again. */
+  function afterTrashed() {
+    lastSelected.current = null;
+    onStateChange({ ...state, selectedId: null });
+    paged.refresh();
+  }
+
   /** Opens an asset; the shell keeps where the gallery was. */
   function openAsset(index: number | null, asset: AssetSummary, scrollOffset: number) {
     opened.current = true;
@@ -319,6 +326,8 @@ export function AssetsScreen(props: Props) {
             analyseBlocked={analysis.blocked}
             onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
             onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
+            onTrashed={afterTrashed}
+            onMerged={onOpen}
           />
         )
       }
@@ -363,6 +372,7 @@ export function AssetsScreen(props: Props) {
           setCreating(false);
           onOpen(id);
         }}
+        onOpenExisting={onOpen}
       />
       {analysis.dialogs}
     </Page>

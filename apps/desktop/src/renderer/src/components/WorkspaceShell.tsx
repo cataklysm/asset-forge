@@ -111,6 +111,7 @@ export function JobsAppShell(
     ComponentProps<typeof AppShell>,
     | 'activeJobs'
     | 'trashCount'
+    | 'trashAssetCount'
     | 'paused'
     | 'onResume'
     | 'onMove'
@@ -132,6 +133,7 @@ export function JobsAppShell(
         {...props}
         activeJobs={active}
         trashCount={trash.count}
+        trashAssetCount={trash.assetCount ?? 0}
         paused={summary?.paused ?? NOTHING_PAUSED}
         onResume={(providerId) => resumeProvider(providerId, refresh)}
         onMove={(source) => setMoving({ source })}
@@ -281,6 +283,10 @@ function screenFor(
           tab={shell.assetTab}
           onTabChange={state.setAssetTab}
           onBack={() => setView({ name: 'assets' })}
+          onMissing={() => {
+            if (shell.assetList.selectedId === view.id) state.setAssetList({ ...shell.assetList, selectedId: null });
+            setView({ name: 'assets' });
+          }}
           onOpenAsset={(id) => setView({ name: 'asset', id })}
           onOpenProject={(id) => setView({ name: 'project', id })}
           onBusyChange={setBusy}
