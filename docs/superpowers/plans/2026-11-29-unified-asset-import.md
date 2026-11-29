@@ -1,6 +1,6 @@
 # Unified asset import plan
 
-Status: implemented on `feature/unified-asset-import`, awaiting review. The feature has not been merged into main.
+Status: implemented on `feature/unified-asset-import` and merged into main on 2026-11-29 after the owner's approval.
 
 ## Capability
 

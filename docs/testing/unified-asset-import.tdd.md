@@ -2,7 +2,7 @@
 
 Source plan: [Unified asset import](../superpowers/plans/2026-11-29-unified-asset-import.md).
 
-Branch: `feature/unified-asset-import`. The feature is kept separate from main for review.
+Implementation branch: `feature/unified-asset-import`. Integrated into main on 2026-11-29 after the owner's approval.
 
 ## Implemented journeys
 
@@ -100,3 +100,13 @@ attempt used an unsupported timing/path and was replaced by synchronized native 
 - No schema migration or change to live files, profile settings, secrets or the stable build is required.
 - Coverage instrumentation is not configured and `@vitest/coverage-v8` is not installed. No coverage percentage
   is claimed; validation consists of the executed regression/integration tests and native evidence above.
+
+## Main integration
+
+The owner approved merging after review. A fresh fetch confirmed that local and remote main were still at
+`863ef25`, already an ancestor of the tested feature head `3441851`. The clean main worktree advanced by
+fast-forward, without source conflicts or further application changes. The existing suite, renderer, native,
+typecheck, lint, formatting and isolated-build evidence therefore applies to the integrated code unchanged.
+
+The production dependency audit was repeated before the documentation commit and reported zero vulnerabilities.
+The stable `apps/desktop/out` build and the owner's untracked `gallery-import-konzept.md` were left untouched.
