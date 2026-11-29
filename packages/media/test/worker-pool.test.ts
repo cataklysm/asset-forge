@@ -32,6 +32,16 @@ function job(sourcePath: string): PreviewJob {
 }
 
 describe('createWorkerPool', () => {
+  it('fingerprints real disk images through a bounded media worker', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'assetforge-fingerprint-pool-'));
+    dirs.push(dir);
+    const source = join(dir, 'image.png');
+    await sharp({ create: { width: 120, height: 90, channels: 3, background: '#d8a' } }).png().toFile(source);
+    const created = pool({ workerUrl: TEST_WORKER_URL, size: 1, timeoutMs: 5000 });
+    const fingerprint = (created as WorkerPool & { fingerprint?: (path: string) => Promise<unknown> }).fingerprint;
+    expect(typeof fingerprint).toBe('function');
+    expect(await fingerprint!(source)).toMatchObject({ version: 1, width: 120, height: 90 });
+  });
   it('runs at most `size` jobs at once', async () => {
     const p = pool({ workerUrl: hangUrl, size: 2, timeoutMs: 200 });
     const start = performance.now();
