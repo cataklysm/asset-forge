@@ -1,11 +1,12 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IpcChannel } from '@assetforge/contracts';
-import type { WorkspaceManager } from '@assetforge/core';
+import type { WorkspaceManager, WorkspaceSession } from '@assetforge/core';
 import { MIGRATIONS_FOLDER } from '@assetforge/persistence';
 import { createWorkspaceManager } from '../src/main/composition.js';
+import { createAssetTrashHandlers } from '../src/main/asset-trash-handlers.js';
 import { dispatch, type IpcHandlers } from '../src/main/ipc.js';
 import { createWorkspaceHandlers } from '../src/main/workspace-handlers.js';
 import { idleJobHost, idleServices, noopHost } from './idle-job-host.js';
@@ -65,6 +66,7 @@ async function newAsset(name: string): Promise<{ id: string }> {
 
 const channelRequests: Partial<Record<IpcChannel, unknown>> = {
   'assets:trash': { assetId: uuid },
+  'assets:trashMany': { assetIds: [uuid] },
   'assets:restore': { assetId: uuid },
   'assets:purge': { assetId: uuid },
   'assets:listTrashed': { offset: 0, limit: 10 },
@@ -82,6 +84,8 @@ describe('asset trash IPC', () => {
   it('answers invalid_request for a missing id', async () => {
     await openWorkspace();
     expect(await errorCode('assets:trash', {})).toBe('invalid_request');
+    expect(await errorCode('assets:trashMany', {})).toBe('invalid_request');
+    expect(await errorCode('assets:trashMany', { assetIds: [] })).toBe('invalid_request');
     expect(await errorCode('assets:restore', {})).toBe('invalid_request');
     expect(await errorCode('assets:purge', {})).toBe('invalid_request');
     expect(await errorCode('assets:merge', { sourceId: uuid })).toBe('invalid_request');
@@ -158,5 +162,90 @@ describe('asset trash IPC with the asset repository', () => {
       cancelled: false,
     });
     expect(await ok('assets:findByName', { name: 'pump' })).toEqual({ matches: [{ id: target.id, name: 'pump' }] });
+  });
+});
+
+describe('asset batch trash and operation progress', () => {
+  it('trashes the live assets of a batch and reports a trashed and an unknown one by item', async () => {
+    await openWorkspace();
+    const first = await newAsset('One');
+    const second = await newAsset('Two');
+    await ok('assets:trash', { assetId: second.id });
+
+    const result = await ok<{ items: { assetId: string; error: { code: string } | null }[] }>('assets:trashMany', {
+      assetIds: [first.id, second.id, uuid],
+    });
+
+    expect(result.items.map((item) => [item.assetId, item.error?.code ?? null])).toEqual([
+      [first.id, null],
+      [second.id, 'invalid_operation'],
+      [uuid, 'not_found'],
+    ]);
+    expect(await errorCode('assets:get', { id: first.id })).toBe('not_found');
+  });
+
+  it('answers nothing running and a cancel of nothing without a workspace', async () => {
+    expect(await ok('assets:operationProgress', {})).toBeNull();
+    expect(await ok('assets:cancelOperation', {})).toEqual({ cancelling: false });
+  });
+
+  it('reports and cancels a merge while it holds the queue, and starts the next one uncancelled', async () => {
+    await openWorkspace();
+    const source = await newAsset('Pump');
+    const target = await newAsset('Pump copy');
+    const paths = [join(base, 'a.png'), join(base, 'b.png')];
+    for (const path of paths) await writeFile(path, path);
+    await ok('files:import', { sourcePaths: paths, target: { assetId: source.id, role: 'reference' } });
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let reached: () => void = () => {};
+    const stalled = new Promise<void>((resolve) => (reached = resolve));
+    let first = true;
+    const gated: WorkspaceManager = Object.create(manager, {
+      exclusive: {
+        value: <T>(run: (session: WorkspaceSession) => Promise<T>) =>
+          manager.exclusive((session) => {
+            const files = Object.create(session.database.files, {
+              get: {
+                value: async (id: string) => {
+                  if (first) {
+                    first = false;
+                    reached();
+                    await gate;
+                  }
+                  return session.database.files.get(id);
+                },
+              },
+            });
+            return run({ ...session, database: { ...session.database, files } } as WorkspaceSession);
+          }),
+      },
+    });
+    const idle = { cancel: async () => {}, cancelAll: async () => 0, changed: () => {}, wake: () => {} };
+    const trash = createAssetTrashHandlers(gated, idle);
+
+    const merging = trash['assets:merge']({ sourceId: source.id, targetId: target.id });
+    await stalled;
+    expect(await trash['assets:operationProgress']({})).toEqual({
+      kind: 'merge',
+      assetId: source.id,
+      done: 0,
+      total: 2,
+      cancelling: false,
+    });
+    expect(await trash['assets:cancelOperation']({})).toEqual({ cancelling: true });
+    release();
+
+    expect(await merging).toEqual({ merged: false, moved: 1, failed: 0, cancelled: true });
+    expect(await trash['assets:operationProgress']({})).toBeNull();
+    expect(await trash['assets:cancelOperation']({})).toEqual({ cancelling: false });
+
+    expect(await trash['assets:merge']({ sourceId: source.id, targetId: target.id })).toEqual({
+      merged: true,
+      moved: 1,
+      failed: 0,
+      cancelled: false,
+    });
   });
 });

@@ -742,9 +742,11 @@ class InMemoryFiles implements FileRepository {
     const inScope = (r: FileRecord) =>
       scope.kind === 'trash'
         ? r.deletedAt !== null
-        : r.deletedAt === null &&
-          !this.inTrashedAsset(r) &&
-          (scope.kind === 'all' || r.assetId === (scope.kind === 'asset' ? scope.assetId : null));
+        : scope.kind === 'trashedAsset'
+          ? r.deletedAt === null && r.assetId === scope.assetId && this.inTrashedAsset(r)
+          : r.deletedAt === null &&
+            !this.inTrashedAsset(r) &&
+            (scope.kind === 'all' || r.assetId === (scope.kind === 'asset' ? scope.assetId : null));
     // Newest import first; the trash lists the newest deletion first.
     const order = (a: FileRecord, b: FileRecord) =>
       scope.kind === 'trash'
@@ -988,7 +990,11 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     return ids.map((fileId) => {
       const f = this.files.records.get(fileId)!;
       const analysable =
-        f.status === 'complete' && f.deletedAt === null && r.mimeTypes.includes(f.mimeType) && f.sha256 !== null;
+        f.status === 'complete' &&
+        f.deletedAt === null &&
+        !this.files.inTrashedAsset(f) &&
+        r.mimeTypes.includes(f.mimeType) &&
+        f.sha256 !== null;
       return {
         fileId,
         analysable,

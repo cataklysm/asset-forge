@@ -193,6 +193,27 @@ describe('enqueueCaptions', () => {
   });
 });
 
+describe('the file scope of a trashed asset', () => {
+  it('enqueues nothing and counts the files as not analysable', async () => {
+    const c = await captionSetup();
+    const types = await c.db.assetTypes.list();
+    const asset = await createAsset(c.session, { name: 'Pump', typeId: types[0]!.id });
+    c.seedFile({ assetId: asset.id, role: 'reference' });
+    await trashAsset(c.session, IDLE_CONTROL, asset.id);
+    const target: AnalysisTarget = {
+      kind: 'fileFilter',
+      filter: { scope: { kind: 'trashedAsset', assetId: asset.id } },
+    };
+
+    const result = await enqueueCaptions(c.session, request(target));
+
+    expect(result.enqueued).toBe(0);
+    expect(c.db.jobs.rows).toEqual([]);
+    const preview = await previewCaptions(c.session, { target, force: false });
+    expect(preview).toMatchObject({ toCaption: 0, toReplace: 0, toPropose: 0 });
+  });
+});
+
 describe('an asset target in the trash', () => {
   it('is refused by the preview and the enqueue, while an unknown asset still counts nothing', async () => {
     const c = await captionSetup();
