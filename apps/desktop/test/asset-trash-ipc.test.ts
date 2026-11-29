@@ -70,6 +70,7 @@ const channelRequests: Partial<Record<IpcChannel, unknown>> = {
   'assets:restore': { assetId: uuid },
   'assets:purge': { assetId: uuid },
   'assets:listTrashed': { offset: 0, limit: 10 },
+  'assets:getTrashed': { assetId: uuid },
   'assets:merge': { sourceId: uuid, targetId: otherUuid },
   'assets:findByName': { name: 'Pump' },
 };
@@ -92,12 +93,14 @@ describe('asset trash IPC', () => {
     expect(await errorCode('assets:merge', { targetId: uuid })).toBe('invalid_request');
     expect(await errorCode('assets:findByName', {})).toBe('invalid_request');
     expect(await errorCode('assets:listTrashed', {})).toBe('invalid_request');
+    expect(await errorCode('assets:getTrashed', {})).toBe('invalid_request');
   });
 
   it('answers not_found for an unknown asset', async () => {
     await openWorkspace();
     expect(await errorCode('assets:trash', { assetId: uuid })).toBe('not_found');
     expect(await errorCode('assets:restore', { assetId: uuid })).toBe('not_found');
+    expect(await errorCode('assets:getTrashed', { assetId: uuid })).toBe('not_found');
     expect(await errorCode('assets:purge', { assetId: uuid })).toBe('not_found');
   });
 
@@ -127,11 +130,13 @@ describe('asset trash IPC with the asset repository', () => {
     });
     expect(listed.total).toBe(1);
     expect(listed.items.map((item) => item.id)).toEqual([asset.id]);
+    expect(await ok('assets:getTrashed', { assetId: asset.id })).toEqual(listed.items[0]);
     expect(await errorCode('assets:get', { id: asset.id })).toBe('not_found');
 
     const restored = await ok<{ id: string; deletedAt: string | null }>('assets:restore', { assetId: asset.id });
     expect(restored).toMatchObject({ id: asset.id, deletedAt: null });
     expect((await ok('assets:listTrashed', { offset: 0, limit: 10 })).total).toBe(0);
+    expect(await errorCode('assets:getTrashed', { assetId: asset.id })).toBe('not_found');
   });
 
   it('answers the counts of files and assets in the trash', async () => {

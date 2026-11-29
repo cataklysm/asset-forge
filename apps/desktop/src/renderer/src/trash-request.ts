@@ -1,3 +1,4 @@
+import { TRASHED_PROJECT_MESSAGE } from '@assetforge/contracts';
 import { ApiError, describeError } from './api';
 
 // The request runner shared by the lists and views of the trash.
@@ -36,11 +37,15 @@ export async function runTrashRequest(action: () => Promise<unknown>, report: Tr
 }
 
 /**
- * Whether a failure says that the thing asked for is gone or can no longer be changed (unknown, or in the trash).
+ * Whether a failure says that the thing asked for is gone: unknown, or a project that is in the trash. Any other
+ * refusal is a real error and stays visible.
  *
  * @param error the failure of a request
- * @returns true for `not_found` and `invalid_operation`
+ * @returns true for `not_found` and for `invalid_operation` with the trashed-project message
  */
 export function isGoneError(error: unknown): boolean {
-  return error instanceof ApiError && (error.code === 'not_found' || error.code === 'invalid_operation');
+  if (!(error instanceof ApiError)) return false;
+  return (
+    error.code === 'not_found' || (error.code === 'invalid_operation' && error.message === TRASHED_PROJECT_MESSAGE)
+  );
 }

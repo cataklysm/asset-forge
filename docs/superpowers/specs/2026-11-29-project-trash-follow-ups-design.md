@@ -191,8 +191,8 @@ this.
 
 ### Looking into a trashed asset
 
-- `FileScope` gains `{ kind: 'trashedAsset', assetId }`: the files attached to that asset with
-  `file.deleted_at` null, only while the asset is trashed (a live or unknown asset lists nothing). The scope
+- `FileScope` gains `{ kind: 'trashedAsset', assetId }`: the complete files attached to that asset with
+  `file.deleted_at` null (so the total equals `TrashedAsset.fileCount`), only while the asset is trashed (a live or unknown asset lists nothing). The scope
   cannot be combined with the `asset` filter (`invalid_request`, as for the other scopes). As an analysis or
   caption target it yields only `notAnalysable` files (existing rule for `assetTrashed`).
 - Trash screen, `Assets` tab: the name of a row is a link (also Enter and double click on the row) that opens

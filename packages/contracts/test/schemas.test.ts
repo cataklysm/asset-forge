@@ -936,5 +936,8 @@ describe('asset trash channels', () => {
     expect(ipcContract['assets:findByName'].response.safeParse({ matches: Array(6).fill(match) }).success).toBe(false);
     const trashed = { id: uuid, name: 'Oak', typeId: uuid, deletedAt: now, fileCount: 1, coverFileId: null };
     expect(ipcContract['assets:listTrashed'].response.safeParse({ items: [trashed], total: 1 }).success).toBe(true);
+    expect(ipcContract['assets:getTrashed'].request.safeParse({ assetId: uuid }).success).toBe(true);
+    expect(ipcContract['assets:getTrashed'].request.safeParse({}).success).toBe(false);
+    expect(ipcContract['assets:getTrashed'].response.safeParse(trashed).success).toBe(true);
   });
 });

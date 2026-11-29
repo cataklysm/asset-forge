@@ -3,6 +3,7 @@ import {
   type Asset,
   type AssetNameMatches,
   type AssetPurgeResult,
+  type TrashedAsset,
   type TrashedAssetList,
 } from '@assetforge/contracts';
 import type { AssetOperationHooks } from './asset-operation.js';
@@ -140,6 +141,20 @@ export function listTrashedAssets(
   page: { offset: number; limit: number },
 ): Promise<TrashedAssetList> {
   return session.database.assets.listTrashed(page);
+}
+
+/**
+ * One asset that is in the trash.
+ *
+ * @param session the open workspace
+ * @param assetId the asset
+ * @returns the asset as the trash lists it
+ * @throws NotFoundError for an unknown asset or one that is not in the trash
+ */
+export async function getTrashedAsset(session: WorkspaceSession, assetId: string): Promise<TrashedAsset> {
+  const found = await session.database.assets.getTrashed(assetId);
+  if (found === null) throw new NotFoundError(NOT_IN_TRASH);
+  return found;
 }
 
 /**

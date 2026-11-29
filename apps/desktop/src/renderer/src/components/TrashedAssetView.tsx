@@ -135,7 +135,8 @@ export function TrashedAssetView({ asset: opened, onBack, onChanged }: Props) {
       setError,
       finish: (succeeded) => {
         onChanged();
-        if (succeeded) onBack();
+        // A failure may mean the asset was restored or purged elsewhere: reading it again leaves the view then.
+        (succeeded ? onBack : refresh)();
       },
     });
 

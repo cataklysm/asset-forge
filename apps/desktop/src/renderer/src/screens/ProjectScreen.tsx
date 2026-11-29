@@ -240,7 +240,7 @@ export function ProjectScreen({ id, onNavigate, initialMemberOffset = 0, onMembe
   const data = project.data;
   const { gone } = project;
   useEffect(() => {
-    if (gone) onNavigate({ name: 'projects' });
+    if (gone) onNavigate({ name: 'projects', projectGone: true });
   }, [gone, onNavigate]);
   const typeName = (typeId: string) => (types.data ?? []).find((type) => type.id === typeId)?.name ?? '–';
   const loadErrors = [error, project.error, types.error, members.error, allMembers.error].filter(
