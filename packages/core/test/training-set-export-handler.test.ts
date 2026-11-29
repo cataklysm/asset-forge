@@ -7,6 +7,7 @@ import {
   type ExportFolders,
   type ExportFolderTarget,
   type ExportWriteOutcome,
+  ExportTargetError,
   type Job,
   type TrainingImageSource,
   type WorkspaceSession,
@@ -26,6 +27,8 @@ class FakeFolders implements ExportFolders {
   free: number | null = null;
   outcomes = new Map<string, ExportWriteOutcome>();
   copyThrows = false;
+  copyFailure: Error | null = null;
+  textFailure: Error | null = null;
 
   async checkDirectory(): Promise<void> {
     if (this.checkError !== null) throw this.checkError;
@@ -47,6 +50,7 @@ class FakeFolders implements ExportFolders {
     _signal?: AbortSignal,
   ): Promise<ExportWriteOutcome> {
     this.calls.push(`copy ${target.name} ${source.absolutePath} ${source.expectedSha256 ?? 'none'}`);
+    if (this.copyFailure !== null) throw this.copyFailure;
     if (this.copyThrows) throw new Error('disk gone');
     const outcome = this.outcomes.get(target.name) ?? 'written';
     if (outcome === 'written') this.folders.get(`${target.folderName}.partial`)!.add(target.name);
@@ -54,6 +58,7 @@ class FakeFolders implements ExportFolders {
   }
   async writeTextInto(target: ExportFolderTarget & { name: string }, text: string): Promise<void> {
     this.calls.push(`text ${target.name}`);
+    if (this.textFailure !== null) throw this.textFailure;
     this.written.set(target.name, text);
     this.folders.get(`${target.folderName}.partial`)!.add(target.name);
   }
@@ -148,7 +153,7 @@ function harness() {
   });
   const jobOf = (payload: unknown): Job => ({ id: JOB_ID, payload }) as unknown as Job;
   const run = (payload: unknown, signal = new AbortController().signal) => handler.run(jobOf(payload), signal);
-  return { files, captions, results, logs, state, folders, renditions, progress, handler, payloadOf, run };
+  return { files, captions, results, logs, state, folders, images, renditions, progress, handler, payloadOf, run };
 }
 
 /** The error code of a rejection. */
@@ -329,6 +334,35 @@ describe('training set export handler', () => {
         return copy(...copyArguments);
       };
       expect(await codeOf(g.run(g.payloadOf([A])))).toBe('storage_unreachable');
+    });
+
+    it('a failed write to the target fails the job and leaves the partial folder', async () => {
+      const noSpace = harness();
+      threeFiles(noSpace);
+      noSpace.folders.copyFailure = new ExportTargetError({ noSpace: true });
+      expect(await codeOf(noSpace.run(noSpace.payloadOf([A, B])))).toBe('export_no_space');
+      expect(noSpace.folders.calls).not.toContain('finish');
+      expect(noSpace.folders.folders.has(`${FOLDER}.partial`)).toBe(true);
+      expect(noSpace.results).toEqual([]);
+      const gone = harness();
+      threeFiles(gone);
+      gone.folders.textFailure = new ExportTargetError({ noSpace: false });
+      expect(await codeOf(gone.run(gone.payloadOf([A, B])))).toBe('export_location_unreachable');
+      expect(gone.folders.calls).not.toContain('finish');
+      expect(gone.results).toEqual([]);
+    });
+
+    it('a rendition that fails with unreachable storage is storage_unreachable', async () => {
+      const h = harness();
+      threeFiles(h);
+      h.renditions.path = null;
+      const rendition = h.images.fullRendition.bind(h.images);
+      h.images.fullRendition = async (...renditionArguments) => {
+        h.state.reachable = false;
+        return rendition(...renditionArguments);
+      };
+      expect(await codeOf(h.run(h.payloadOf([C])))).toBe('storage_unreachable');
+      expect(h.results).toEqual([]);
     });
 
     it('the retry continues into the same partial folder', async () => {

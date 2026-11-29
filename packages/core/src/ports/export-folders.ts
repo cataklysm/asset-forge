@@ -1,6 +1,21 @@
 /** How writing one file into the export folder ended. */
 export type ExportWriteOutcome = 'written' | 'mismatch' | 'source_missing';
 
+/** A failure writing to the export target, as opposed to reading a source. Carries no path and no cause message. */
+export class ExportTargetError extends Error {
+  /** Whether the target is out of space. */
+  readonly noSpace: boolean;
+
+  /**
+   * @param options whether the target is out of space
+   */
+  constructor(options: { noSpace: boolean }) {
+    super('The export target could not be written');
+    this.name = 'ExportTargetError';
+    this.noSpace = options.noSpace;
+  }
+}
+
 /** An export folder that is being written: the chosen directory and the final name of the folder. */
 export interface ExportFolderTarget {
   /** The directory the user chose. */
@@ -48,6 +63,7 @@ export interface ExportFolders {
    * @param source the absolute path of the source and the checksum it must have; null for none
    * @param signal aborts the copy
    * @returns written, a checksum mismatch, or a source that is gone
+   * @throws ExportTargetError when the target cannot be written; any other throw is a failed read of the source
    */
   copyInto(
     target: ExportFolderTarget & { name: string },
@@ -59,6 +75,7 @@ export interface ExportFolders {
    *
    * @param target the export folder and the entry name
    * @param text the text, line feeds kept
+   * @throws ExportTargetError when the target cannot be written
    */
   writeTextInto(target: ExportFolderTarget & { name: string }, text: string): Promise<void>;
   /**
@@ -80,6 +97,7 @@ export interface ExportFolders {
    *
    * @param target the export folder
    * @returns false when the target exists
+   * @throws ExportTargetError when the target cannot be reached
    */
   finish(target: ExportFolderTarget): Promise<boolean>;
   /**

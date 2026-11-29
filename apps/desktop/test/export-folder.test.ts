@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOCATION_IN_WORKSPACE_MESSAGE } from '@assetforge/contracts';
+import { ExportTargetError } from '@assetforge/core';
 import { createExportFolders } from '../src/main/export-folder.js';
 
 let base: string;
@@ -118,6 +119,40 @@ describe('export folder', () => {
     expect(await readFile(join(partial(), 'a.txt'))).toEqual(Buffer.from(text, 'utf8'));
     await adapter.writeTextInto({ ...target(), name: 'empty.txt' }, '');
     expect((await readFile(join(partial(), 'empty.txt'))).length).toBe(0);
+  });
+
+  it('accepts dotted names and refuses only names that lead out', async () => {
+    const adapter = folders();
+    const dotted = { directory: out, folderName: 'v2..final' };
+    expect(await adapter.exists(out, 'v2..final')).toBe(false);
+    expect(await adapter.createPartial(out, 'v2..final')).toBe(true);
+    await adapter.writeTextInto({ ...dotted, name: 'a..png.txt' }, 'x');
+    expect(await adapter.finish(dotted)).toBe(true);
+    expect(await adapter.listFinal(dotted)).toEqual(['a..png.txt']);
+    expect(await adapter.exists(out, 'v2..final')).toBe(true);
+    await expect(adapter.exists(out, '..')).rejects.toMatchObject({ code: 'invalid_operation' });
+    await expect(adapter.exists(out, '../x')).rejects.toMatchObject({ code: 'invalid_operation' });
+  });
+
+  it('tells a failing target from a failing source', async () => {
+    const adapter = folders();
+    await adapter.createPartial(out, 'set');
+    const source = join(base, 'src.bin');
+    await writeFile(source, 'data');
+    await rm(partial(), { recursive: true });
+    await expect(
+      adapter.copyInto({ ...target(), name: 'a.png' }, { absolutePath: source, expectedSha256: null }, signal()),
+    ).rejects.toBeInstanceOf(ExportTargetError);
+    await expect(adapter.writeTextInto({ ...target(), name: 'a.txt' }, 'x')).rejects.toBeInstanceOf(ExportTargetError);
+    await expect(adapter.finish(target())).rejects.toBeInstanceOf(ExportTargetError);
+
+    await adapter.createPartial(out, 'set');
+    const failure = await adapter
+      .copyInto({ ...target(), name: 'b.png' }, { absolutePath: base, expectedSha256: null }, signal())
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ExportTargetError);
+    expect(await readdir(partial())).toEqual([]);
   });
 
   it('lists temporary names so the handler can remove its own', async () => {

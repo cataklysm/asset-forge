@@ -1,11 +1,12 @@
 import type { FileRecord } from '@assetforge/contracts';
 import { isAnalysable } from './analysis.js';
 import { JobError } from './job-types.js';
-import type {
-  ExportFolders,
-  ExportFolderTarget,
-  ExportWriteOutcome,
-  TrainingImageSource,
+import {
+  ExportTargetError,
+  type ExportFolders,
+  type ExportFolderTarget,
+  type ExportWriteOutcome,
+  type TrainingImageSource,
 } from './ports/export-folders.js';
 import type { WorkspaceSession } from './session.js';
 import { exportExtensionOf, memberFileStem } from './training-set-export-names.js';
@@ -74,7 +75,7 @@ async function tryWriteMember(writer: MemberWriter, fileId: string, stem: string
   if (caption === null && writer.missingCaption === 'skip') return 'no_caption';
   if (!(await writer.session.storage.isReachable())) throw new JobError('storage_unreachable');
   if (!(await writeImage(writer, file, stem))) return 'unavailable';
-  await writer.folders.writeTextInto({ ...writer.target, name: `${stem}.txt` }, caption?.text ?? '');
+  await writeText(writer, `${stem}.txt`, caption?.text ?? '');
   return 'written';
 }
 
@@ -109,12 +110,54 @@ async function writeImage(writer: MemberWriter, file: FileRecord, stem: string):
  */
 async function renditionOf(writer: MemberWriter, file: FileRecord, absolutePath: string): Promise<string | null> {
   if (file.sha256 === null) return null;
+  let path: string | null;
   try {
-    return await writer.images.fullRendition({ sha256: file.sha256, absolutePath }, writer.signal);
+    path = await writer.images.fullRendition({ sha256: file.sha256, absolutePath }, writer.signal);
   } catch (cause) {
     writer.signal.throwIfAborted();
+    await requireReachableStorage(writer, cause);
     throw cause;
   }
+  if (path === null) await requireReachableStorage(writer, undefined);
+  return path;
+}
+
+/**
+ * Fails the run when the storage cannot be reached, so a dropped storage is never counted as a missing member.
+ *
+ * @param writer the workspace
+ * @param cause the failure that made the storage worth checking
+ * @throws `JobError('storage_unreachable')` when the storage cannot be reached
+ */
+async function requireReachableStorage(writer: MemberWriter, cause: unknown): Promise<void> {
+  if (!(await writer.session.storage.isReachable())) throw new JobError('storage_unreachable', { cause });
+}
+
+/**
+ * Writes the caption text; a failing target fails the run.
+ *
+ * @param writer the folders and the target
+ * @param name the entry name
+ * @param text the text
+ * @throws `JobError('export_no_space')` or `JobError('export_location_unreachable')` when the target fails
+ */
+async function writeText(writer: MemberWriter, name: string, text: string): Promise<void> {
+  try {
+    await writer.folders.writeTextInto({ ...writer.target, name }, text);
+  } catch (cause) {
+    throw targetJobError(cause);
+  }
+}
+
+/**
+ * The job error of a target failure; any other error is handed back unchanged.
+ *
+ * @param cause the error
+ * @returns the job error, or the cause itself
+ */
+export function targetJobError(cause: unknown): unknown {
+  if (!(cause instanceof ExportTargetError)) return cause;
+  return new JobError(cause.noSpace ? 'export_no_space' : 'export_location_unreachable', { cause });
 }
 
 /**
@@ -124,7 +167,8 @@ async function renditionOf(writer: MemberWriter, file: FileRecord, absolutePath:
  * @param name the entry name
  * @param source the absolute path and the checksum it must have
  * @returns what the copy did; a throw with reachable storage counts as a source that is gone
- * @throws `JobError('storage_unreachable')` when a failed copy finds the storage gone, or the signal's reason
+ * @throws `JobError('storage_unreachable')` when a failed copy finds the storage gone, a target job error when the
+ *   export folder cannot be written, or the signal's reason
  */
 async function copyOriginal(
   writer: MemberWriter,
@@ -135,7 +179,8 @@ async function copyOriginal(
     return await writer.folders.copyInto({ ...writer.target, name }, source, writer.signal);
   } catch (cause) {
     writer.signal.throwIfAborted();
-    if (!(await writer.session.storage.isReachable())) throw new JobError('storage_unreachable', { cause });
+    if (cause instanceof ExportTargetError) throw targetJobError(cause);
+    await requireReachableStorage(writer, cause);
     return 'source_missing';
   }
 }

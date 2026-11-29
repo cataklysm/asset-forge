@@ -1,8 +1,10 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JobView, TrainingSetDetail } from '@assetforge/contracts';
+import { ExportTargetError, type ExportFolders } from '@assetforge/core';
 import { createHarness, type Harness } from './analysis-harness.js';
 import { pngOf } from './png-fixture.js';
 
@@ -26,6 +28,8 @@ interface RenditionControl {
   gate: Promise<void> | null;
   /** Paths of the fixture PNG written for renditions. */
   fixture: string;
+  /** While set, the third write into the export folder fails like a full disk. */
+  failWrites: boolean;
 }
 
 /**
@@ -39,6 +43,23 @@ function isExport(job: JobView, status: string): boolean {
   return job.type === 'training_set.export' && job.status === status;
 }
 
+/**
+ * Wraps the folder adapter so that, on request, every text write fails like a full disk.
+ *
+ * @param folders the real adapter
+ * @param control the switch
+ * @returns the wrapped adapter
+ */
+function failingFolders(folders: ExportFolders, control: RenditionControl): ExportFolders {
+  return {
+    ...folders,
+    writeTextInto: async (target, text) => {
+      if (control.failWrites) throw new ExportTargetError({ noSpace: true });
+      return folders.writeTextInto(target, text);
+    },
+  };
+}
+
 describe('training set export flow', () => {
   let h: Harness;
   let control: RenditionControl;
@@ -47,9 +68,10 @@ describe('training set export flow', () => {
   let exports: string;
 
   beforeEach(async () => {
-    control = { gate: null, fixture: '' };
+    control = { gate: null, fixture: '', failWrites: false };
     h = await createHarness({
       fastRetries: true,
+      wrapExportFolders: (folders) => failingFolders(folders, control),
       trainingImages: {
         fullRendition: async () => {
           if (control.gate !== null) await control.gate;
@@ -171,6 +193,39 @@ describe('training set export flow', () => {
     expect(names).toEqual(['0001.png', '0001.txt', '0002.png', '0002.txt']);
     expect(await readFile(join(exports, folders[0]!, '0001.txt'), 'utf8')).toBe('first\ncaption');
     expect(names.some((name) => name.endsWith('.tmp') || name.endsWith('.partial'))).toBe(false);
+    expect(folders[0]!.endsWith('.partial')).toBe(false);
+  });
+
+  it('streams a real JPEG original byte for byte and leaves no partial or temporary entry', async () => {
+    const bytes = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#a33' } })
+      .jpeg()
+      .toBuffer();
+    const jpg = await importFile('real.jpg', bytes);
+    await caption(jpg, 'a real jpeg');
+    const set = await createSet('Real jpeg', [jpg]);
+    await startExport(set.id);
+    const job = await waitForExport('succeeded');
+
+    expect(job.trainingSetExport).toMatchObject({ exported: 1, skippedUnavailable: 0 });
+    const entries = await readdir(exports);
+    expect(entries).toHaveLength(1);
+    expect(entries.some((name) => name.endsWith('.partial'))).toBe(false);
+    const folder = join(exports, entries[0]!);
+    const names = (await readdir(folder)).sort();
+    expect(names).toEqual(['0001.jpg', '0001.txt']);
+    expect(await readFile(join(folder, '0001.jpg'))).toEqual(bytes);
+    expect(await readFile(join(folder, '0001.txt'), 'utf8')).toBe('a real jpeg');
+  });
+
+  it('a write failure on the export target fails the job and keeps the folder partial', async () => {
+    const [png, jpg, tiff] = await threeFiles();
+    const set = await createSet('Full disk', [png, jpg, tiff]);
+    control.failWrites = true;
+    await startExport(set.id);
+    const job = await waitForExport('failed');
+
+    expect(job.errorCode).toBe('export_no_space');
+    expect(await readdir(exports)).toEqual([expect.stringMatching(/.partial$/)]);
   });
 
   it('[Ruling] a run recovered after the final rename succeeds without writing, with the same counts', async () => {

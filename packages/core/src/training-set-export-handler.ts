@@ -5,7 +5,7 @@ import { JobError, type Job, type JobEffects, type JobHandler } from './job-type
 import { errorLogLine, writeLine } from './log-line.js';
 import type { ExportFolders, ExportFolderTarget, TrainingImageSource } from './ports/export-folders.js';
 import type { WorkspaceSession } from './session.js';
-import { writeMember, type MemberWriter } from './training-set-export-member.js';
+import { targetJobError, writeMember, type MemberWriter } from './training-set-export-member.js';
 import { exportTargetOf, startExport } from './training-set-export-recovery.js';
 
 // The job handler of `training_set.export`: writes the snapshot of a set into `<folder>.partial` and renames it
@@ -118,6 +118,22 @@ async function exportSnapshot(
 }
 
 /**
+ * Renames the folder; a failing target is a job error.
+ *
+ * @param folders the export folders
+ * @param target the export folder
+ * @returns false when the final folder exists
+ * @throws `JobError('export_no_space')` or `JobError('export_location_unreachable')` when the target fails
+ */
+async function finishTarget(folders: ExportFolders, target: ExportFolderTarget): Promise<boolean> {
+  try {
+    return await folders.finish(target);
+  } catch (cause) {
+    throw targetJobError(cause);
+  }
+}
+
+/**
  * The stored size of every member of the snapshot.
  *
  * @param session the open workspace
@@ -187,7 +203,7 @@ async function finishFolder(
   const target: ExportFolderTarget = exportTargetOf(payload);
   const leftovers = (await folders.listPartial(target)).filter((name) => OWN_TEMPORARY_NAME.test(name));
   if (leftovers.length > 0) await folders.removeFromPartial(target, leftovers);
-  if (!(await folders.finish(target))) throw new JobError('export_location_unreachable');
+  if (!(await finishTarget(folders, target))) throw new JobError('export_location_unreachable');
   await session.database.jobs.setExportResult(job.id, {
     result: { ...counts, folderName: payload.folderName },
     now: session.now().toISOString(),

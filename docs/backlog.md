@@ -401,6 +401,18 @@ Leftovers:
 - Continuing an export without rewriting the members already written (a retried run rewrites its `.partial` folder).
 - A size check of converted members (TIFF, GIF, AVIF written from the `full` rendition) against the 8192 px cap.
 - An `Open` action in the result of `Add to training set`; only the link in the file detail dialog opens a set.
+- `namesHeldByActiveExports` loads every queued, waiting and running job and filters by type inside the exclusive queue; a query by type would be cheaper.
+- `training-set-export.ts` uses `node:path` and `process.platform` (`directoryKey`) in core; the host could pass the comparator.
+- No test for the Windows case-insensitive directory compare, or for running and waiting holders of a folder name.
+- `startTrainingSetExport` has no guard for an empty snapshot; members trashed between the preview and `Export` create an empty finished folder.
+- `snapshotBytes` runs before `progress.begin` and ignores the abort signal; no test for an abort between two members.
+- `createTrainingSet` and the name lookup use non-null assertions (`head.name!`, `head.nameKey!`).
+- `trainingSetNameKey` folds with `trim().toLowerCase()`, not the `af_fold` rule of `prompt.title_key`, so names that differ only by accents count as different.
+- `addTrainingSetFiles` may call `addMembers` with an empty list when every item was refused; the query-plan test only asserts no SCAN, and an unknown set id reaches the foreign key error.
+- `pickExportDirectory` remembers the directory when it is picked, not when an export starts; the memory file name is inlined in `index.ts`.
+- `JobCells.tsx`: the failure of `Show in folder` is never cleared by a later success on the same row; a dead `onFolderFailure` guard and index-based asserts in its tests.
+- Training sets screen: weak no-explanatory-text test, a navigation entry on an open set and an unkeyed `ExportRunning`.
+- Export flow tests: the pause-gate test does not count attempts, `shell.test` uses a `.then` chain, the `index.ts` import order, an `inbox.test` flake; `AnalysisServiceOptions` carries host concerns.
 
 Manual checks (not covered by any automated check):
 

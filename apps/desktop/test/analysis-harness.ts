@@ -13,6 +13,7 @@ import type {
   ProviderView,
 } from '@assetforge/contracts';
 import type {
+  ExportFolders,
   GenerationImageSource,
   ImageProbe,
   ModelImageSource,
@@ -95,6 +96,8 @@ export async function createHarness(
     generationImages?: GenerationImageSource;
     /** The renditions the training set export cannot stream; none without it. */
     trainingImages?: TrainingImageSource;
+    /** Wraps the real export folder adapter, for tests that make the target fail. */
+    wrapExportFolders?: (folders: ExportFolders) => ExportFolders;
     /** With it, every retry delay of the scheduler passes at once (the scheduler's clock jumps ahead). */
     fastRetries?: boolean;
     /** The scheduler's clock; wins over `fastRetries`. */
@@ -136,9 +139,11 @@ export async function createHarness(
     // No preview service: every test image is a small PNG, which is sent as it is.
     generationImages: o.generationImages ?? createGenerationImageSource({ get: async () => null }),
     trainingImages: o.trainingImages ?? { fullRendition: async () => null },
-    exportFolders: createExportFolders({
-      roots: () => forbiddenRootsOf(userData, new JsonWorkspaceRegistry(join(userData, 'settings.json'))),
-    }),
+    exportFolders: (o.wrapExportFolders ?? ((folders) => folders))(
+      createExportFolders({
+        roots: () => forbiddenRootsOf(userData, new JsonWorkspaceRegistry(join(userData, 'settings.json'))),
+      }),
+    ),
     log: (line) => logs.push(line),
     limits: { ...DEFAULT_LIMITS, local_gpu: 1 },
     appVersion: 'test',
