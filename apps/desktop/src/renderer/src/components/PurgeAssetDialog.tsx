@@ -47,6 +47,24 @@ async function runPurge(assetId: string): Promise<string | null> {
 }
 
 /**
+ * Starts the purge and reports its outcome once.
+ *
+ * @param target the asset
+ * @param setBusy marks the dialog busy while the purge runs
+ * @param onFinished receives the outcome line
+ */
+async function confirmPurge(
+  target: TrashedAsset,
+  setBusy: (busy: boolean) => void,
+  onFinished: (line: string | null) => void,
+): Promise<void> {
+  setBusy(true);
+  const line = await runPurge(target.id);
+  setBusy(false);
+  onFinished(line);
+}
+
+/**
  * Asks before the asset is deleted permanently; while the purge runs the question stays open and shows its
  * progress with Cancel.
  *
@@ -57,21 +75,13 @@ export function PurgeAssetDialog({ asset, onFinished, onCancel }: Props) {
   const [busy, setBusy] = useState(false);
   const operation = useAssetOperation(busy);
 
-  /** Starts the purge and reports its outcome once. */
-  async function confirm(target: TrashedAsset) {
-    setBusy(true);
-    const line = await runPurge(target.id);
-    setBusy(false);
-    onFinished(line);
-  }
-
   return (
     <ConfirmDialog
       open={asset !== null}
       title={asset === null ? '' : purgeAssetTitle(asset.name)}
       confirmLabel={PURGE_LABEL}
       busy={busy}
-      onConfirm={() => asset !== null && void confirm(asset)}
+      onConfirm={() => asset !== null && void confirmPurge(asset, setBusy, onFinished)}
       onCancel={onCancel}
     >
       {operation.progress !== null && (

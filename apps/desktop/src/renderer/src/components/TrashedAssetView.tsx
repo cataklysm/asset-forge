@@ -88,6 +88,52 @@ function TrashedAssetFiles({ asset, onError }: { asset: TrashedAsset; onError(me
   );
 }
 
+/** What `restoreAsset` reports to. */
+interface RestoreReport {
+  setBusy(busy: boolean): void;
+  setError(message: string | null): void;
+  onChanged(): void;
+  onBack(): void;
+}
+
+/**
+ * Puts the asset back and returns to the list.
+ *
+ * @param assetId the asset
+ * @param report where the outcome goes
+ */
+async function restoreAsset(assetId: string, report: RestoreReport): Promise<void> {
+  report.setBusy(true);
+  report.setError(null);
+  try {
+    await call('assets:restore', { assetId });
+    report.onChanged();
+    report.onBack();
+  } catch (caught) {
+    report.setError(describeError(caught));
+    report.setBusy(false);
+  }
+}
+
+/**
+ * The Restore and Delete permanently buttons of the view.
+ *
+ * @param props the busy flag and the two callbacks
+ * @returns the buttons
+ */
+function ViewActions({ busy, onRestore, onPurge }: { busy: boolean; onRestore(): void; onPurge(): void }) {
+  return (
+    <div className="flex gap-2">
+      <button type="button" className={BUTTON} title={RESTORE_ASSET_TITLE} disabled={busy} onClick={onRestore}>
+        {RESTORE_LABEL}
+      </button>
+      <button type="button" className={BUTTON} title={PURGE_ASSET_TITLE} disabled={busy} onClick={onPurge}>
+        {PURGE_LABEL}
+      </button>
+    </div>
+  );
+}
+
 /**
  * A trashed asset with a breadcrumb back to the trash, Restore, Delete permanently and its files.
  *
@@ -99,58 +145,31 @@ export function TrashedAssetView({ asset, onBack, onChanged }: Props) {
   const [purging, setPurging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /** Puts the asset back and returns to the list. */
-  async function restore() {
-    setBusy(true);
-    setError(null);
-    try {
-      await call('assets:restore', { assetId: asset.id });
-      onChanged();
-      onBack();
-    } catch (caught) {
-      setError(describeError(caught));
-      setBusy(false);
-    }
-  }
-
-  /** The purge ended: a gone asset returns to the list, any other outcome shows its line here. */
-  function purged(line: string | null) {
-    setPurging(false);
-    onChanged();
-    if (line === null) onBack();
-    else setError(line);
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Breadcrumb listLabel={TRASH_LABEL} current={asset.name} onList={onBack} />
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={BUTTON}
-          title={RESTORE_ASSET_TITLE}
-          disabled={busy}
-          onClick={() => void restore()}
-        >
-          {RESTORE_LABEL}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
-          title={PURGE_ASSET_TITLE}
-          disabled={busy}
-          onClick={() => setPurging(true)}
-        >
-          {PURGE_LABEL}
-        </button>
-      </div>
+      <ViewActions
+        busy={busy}
+        onRestore={() => void restoreAsset(asset.id, { setBusy, setError, onChanged, onBack })}
+        onPurge={() => setPurging(true)}
+      />
       {error !== null && (
         <p role="alert" className={ALERT}>
           {error}
         </p>
       )}
       <TrashedAssetFiles asset={asset} onError={setError} />
-      <PurgeAssetDialog asset={purging ? asset : null} onFinished={purged} onCancel={() => setPurging(false)} />
+      <PurgeAssetDialog
+        asset={purging ? asset : null}
+        onFinished={(line) => {
+          // A gone asset returns to the list; any other outcome shows its line here.
+          setPurging(false);
+          onChanged();
+          if (line === null) onBack();
+          else setError(line);
+        }}
+        onCancel={() => setPurging(false)}
+      />
     </div>
   );
 }

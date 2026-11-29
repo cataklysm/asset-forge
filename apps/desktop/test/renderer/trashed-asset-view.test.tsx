@@ -139,3 +139,20 @@ it('the file menu of a file in the view offers only Details', async () => {
   const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
   expect(items).toEqual(['Details']);
 });
+
+it('the detail dialog of such a file has no editing control and ignores the Delete key', async () => {
+  const user = userEvent.setup();
+  const api = install();
+  render(<Screen />);
+  await openView(user);
+  await screen.findByText('bark.png');
+  await user.click(screen.getAllByRole('button', { name: /more|actions|menu/i })[0]!);
+  await user.click(screen.getByRole('menuitem', { name: 'Details' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).queryByRole('button', { name: /Restore|Delete|Generate|Analyse|Open externally/ })).toBeNull();
+  expect(within(dialog).queryByRole('combobox')).toBeNull();
+  await user.keyboard('{Delete}');
+  expect(screen.queryByRole('dialog', { name: /permanently/ })).toBeNull();
+  expect(callsOf(api, 'files:trashMany')).toEqual([]);
+  expect(callsOf(api, 'files:purgeMany')).toEqual([]);
+});

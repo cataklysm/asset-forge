@@ -61,6 +61,32 @@ async function readTypeNames(): Promise<Map<string, string>> {
   return new Map(types.map((type) => [type.id, type.name]));
 }
 
+/** Where `restoreTrashedAsset` reports to. */
+interface RestoreReport {
+  setBusy(busy: boolean): void;
+  setError(message: string | null): void;
+  finish(): void;
+}
+
+/**
+ * Puts one trashed asset back; `finish` runs after it, whatever the outcome.
+ *
+ * @param assetId the asset
+ * @param report where the state goes
+ */
+async function restoreTrashedAsset(assetId: string, report: RestoreReport): Promise<void> {
+  report.setBusy(true);
+  report.setError(null);
+  try {
+    await call('assets:restore', { assetId });
+  } catch (caught) {
+    report.setError(describeError(caught));
+  } finally {
+    report.setBusy(false);
+    report.finish();
+  }
+}
+
 /**
  * A table of the trashed assets, newest deletion first, loaded page by page while the table is scrolled.
  *
@@ -85,35 +111,31 @@ export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
   });
   const failed = failedFirstEntry(list.state);
 
-  /** Asks for the next page when the table is scrolled close to its end. */
-  function onScroll(event: UIEvent<HTMLDivElement>) {
+  // Asks for the next page when the table is scrolled close to its end.
+  const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
     const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
     if (nearBottom && total !== null && pages * PAGE_SIZE < total) setPages((count) => count + 1);
-  }
+  };
 
-  /** Puts one asset back; Restore and Delete permanently wait until it is done. */
-  async function restore(asset: TrashedAsset) {
-    setBusy(true);
-    setError(null);
-    try {
-      await call('assets:restore', { assetId: asset.id });
-    } catch (caught) {
-      setError(describeError(caught));
-    } finally {
-      setBusy(false);
-      list.refresh();
-      onChanged();
-    }
-  }
+  // Puts one asset back; Restore and Delete permanently wait until it is done.
+  const restore = (asset: TrashedAsset) =>
+    restoreTrashedAsset(asset.id, {
+      setBusy,
+      setError,
+      finish: () => {
+        list.refresh();
+        onChanged();
+      },
+    });
 
-  /** Ends the confirmation once the purge answered; its line, if any, shows above the list. */
-  function purged(line: string | null) {
+  // Ends the confirmation once the purge answered; its line, if any, shows above the list.
+  const purged = (line: string | null) => {
     setPurging(null);
     setError(line);
     list.refresh();
     onChanged();
-  }
+  };
 
   if (failed !== null) return <ListRetry failed={failed} onRetry={list.retry} />;
   if (total === 0) return <p className={MUTED}>{TRASH_ASSETS_EMPTY_TEXT}</p>;

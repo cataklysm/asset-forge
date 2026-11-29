@@ -79,6 +79,32 @@ function RowActions({ disabled, onRestore, onPurge }: ActionsProps) {
   );
 }
 
+/** Where `runRequest` reports to. */
+interface RequestReport {
+  setBusy(busy: boolean): void;
+  setError(message: string | null): void;
+  finish(): void;
+}
+
+/**
+ * Runs one request with the busy flag and the error line; `finish` runs after it, whatever the outcome.
+ *
+ * @param action the request
+ * @param report where the state goes
+ */
+async function runRequest(action: () => Promise<unknown>, report: RequestReport): Promise<void> {
+  report.setBusy(true);
+  report.setError(null);
+  try {
+    await action();
+  } catch (caught) {
+    report.setError(describeError(caught));
+  } finally {
+    report.setBusy(false);
+    report.finish();
+  }
+}
+
 /**
  * A table of the trashed projects, newest deletion first, loaded page by page while the table is scrolled.
  *
@@ -102,28 +128,24 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
   });
   const failed = failedFirstEntry(list.state);
 
-  /** Asks for the next page when the table is scrolled close to its end. */
-  function onScroll(event: UIEvent<HTMLDivElement>) {
+  // Asks for the next page when the table is scrolled close to its end.
+  const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
     const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
     if (nearBottom && total !== null && pages * PAGE_SIZE < total) setPages((count) => count + 1);
-  }
+  };
 
-  /** Runs one request; both buttons wait for it, and the list and the counts are read again after it. */
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-    } catch (caught) {
-      setError(describeError(caught));
-    } finally {
-      setBusy(false);
-      setPurging(null);
-      list.refresh();
-      onChanged();
-    }
-  }
+  // Runs one request; both buttons wait for it, and the list and the counts are read again after it.
+  const run = (action: () => Promise<unknown>) =>
+    runRequest(action, {
+      setBusy,
+      setError,
+      finish: () => {
+        setPurging(null);
+        list.refresh();
+        onChanged();
+      },
+    });
 
   if (failed !== null) return <ListRetry failed={failed} onRetry={list.retry} />;
   if (total === 0) return <p className={MUTED}>{TRASH_PROJECTS_EMPTY_TEXT}</p>;
