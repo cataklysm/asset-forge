@@ -10,7 +10,6 @@ import {
   AssetSchema,
   AssetStatusSchema,
   AssetTypeSchema,
-  DescriptionInputSchema,
   NameInputSchema,
   RelationKindSchema,
   SetCoverRequestSchema,
@@ -42,7 +41,6 @@ export const assetChannels = {
     request: z.object({
       name: NameInputSchema,
       typeId: IdSchema,
-      description: DescriptionInputSchema.optional(),
     }),
     response: AssetSchema,
   },
@@ -52,7 +50,6 @@ export const assetChannels = {
       patch: z
         .object({
           name: NameInputSchema.optional(),
-          description: DescriptionInputSchema.optional(),
           typeId: IdSchema.optional(),
           status: AssetStatusSchema.optional(),
         })

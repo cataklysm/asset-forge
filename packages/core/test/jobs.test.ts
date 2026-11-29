@@ -238,7 +238,6 @@ describe('downloads into a trashed asset', () => {
       id,
       name: id,
       typeId: 'type',
-      description: '',
       status: 'draft' as const,
       createdAt: T0,
       updatedAt: T0,

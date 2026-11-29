@@ -31,7 +31,7 @@ let fixture: Fixture;
 
 beforeEach(async () => {
   fixture = await openFixture();
-  await addAsset(fixture, SOURCE, 'Source', { description: 'from source', status: 'completed', typeId: OTHER_TYPE_ID });
+  await addAsset(fixture, SOURCE, 'Source', { status: 'completed', typeId: OTHER_TYPE_ID });
   await addAsset(fixture, TARGET, 'Target');
   await addAsset(fixture, THIRD, 'Third');
 });
@@ -93,17 +93,6 @@ describe('merge table', () => {
       coverFileId: targetCover,
       coverIsChosen: true,
     });
-  });
-
-  test('an empty target description takes the source description', async () => {
-    await expect(merge()).resolves.toBe('merged');
-    expect((await fixture.db.assets.get(TARGET))?.description).toBe('from source');
-  });
-
-  test('a target description stays', async () => {
-    await fixture.db.assets.update(TARGET, { description: 'own', updatedAt: NOW });
-    await merge();
-    expect((await fixture.db.assets.get(TARGET))?.description).toBe('own');
   });
 
   test('tags are united: one link per tag, manual wins, the earlier created_at', async () => {

@@ -153,6 +153,16 @@ it('a single click and Enter open an asset; there is no Selection column', async
   expect(onOpen).toHaveBeenLastCalledWith(pine.id);
 });
 
+it('a tile shows the number of its files in the corner', async () => {
+  const one = assetSummary({ name: 'One', typeId: TYPE.id, fileCount: 1 });
+  const three = assetSummary({ name: 'Three', typeId: TYPE.id, fileCount: 3 });
+  install({ 'assets:list': listOf([one, three]) });
+  render(<Harness />);
+  await screen.findByText('One');
+  expect(within(itemOf('One')).getByLabelText('1 file').textContent).toBe('1');
+  expect(within(itemOf('Three')).getByLabelText('3 files').textContent).toBe('3');
+});
+
 it('arrow keys move the focus and leave the selection alone', async () => {
   const user = userEvent.setup();
   const items = many(20);
@@ -165,15 +175,15 @@ it('arrow keys move the focus and leave the selection alone', async () => {
   expect(document.activeElement).toBe(itemOf('Asset 1'));
   expect(itemOf('Asset 1').getAttribute('aria-selected')).toBe('false');
 
-  // 1280 px wide: five columns of 240 + 16.
+  // 1280 px wide: four columns of 280 + 16.
   await user.keyboard('{ArrowDown}');
-  expect(document.activeElement).toBe(itemOf('Asset 6'));
-  expect(itemOf('Asset 6').getAttribute('aria-selected')).toBe('false');
+  expect(document.activeElement).toBe(itemOf('Asset 5'));
+  expect(itemOf('Asset 5').getAttribute('aria-selected')).toBe('false');
   expect(screen.queryByText(/ selected$/)).toBeNull();
 
   // Roving tab index: only the active tile is reachable with Tab.
   const tabbable = screen.getAllByRole('gridcell').filter((cell) => cell.tabIndex === 0);
-  expect(tabbable).toEqual([itemOf('Asset 6')]);
+  expect(tabbable).toEqual([itemOf('Asset 5')]);
 });
 
 const PROVIDER = providerView({ promptModel: null });

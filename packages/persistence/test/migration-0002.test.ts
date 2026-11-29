@@ -82,7 +82,6 @@ describe('migration 0002', () => {
         id: uuid(10),
         name: 'Pump',
         typeId: uuid(2),
-        description: 'd',
         status: 'in_review',
         createdAt: TS,
         updatedAt: TS,

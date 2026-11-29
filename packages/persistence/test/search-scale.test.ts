@@ -113,7 +113,6 @@ interface SeededInboxFile {
 interface SeededAsset {
   id: string;
   name: string;
-  description: string;
   typeId: string;
   status: AssetStatus;
   tags: number[];
@@ -154,7 +153,7 @@ function seed(): void {
   );
   const insertTag = sqlite.prepare(`insert into tag (id, name, display_name, created_at) values (?, ?, ?, ?)`);
   const insertAsset = sqlite.prepare(
-    `insert into asset (id, name, type_id, description, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?)`,
+    `insert into asset (id, name, type_id, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?)`,
   );
   const insertAssetTag = sqlite.prepare(
     `insert into asset_tag (asset_id, tag_id, origin, created_at) values (?, ?, ?, ?)`,
@@ -180,14 +179,13 @@ function seed(): void {
       const a: SeededAsset = {
         id: uuid(3, i),
         name: `${pick(ADJECTIVES)} ${pick(NOUNS)} ${i}`,
-        description: `${pick(DESCRIPTION_WORDS)} ${pick(DESCRIPTION_WORDS)}`,
         typeId: pick(typeIds),
         status: pick(STATUSES),
         tags: [],
         files: [],
         projectId: i % 3 === 0 ? pick(projectIds) : null,
       };
-      insertAsset.run(a.id, a.name, a.typeId, a.description, a.status, TS, TS);
+      insertAsset.run(a.id, a.name, a.typeId, a.status, TS, TS);
       const tags = new Set<number>();
       while (tags.size < 3) tags.add(Math.floor(next() * ASSET_TAG_COUNT));
       a.tags = [...tags];
@@ -294,7 +292,6 @@ function bruteForceCount(q: AssetQuery): number {
     const complete = a.files.filter((f) => f.complete);
     const text = [
       a.name,
-      a.description,
       ...a.tags.map(tagLabel),
       ...complete.map((f) => tagLabel(f.tag)),
       ...complete.map((f) => f.name),

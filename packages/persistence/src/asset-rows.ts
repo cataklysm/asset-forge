@@ -11,7 +11,6 @@ export const toAsset = (row: typeof asset.$inferSelect): Asset => ({
   id: row.id,
   name: row.name,
   typeId: row.typeId,
-  description: row.description,
   status: row.status,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,

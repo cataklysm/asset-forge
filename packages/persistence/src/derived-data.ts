@@ -9,9 +9,10 @@ import { cleanStoredTags } from './tag-cleaning.js';
  * Version of the data derived from stored rows: file kinds, the MIME type of videos and the search
  * index. Raise it whenever the derivation changes (new kind extensions, a different searchable
  * text, a different tag cleaning rule), so the next open rebuilds everything once. Version 2 added the video kind,
- * version 3 cleans stored tags and waiting proposals (control and format characters).
+ * version 3 cleans stored tags and waiting proposals (control and format characters), version 4 drops the
+ * asset description from the index.
  */
-export const DERIVED_DATA_VERSION = 3;
+export const DERIVED_DATA_VERSION = 4;
 
 /** Options of `ensureDerivedData`. */
 export interface DerivedDataOptions {

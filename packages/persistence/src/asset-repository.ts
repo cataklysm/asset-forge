@@ -106,7 +106,6 @@ function writeAsset(transaction: IndexTransaction, newAsset: Asset): void {
       id: newAsset.id,
       name: newAsset.name,
       typeId: newAsset.typeId,
-      description: newAsset.description,
       status: newAsset.status,
       createdAt: newAsset.createdAt,
       updatedAt: newAsset.updatedAt,
@@ -142,7 +141,6 @@ async function updateAsset(
 ): Promise<Asset | null> {
   const set: Partial<typeof asset.$inferInsert> = { updatedAt: patch.updatedAt };
   if (patch.name !== undefined) set.name = patch.name;
-  if (patch.description !== undefined) set.description = patch.description;
   if (patch.typeId !== undefined) set.typeId = patch.typeId;
   if (patch.status !== undefined) set.status = patch.status;
   return database.transaction((transaction) => {

@@ -26,7 +26,6 @@ const asset = (id: string, name: string): Asset => ({
   id,
   name,
   typeId: TYPE_ID,
-  description: '',
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,

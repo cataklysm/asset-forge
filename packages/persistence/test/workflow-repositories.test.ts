@@ -24,7 +24,6 @@ const asset = (n: number, name: string): Asset => ({
   id: uuid(n),
   name,
   typeId: PROP,
-  description: '',
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,

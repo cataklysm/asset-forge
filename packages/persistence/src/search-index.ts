@@ -20,7 +20,7 @@ export type IndexTransaction = Pick<BetterSQLite3Database, 'select' | 'insert' |
  */
 export function reindexAsset(transaction: IndexTransaction, assetId: string): void {
   const row = transaction
-    .select({ name: asset.name, description: asset.description, deletedAt: asset.deletedAt })
+    .select({ name: asset.name, deletedAt: asset.deletedAt })
     .from(asset)
     .where(eq(asset.id, assetId))
     .get();
@@ -34,9 +34,8 @@ export function reindexAsset(transaction: IndexTransaction, assetId: string): vo
   const rowid = clearedSearchRow(transaction, assetId);
   // Index text is NFC like the query words; the stored rows keep their spelling.
   const nfc = (text: string) => text.normalize('NFC');
-  transaction.run(sql`insert into asset_search (rowid, name, description, tags, file_names) values (
-    ${rowid}, ${nfc(row.name)}, ${nfc(row.description)},
-    ${nfc(tags.join(' '))}, ${nfc(fileNames.join(' '))})`);
+  transaction.run(sql`insert into asset_search (rowid, name, tags, file_names) values (
+    ${rowid}, ${nfc(row.name)}, ${nfc(tags.join(' '))}, ${nfc(fileNames.join(' '))})`);
 }
 
 /**

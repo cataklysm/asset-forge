@@ -101,7 +101,7 @@ describe('assets', () => {
     const { session } = await openSession();
     const [type] = await listAssetTypes(session);
     const asset = await createAsset(session, { name: 'Hero', typeId: type!.id });
-    expect(asset).toMatchObject({ name: 'Hero', typeId: type!.id, description: '', status: 'draft' });
+    expect(asset).toMatchObject({ name: 'Hero', typeId: type!.id, status: 'draft' });
     expect(asset.createdAt).toBe(asset.updatedAt);
   });
 
@@ -127,10 +127,10 @@ describe('assets', () => {
   it('updateAsset changes only the given fields and bumps updatedAt', async () => {
     const { session } = await openSession();
     const [type, other] = await listAssetTypes(session);
-    const asset = await createAsset(session, { name: 'Hero', typeId: type!.id, description: 'Tall' });
+    const asset = await createAsset(session, { name: 'Hero', typeId: type!.id });
 
     const renamed = await updateAsset(session, asset.id, { name: 'Villain' });
-    expect(renamed).toMatchObject({ name: 'Villain', description: 'Tall', typeId: type!.id, status: 'draft' });
+    expect(renamed).toMatchObject({ name: 'Villain', typeId: type!.id, status: 'draft' });
     expect(renamed.updatedAt > asset.updatedAt).toBe(true);
     expect(renamed.createdAt).toBe(asset.createdAt);
 
@@ -159,7 +159,7 @@ describe('asset list filters', () => {
     const { session } = ctx;
     const [type] = await listAssetTypes(session);
     const db = session.database;
-    const make = (name: string, description = '') => createAsset(session, { name, typeId: type!.id, description });
+    const make = (name: string) => createAsset(session, { name, typeId: type!.id });
     let n = 0;
     const addFile = async (
       assetId: string,
@@ -196,10 +196,9 @@ describe('asset list filters', () => {
 
   const byName = (items: AssetSummary[], name: string): AssetSummary => items.find((a) => a.name === name)!;
 
-  it('query matches word prefixes in name, description, tags and complete file names', async () => {
+  it('query matches word prefixes in name, tags and complete file names', async () => {
     const { make, addFile, tagAsset, tagFile, names } = await seed();
     await make('Sword');
-    await make('A', 'a shiny blade');
     const byTag = await make('B');
     await tagAsset(byTag.id, 'weapon');
     const byFileTag = await make('C');
@@ -211,7 +210,6 @@ describe('asset list filters', () => {
 
     expect(await names({ query: 'swo' })).toEqual(['Sword']);
     expect(await names({ query: 'ord' })).toEqual([]);
-    expect(await names({ query: 'blad' })).toEqual(['A']);
     expect(await names({ query: 'weap' })).toEqual(['B']);
     expect(await names({ query: 'ornat' })).toEqual(['C']);
     expect(await names({ query: 'kata' })).toEqual(['D']);
@@ -219,8 +217,8 @@ describe('asset list filters', () => {
   });
 
   it('all words must match', async () => {
-    const { make, names } = await seed();
-    await make('Iron sword', 'rusty');
+    const { make, tagAsset, names } = await seed();
+    await tagAsset((await make('Iron sword')).id, 'rusty');
     await make('Iron shield');
     expect(await names({ query: 'iron rus' })).toEqual(['Iron sword']);
     expect(await names({ query: 'iron gold' })).toEqual([]);
@@ -241,9 +239,9 @@ describe('asset list filters', () => {
     expect(await names({ query: 'CAFÉ' })).toEqual(['Café']);
   });
 
-  it('a name match ranks before a description match', async () => {
-    const { make, names } = await seed();
-    await make('Alpha', 'a rusty thing');
+  it('a name match ranks before a tag match', async () => {
+    const { make, tagAsset, names } = await seed();
+    await tagAsset((await make('Alpha')).id, 'rusty');
     await make('Rusty gate');
     expect(await names({ query: 'rusty' })).toEqual(['Rusty gate', 'Alpha']);
   });

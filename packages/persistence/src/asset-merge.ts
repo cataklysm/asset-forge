@@ -36,7 +36,6 @@ export async function mergeAssets(database: BetterSQLite3Database, input: MergeI
     const refusal = mergeRefusal(transaction, input);
     if (refusal !== null) return refusal;
     const pair = { sourceId: input.sourceId, targetId: input.targetId };
-    takeDescription(transaction, pair);
     mergeTagLinks(transaction, pair);
     mergeSources(transaction, pair);
     mergeAssignments(transaction, pair);
@@ -69,19 +68,6 @@ function mergeRefusal(transaction: TrashTransaction, input: MergeInput): Exclude
   if (hasAttachedFiles(transaction, input.sourceId)) return 'has_files';
   if (hasOpenMoveInto(transaction, input.sourceId)) return 'open_move';
   return null;
-}
-
-/**
- * Gives an empty target description the source's.
- *
- * @param transaction the caller's transaction
- * @param pair the source and the target
- * @returns nothing
- */
-function takeDescription(transaction: TrashTransaction, { sourceId, targetId }: MergePair): void {
-  transaction.run(sql`
-    update asset set description = (select s.description from asset as s where s.id = ${sourceId})
-    where id = ${targetId} and description = ''`);
 }
 
 /**

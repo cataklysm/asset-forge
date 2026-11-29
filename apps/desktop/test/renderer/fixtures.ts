@@ -24,7 +24,6 @@ export function assetSummary(p: Partial<AssetSummary> = {}): AssetSummary {
     id: nextId(),
     name: 'Asset',
     typeId: nextId(),
-    description: '',
     status: 'draft',
     createdAt: NOW,
     updatedAt: NOW,
