@@ -83,6 +83,15 @@ function planOf(statement: RanStatement): string[] {
 }
 
 describe('query plans', () => {
+  test.each(['knownUrls', 'locationsForUrls'] as const)('bulk origin lookup %s starts at the requested URL index', async (method) => {
+    const urls = Array.from({ length: 500 }, (_, index) => `https://example.com/${index}.jpg`);
+    const statements = await ranSelects(() => db.fileOrigins[method](urls));
+    expect(statements).toHaveLength(1);
+    const plan = planOf(statements[0]!);
+    expect(plan.some((line) => line.includes('file_origin_url_idx'))).toBe(true);
+    expect(plan.some((line) => line.includes('file_status_idx'))).toBe(false);
+  });
+
   test('the target reader page reaches the files of a files target by key', async () => {
     const statements = await ranSelects(() =>
       db.analysisTargets.page({

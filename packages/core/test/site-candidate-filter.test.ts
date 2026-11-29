@@ -20,11 +20,21 @@ function fixture(rows: Array<Partial<FileRecord>>) {
     total: records.length,
   }));
   const locationsForUrls = vi.fn(async (_urls: readonly string[]) => new Map());
-  const session = { database: { files: { list }, fileOrigins: { locationsForUrls } } } as unknown as WorkspaceSession;
-  return { session, list, locationsForUrls };
+  const completeOriginalNames = vi.fn(async (assetId: string) => records
+    .filter((file) => file.assetId === assetId && file.status === 'complete' && file.deletedAt === null)
+    .map((file) => file.originalName));
+  const session = { database: { files: { list, completeOriginalNames }, fileOrigins: { locationsForUrls } } } as unknown as WorkspaceSession;
+  return { session, list, locationsForUrls, completeOriginalNames };
 }
 
 describe('asset-scoped site filename filtering', () => {
+  it('reads only complete filenames instead of hydrating every file with tags and caption metadata', async () => {
+    const { session, list, completeOriginalNames } = fixture([{ originalName: 'photo.jpg' }]);
+    const [candidate] = await core.buildSiteCandidates(session, ['https://example.com/photo.jpg'], TARGET, SOURCE);
+    expect(candidate?.alreadyPresent).toBe(true);
+    expect(completeOriginalNames).toHaveBeenCalledExactlyOnceWith(TARGET.assetId);
+    expect(list).not.toHaveBeenCalled();
+  });
   it('matches the original full name, decoding URLs and ignoring query tokens', async () => {
     const { session, list } = fixture([{ originalName: 'Photo One.JPG' }]);
     const url = 'https://cdn.example/Photo%20One.jpg?token=123';

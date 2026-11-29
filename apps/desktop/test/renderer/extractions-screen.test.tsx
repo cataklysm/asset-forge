@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SiteCrawlTask, SiteProfile } from '@assetforge/contracts';
 import { expect, it } from 'vitest';
@@ -229,6 +229,35 @@ it('shows a completed import and clears completed entries in one click without a
   );
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('button', { name: `Select extraction ${saved.galleryUrl}` })).toBeNull();
+});
+
+it('opens completed outcomes from summaries and loads file data only on explicit review', async () => {
+  const saved = task('lazy', 'completed');
+  saved.downloads = { total: 5000, queued: 0, running: 0, waiting: 0, succeeded: 5000, failed: 0, cancelled: 0 };
+  const { api, user } = setup([saved]);
+  await waitFor(() => expect(card(saved)).toBeTruthy());
+  await user.click(card(saved));
+  await screen.findByText('Import complete');
+  expect(api.calls.filter((call) => call.channel === 'sites:getCrawl')).toHaveLength(0);
+  await user.click(screen.getByRole('button', { name: 'Review extracted files' }));
+  await screen.findByRole('checkbox', { name: 'Select a.png' });
+  expect(api.calls.filter((call) => call.channel === 'sites:getCrawl')).toHaveLength(1);
+});
+
+it('updates download progress and completion without repeatedly hydrating the selected review', async () => {
+  const saved = task('progress', 'imported');
+  saved.downloads = { total: 5000, queued: 5000, running: 0, waiting: 0, succeeded: 0, failed: 0, cancelled: 0 };
+  const { api, user } = setup([saved]);
+  await waitFor(() => expect(card(saved)).toBeTruthy());
+  await user.click(card(saved));
+  await screen.findByText('Import in progress');
+  saved.downloads = { ...saved.downloads, queued: 4500, succeeded: 500 };
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 650)); });
+  expect(screen.getAllByRole('progressbar', { name: 'Download progress' }).every((bar) => bar.getAttribute('aria-valuenow') === '500')).toBe(true);
+  saved.status = 'completed';
+  saved.downloads = { ...saved.downloads, queued: 0, succeeded: 5000 };
+  await screen.findByText('Import complete');
+  expect(api.calls.filter((call) => call.channel === 'sites:getCrawl')).toHaveLength(0);
 });
 
 it('distinguishes globally existing files from completed downloads and names the asset holding them', async () => {
