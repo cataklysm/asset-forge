@@ -25,6 +25,7 @@ import { ALERT, BUTTON } from '../ui';
 import { SelectionAnalysisButtons, useAnalysisDialogs } from './AnalysisDialogs';
 import { AddTagsDialog, SetRoleDialog } from './AssetBatchDialogs';
 import { FileBrowser } from './FileBrowser';
+import { EmptyImportAction } from './EmptyImportAction';
 import { FileDetailDialog } from './FileDetailDialog';
 import { FileRoleSelect } from './FileRoleControls';
 import { assignFailures, batchResult, ResultStrip, type BatchResult, type ResultFailure } from './ResultStrip';
@@ -34,6 +35,7 @@ import { SelectionBar } from './SelectionBar';
 
 /** The props of the tab. */
 interface Props {
+  importDisabled?: boolean;
   importVersion?: number;
   onImport?(): void;
   /** The asset whose files are shown. */
@@ -95,6 +97,7 @@ export function AssetFilesTab({
   onAssetChange,
   onCountChange,
   onImport,
+  importDisabled = false,
   importVersion = 0,
 }: Props) {
   const [filters, setFilters] = useState<FileFilters>(NO_FILE_FILTERS);
@@ -371,14 +374,7 @@ export function AssetFilesTab({
         }}
         emptyText="No files"
         emptyAction={
-          onImport === undefined ? undefined : (
-            <div className="flex flex-col items-start gap-3">
-              <p className="text-sm text-muted">Drop files here</p>
-              <button type="button" className={BUTTON} onClick={onImport}>
-                Import…
-              </button>
-            </div>
-          )
+          onImport === undefined ? undefined : <EmptyImportAction onImport={onImport} disabled={importDisabled} />
         }
         onTotal={(total) => {
           if (total !== null && unfiltered) onCountChange(total);

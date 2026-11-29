@@ -351,6 +351,7 @@ export function AssetScreen({
               onCountChange={fileCount.setCount}
               importVersion={localImport.completed}
               onImport={() => importTriggerRef.current?.click()}
+              importDisabled={importing}
             />
           </FileDropZone>
         )}

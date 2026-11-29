@@ -4,6 +4,7 @@ import { enqueueTitle } from '../analysis';
 import { call, describeError } from '../api';
 import { SelectionAnalysisButtons, useAnalysisDialogs } from '../components/AnalysisDialogs';
 import { FileBrowser } from '../components/FileBrowser';
+import { EmptyImportAction } from '../components/EmptyImportAction';
 import { FileDetailDialog } from '../components/FileDetailDialog';
 import { AssignFileControl } from '../components/FileRoleControls';
 import { ImportStatus } from '../components/ImportProgressView';
@@ -306,19 +307,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
               blocked: analysis.blocked,
             }}
             emptyText="Inbox is empty"
-            emptyAction={
-              <div className="flex flex-col items-start gap-3">
-                <p className="text-sm text-muted">Drop files here</p>
-                <button
-                  type="button"
-                  className={BUTTON}
-                  disabled={importing}
-                  onClick={() => importTriggerRef.current?.click()}
-                >
-                  Import…
-                </button>
-              </div>
-            }
+            emptyAction={<EmptyImportAction onImport={() => importTriggerRef.current?.click()} disabled={importing} />}
             viewer={{
               fileId: shown?.id ?? null,
               onView: (file) => (file === null ? detail.close() : detail.show(file)),
