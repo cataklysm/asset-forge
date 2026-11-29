@@ -109,7 +109,7 @@ export function createWorkspaceHandlers(
     }),
     ...createGenerationHandlers(manager, jobs, services.imageProviders),
     ...createPromptHandlers(manager),
-    ...createAssetTrashHandlers(),
+    ...createAssetTrashHandlers(manager, jobs),
     'dialog:pickDirectory': () => dialogs.pickDirectory(),
     'dialog:pickFiles': () => dialogs.pickFiles(),
     // App-level provider entries and analysis prompts: not behind the workspace guard.

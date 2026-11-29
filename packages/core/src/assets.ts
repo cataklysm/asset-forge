@@ -1,6 +1,7 @@
 import type { Asset, AssetList, AssetStatus, AssetType } from '@assetforge/contracts';
 import { NotFoundError } from './errors.js';
 import type { AssetQuery } from './ports/asset-repositories.js';
+import { requireAsset } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 import { searchWords } from './search.js';
 import { tagName } from './tags.js';
@@ -58,13 +59,14 @@ export async function createAsset(
  * @param id the asset
  * @param patch the fields to change
  * @returns the changed asset
- * @throws `NotFoundError` for an unknown asset or asset type
+ * @throws `NotFoundError` for an unknown asset or asset type; `InvalidOperationError` for an asset in the trash
  */
 export async function updateAsset(
   session: WorkspaceSession,
   id: string,
   patch: { name?: string; description?: string; typeId?: string; status?: AssetStatus },
 ): Promise<Asset> {
+  await requireAsset(session, id);
   if (patch.typeId !== undefined) await requireType(session, patch.typeId);
   const updated = await session.database.assets.update(id, { ...patch, updatedAt: session.now().toISOString() });
   if (updated === null) throw new NotFoundError(`Asset ${id} does not exist`);
@@ -72,16 +74,16 @@ export async function updateAsset(
 }
 
 /**
- * An asset that must exist.
+ * A live asset; one in the trash is not found.
  *
  * @param session the open workspace
  * @param id the asset
  * @returns it
- * @throws `NotFoundError` when it does not exist
+ * @throws `NotFoundError` when it does not exist or is in the trash
  */
 export async function getAsset(session: WorkspaceSession, id: string): Promise<Asset> {
   const asset = await session.database.assets.get(id);
-  if (asset === null) throw new NotFoundError(`Asset ${id} does not exist`);
+  if (asset === null || asset.deletedAt !== null) throw new NotFoundError(`Asset ${id} does not exist`);
   return asset;
 }
 

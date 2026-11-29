@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addAssetTag,
+  createAsset,
+  getAsset,
+  getAssetDetail,
+  mergeAssets,
+  NotFoundError,
+  relocateFile,
+  trashAsset,
+} from '../src/index.js';
+import { setup, UNKNOWN_ID, type Setup } from './generation-setup.js';
+
+/** A new asset named `name` of the first asset type. */
+async function newAsset(t: Setup, name: string) {
+  const types = await t.db.assetTypes.list();
+  return createAsset(t.session, { name, typeId: types[0]!.id });
+}
+
+/** The source `Pump` with three files in different roles, and the target `Pump copy`. */
+async function twoAssets(t: Setup) {
+  const source = await newAsset(t, 'Pump');
+  const target = await newAsset(t, 'Pump copy');
+  await relocateFile(t.session, t.file.id, { assetId: source.id, role: 'reference' });
+  await relocateFile(t.session, (await t.importOne('b.png')).id, { assetId: source.id, role: 'concept' });
+  await relocateFile(t.session, (await t.importOne('c.png')).id, { assetId: source.id, role: 'generated' });
+  await addAssetTag(t.session, { assetId: source.id, name: 'metal' });
+  return { source, target };
+}
+
+describe('mergeAssets', () => {
+  it('refuses an asset merged into itself, a trashed asset and an unknown one', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+
+    await expect(mergeAssets(t.session, { sourceId: source.id, targetId: source.id })).rejects.toThrow(
+      'An asset cannot be merged into itself',
+    );
+    await expect(mergeAssets(t.session, { sourceId: UNKNOWN_ID, targetId: target.id })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await trashAsset(t.session, t.control, target.id);
+    await expect(mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).rejects.toThrow(
+      'The asset is in the trash',
+    );
+  });
+
+  it('moves every file with its role and deletes the source', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+    const roles = [...t.db.files.records.values()].map((f) => f.role).sort();
+
+    expect(await mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).toEqual({
+      merged: true,
+      moved: 3,
+      failed: 0,
+    });
+
+    const files = [...t.db.files.records.values()];
+    expect(files.every((f) => f.assetId === target.id)).toBe(true);
+    expect(files.map((f) => f.role).sort()).toEqual(roles);
+    await expect(getAsset(t.session, source.id)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await t.storage.exists(`assets/${source.id}`)).toBe(false);
+  });
+
+  it('stops when a binary cannot be moved and continues on a second run', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+    t.storage.failNext('move', new Error('disk busy'));
+
+    expect(await mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).toEqual({
+      merged: false,
+      moved: 2,
+      failed: 1,
+    });
+    expect(await t.db.files.listIdsOfAsset(source.id)).toHaveLength(1);
+    expect((await getAssetDetail(t.session, source.id)).tags.map((tag) => tag.name)).toEqual(['metal']);
+
+    expect(await mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).toEqual({
+      merged: true,
+      moved: 1,
+      failed: 0,
+    });
+  });
+});

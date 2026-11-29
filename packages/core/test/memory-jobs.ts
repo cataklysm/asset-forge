@@ -32,6 +32,11 @@ const cancelledFields = (now: string) => ({
   finishedAt: now,
   updatedAt: now,
 });
+/** The asset id a download payload targets, like `json_extract(payload, '$.target.assetId')`; null for none. */
+export const downloadTargetOf = (payload: unknown): string | null => {
+  const target = (payload as { target?: { assetId?: unknown } | null } | null)?.target;
+  return typeof target?.assetId === 'string' ? target.assetId : null;
+};
 const notExcluded = (excludeLanes: readonly (string | null)[] | undefined) => (r: Job) =>
   !(excludeLanes ?? []).includes(r.lane);
 
@@ -392,8 +397,11 @@ export class InMemoryJobRepository implements JobRepository {
     return { items, total: matching.length };
   }
 
-  async waitingDownloadsOfAsset(_assetId: string): Promise<Job[]> {
-    throw new Error('not implemented');
+  async waitingDownloadsOfAsset(assetId: string): Promise<Job[]> {
+    return this.rows
+      .filter((r) => r.type === FILE_DOWNLOAD_JOB && isWaiting(r.status) && downloadTargetOf(r.payload) === assetId)
+      .sort(oldestFirst)
+      .map((r) => structuredClone(r));
   }
 
   async waitingByLane(

@@ -2,6 +2,7 @@ import type { AssetDetail, FileRecord } from '@assetforge/contracts';
 import { NotFoundError, ValidationFailedError } from './errors.js';
 import { requireLiveFile } from './file-trash.js';
 import { hasThumbnail, isPreviewable } from './media-types.js';
+import { requireAsset } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 
 /** The fields of a file the automatic cover is chosen by. */
@@ -44,11 +45,11 @@ function isBetterCover(file: CoverCandidate, best: CoverCandidate): boolean {
  * @param session the open workspace
  * @param id the asset
  * @returns the detail
- * @throws `NotFoundError` when the asset does not exist
+ * @throws `NotFoundError` when the asset does not exist or is in the trash
  */
 export async function getAssetDetail(session: WorkspaceSession, id: string): Promise<AssetDetail> {
   const detail = await session.database.assets.getDetail(id);
-  if (detail === null) throw new NotFoundError(`Asset ${id} does not exist`);
+  if (detail === null || detail.deletedAt !== null) throw new NotFoundError(`Asset ${id} does not exist`);
   return detail;
 }
 
@@ -60,13 +61,15 @@ export async function getAssetDetail(session: WorkspaceSession, id: string): Pro
  * @param session the open workspace
  * @param request the asset and the chosen file, or null for the automatic cover
  * @returns the asset's detail
- * @throws `NotFoundError` for an unknown asset; `ValidationFailedError` for a file that cannot be the cover
+ * @throws `NotFoundError` for an unknown asset; `InvalidOperationError` for an asset in the trash;
+ *   `ValidationFailedError` for a file that cannot be the cover
  */
 export async function setAssetCover(
   session: WorkspaceSession,
   request: { assetId: string; fileId: string | null },
 ): Promise<AssetDetail> {
   const { assetId, fileId } = request;
+  await requireAsset(session, assetId);
   if (!(await session.database.assets.setCover(assetId, fileId, session.now().toISOString()))) {
     await refuseCover(session, assetId, fileId);
   }
