@@ -298,6 +298,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
                 shown !== null && (
                   <FileDetailDialog
                     file={shown}
+                    setsToken={addToSet.addedToken}
                     asset={null}
                     actions={{
                       cover: null,

@@ -599,3 +599,56 @@ async function openDetails(user: ReturnType<typeof userEvent.setup>, name: strin
   await user.click(within(tile(name)).getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Details' }));
 }
+
+const TRAINING_SET = {
+  id: 'set-1',
+  name: 'Oak set',
+  description: '',
+  memberCount: 0,
+  updatedAt: '2026-01-01T10:00:00.000Z',
+};
+const TRAINING_HANDLERS: FakeHandlers = {
+  'trainingSets:list': () => pageOf([TRAINING_SET]),
+  'trainingSets:addFiles': ({ fileIds }) => ({
+    items: fileIds.map((fileId) => ({ fileId, error: null })),
+    added: fileIds.length,
+  }),
+};
+
+it('the selection bar adds the selected files to a training set', async () => {
+  const user = userEvent.setup();
+  const files = manyFiles(2);
+  const api = install({ ...TRAINING_HANDLERS, 'files:list': filesOf(files) });
+  render(<Harness initial={withFilters({ fileKind: 'image' })} />);
+  await screen.findByText('File 0.png');
+  await user.click(tile('File 0.png'));
+  await user.keyboard('{Shift>}');
+  await user.click(tile('File 1.png'));
+  await user.keyboard('{/Shift}');
+  await user.click(await screen.findByRole('button', { name: 'Add to training set' }));
+  await screen.findByRole('dialog', { name: 'Add 2 files to a training set' });
+  await user.click(screen.getByRole('combobox', { name: 'Search training sets' }));
+  await user.click(await screen.findByRole('option', { name: 'Oak set' }));
+  await waitFor(() => expect(callsOf(api, 'trainingSets:addFiles')).toHaveLength(1));
+  expect(callsOf(api, 'trainingSets:addFiles')[0]).toEqual({ setId: 'set-1', fileIds: files.map((file) => file.id) });
+});
+
+it('the selection bar button is disabled with a reason when no selected file can be added', async () => {
+  const user = userEvent.setup();
+  const model = fileRecord({
+    originalName: 'tree.glb',
+    kind: 'model',
+    mimeType: 'model/gltf-binary',
+    previewable: false,
+    assetId: OAK.id,
+    assetName: OAK.name,
+    role: 'reference',
+  });
+  install({ ...TRAINING_HANDLERS, 'files:list': filesOf([model]) });
+  render(<Harness initial={withFilters({ fileKind: 'model' })} />);
+  await screen.findByText('tree.glb');
+  await user.click(tile('tree.glb'));
+  const button = await screen.findByRole('button', { name: 'Add to training set' });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(button.title).toBe('None of the selected files is completely imported');
+});

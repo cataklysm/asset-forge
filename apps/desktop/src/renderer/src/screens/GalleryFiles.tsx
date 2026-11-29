@@ -241,6 +241,7 @@ function GalleryFileDialog({ model, file, list }: { model: Model; file: FileReco
   return (
     <FileDetailDialog
       file={file}
+      setsToken={model.addToSet.addedToken}
       asset={file.assetId === null ? null : { id: file.assetId, name: file.assetName ?? '', tags: model.assetTags }}
       onOpenAsset={(assetId) => openAsset(model, list.index, assetId)}
       actions={{ ...fileActionsOf(model, file), onDelete: () => trashOne(model, file) }}

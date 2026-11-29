@@ -391,6 +391,7 @@ export function AssetFilesTab({
             detail !== null && (
               <FileDetailDialog
                 file={detail}
+                setsToken={addToSet.addedToken}
                 asset={{ id: asset.id, name: asset.name, tags: asset.tags }}
                 actions={{
                   cover: coverOf(detail),

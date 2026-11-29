@@ -13,6 +13,8 @@ interface Props {
   fileId: string;
   /** Opens a set; absent shows the names as plain text. */
   onOpenSet?(setId: string): void;
+  /** Changes when sets were added to; the list loads again. */
+  reloadToken?: number;
 }
 
 /**
@@ -22,7 +24,7 @@ interface Props {
  * @param props the file and the callback that opens a set
  * @returns the section, or nothing
  */
-export function FileTrainingSets({ fileId, onOpenSet }: Props) {
+export function FileTrainingSets({ fileId, onOpenSet, reloadToken }: Props) {
   const [loaded, setLoaded] = useState<{ fileId: string; sets: readonly TrainingSetRef[] } | null>(null);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function FileTrainingSets({ fileId, onOpenSet }: Props) {
     return () => {
       live = false;
     };
-  }, [fileId]);
+  }, [fileId, reloadToken]);
 
   if (loaded === null || loaded.fileId !== fileId || loaded.sets.length === 0) return null;
   return (

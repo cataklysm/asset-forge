@@ -47,6 +47,8 @@ interface FileDetailsPanelProps {
   onOpenAsset?(assetId: string): void;
   /** Opens a training set the file is in; absent shows the names as plain text. */
   onOpenSet?(setId: string): void;
+  /** Changes when files were added to a training set; the sets list loads again. */
+  setsToken?: number;
   /** Takes the focus from a removed role or assign control when the next file shows none. */
   focusFallbackRef: RefObject<HTMLElement | null>;
   /** The caption section's editor and callbacks; shown only for a file that can carry a caption. */
@@ -68,6 +70,7 @@ export function FileDetailsPanel({
   onChangeTag,
   onOpenAsset,
   onOpenSet,
+  setsToken,
   focusFallbackRef,
   caption,
 }: FileDetailsPanelProps) {
@@ -114,7 +117,9 @@ export function FileDetailsPanel({
       {canCarryCaption(file) && <CaptionSection {...caption} trashed={trashed} />}
       {/* Keyed by file: stepping on loads the next file's addresses afresh. */}
       <FileOrigins key={`origins-${file.id}`} fileId={file.id} />
-      {canCarryCaption(file) && <FileTrainingSets key={`sets-${file.id}`} fileId={file.id} onOpenSet={onOpenSet} />}
+      {canCarryCaption(file) && (
+        <FileTrainingSets key={`sets-${file.id}`} fileId={file.id} onOpenSet={onOpenSet} reloadToken={setsToken} />
+      )}
       {complete && <GenerationDetails key={`generation-${file.id}`} fileId={file.id} />}
       {asset !== null && (
         <>

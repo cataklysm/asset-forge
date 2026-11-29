@@ -11,6 +11,8 @@ export interface AddToTrainingSet {
   start(files: readonly FileRecord[]): void;
   /** The dialog while it is open; render it once on the screen. */
   dialog: ReactNode;
+  /** Counts the successful adds; a view of a file's sets reloads when it changes. */
+  addedToken: number;
 }
 
 /**
@@ -30,6 +32,7 @@ export function addableFiles(files: readonly FileRecord[]): FileRecord[] {
  */
 export function useAddToTrainingSet(): AddToTrainingSet {
   const [files, setFiles] = useState<FileRecord[] | null>(null);
+  const [addedToken, setAddedToken] = useState(0);
   const start = (candidates: readonly FileRecord[]) => {
     const addable = addableFiles(candidates);
     if (addable.length > 0) setFiles(addable);
@@ -40,7 +43,10 @@ export function useAddToTrainingSet(): AddToTrainingSet {
       : createElement(AddToTrainingSetDialog, {
           fileIds: files.map((file) => file.id),
           nameOf: (fileId: string) => files.find((file) => file.id === fileId)?.originalName ?? fileId,
+          onAdded: (result: { added: number }) => {
+            if (result.added > 0) setAddedToken((token) => token + 1);
+          },
           onClose: () => setFiles(null),
         });
-  return { start, dialog };
+  return { start, dialog, addedToken };
 }
