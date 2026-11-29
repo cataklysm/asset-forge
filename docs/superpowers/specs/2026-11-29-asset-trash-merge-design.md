@@ -1,6 +1,6 @@
 # Asset trash, asset merge and the same-name hint
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner (2026-11-29).
 
 ## Intent
 
