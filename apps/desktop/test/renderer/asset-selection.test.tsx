@@ -271,6 +271,16 @@ it('while an import runs the Delete key and the bar button send no trash request
   expect(trashed(api)).toEqual([]);
 });
 
+it('the Selection column actions are disabled while an import runs', async () => {
+  const user = userEvent.setup();
+  install({ 'assets:list': listOf(many(2)) });
+  render(<Harness busy />);
+  await screen.findByText('Asset 0');
+  await user.click(itemOf('Asset 0'));
+  expect(((await screen.findByRole('button', { name: 'Delete' })) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Merge into…' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it('the Delete key does nothing with Shift or on key repeat', async () => {
   const api = install({ 'assets:list': listOf(many(2)), 'assets:trashMany': TRASH_OK });
   render(<Harness />);

@@ -27,6 +27,8 @@ interface Props {
   onMerged?(targetId: string): void;
   /** Why no analysis can start, as tooltip of the disabled Analyse and Caption buttons. */
   analyseBlocked?: string | null;
+  /** True while an import runs; Merge into… and Delete are disabled then. */
+  busy?: boolean;
 }
 
 /** The project names of an asset, or why they could not be loaded. */
@@ -47,6 +49,7 @@ export function AssetSelection({
   onTrashed,
   onMerged,
   analyseBlocked = null,
+  busy = false,
 }: Props) {
   const [projects, setProjects] = useState<Projects | null>(null);
   const assetId = asset?.id ?? null;
@@ -146,7 +149,7 @@ export function AssetSelection({
                 assetId={asset.id}
                 assetName={asset.name}
                 fileCount={asset.fileCount}
-                disabled={false}
+                disabled={busy}
                 onGone={onTrashed}
                 onMerged={onMerged}
               />

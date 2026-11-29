@@ -343,6 +343,7 @@ export function AssetsScreen(props: Props) {
             onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
             onTrashed={remove.afterTrashed}
             onMerged={remove.afterMerged}
+            busy={busy}
           />
         )
       }
