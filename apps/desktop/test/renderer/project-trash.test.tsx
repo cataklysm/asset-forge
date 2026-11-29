@@ -16,10 +16,12 @@ function Harness({
   selectedId,
   onState,
   busy,
+  projectGone,
 }: {
   selectedId: string;
   onState?(state: ProjectListState): void;
   busy?: boolean;
+  projectGone?: boolean;
 }) {
   const [state, setState] = useState<ProjectListState>({
     filters: NO_PROJECT_FILTERS,
@@ -40,6 +42,7 @@ function Harness({
           onOpenAsset={() => {}}
           onShowAssets={() => {}}
           busy={busy}
+          projectGone={projectGone}
         />
       </TrashProvider>
     </TagsProvider>
@@ -93,7 +96,7 @@ it('Delete has the tooltip Move to the trash and is off while busy', async () =>
   expect(((await screen.findByRole('button', { name: 'Delete' })) as HTMLButtonElement).disabled).toBe(true);
 });
 
-it('a project that is already gone leaves the details without an error', async () => {
+it('a project that is already gone leaves the details with the notice', async () => {
   const user = userEvent.setup();
   const project = projectSummary({ name: 'Forest' });
   const states: ProjectListState[] = [];
@@ -105,10 +108,10 @@ it('a project that is already gone leaves the details without an error', async (
   render(<Harness selectedId={project.id} onState={(state) => states.push(state)} />);
   await user.click(await screen.findByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(states.at(-1)?.selectedId).toBeNull());
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect((await screen.findByRole('alert')).textContent).toBe('This project was moved to the trash or deleted');
 });
 
-it('a project already in the trash leaves the details without an error', async () => {
+it('a project already in the trash leaves the details with the notice', async () => {
   const user = userEvent.setup();
   const project = projectSummary({ name: 'Forest' });
   const states: ProjectListState[] = [];
@@ -120,7 +123,39 @@ it('a project already in the trash leaves the details without an error', async (
   render(<Harness selectedId={project.id} onState={(state) => states.push(state)} />);
   await user.click(await screen.findByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(states.at(-1)?.selectedId).toBeNull());
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect((await screen.findByRole('alert')).textContent).toBe('This project was moved to the trash or deleted');
+});
+
+it('another refusal of the trash shows its message, keeps the selection and no notice', async () => {
+  const user = userEvent.setup();
+  const project = projectSummary({ name: 'Forest' });
+  const states: ProjectListState[] = [];
+  install([project], {
+    'projects:trash': () => {
+      throw fakeError('invalid_operation', 'Something else refused');
+    },
+  });
+  render(<Harness selectedId={project.id} onState={(state) => states.push(state)} />);
+  await user.click(await screen.findByRole('button', { name: 'Delete' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Something else refused');
+  expect(screen.queryByText('This project was moved to the trash or deleted')).toBeNull();
+  expect(states.filter((state) => state.selectedId === null)).toEqual([]);
+});
+
+it('a successful own Delete shows no notice', async () => {
+  const user = userEvent.setup();
+  const project = projectSummary({ name: 'Forest' });
+  install([project]);
+  render(<Harness selectedId={project.id} />);
+  await user.click(await screen.findByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(screen.queryByText('Forest')).toBeNull());
+  expect(screen.queryByText('This project was moved to the trash or deleted')).toBeNull();
+});
+
+it('the projects screen shows the notice when it opens because a project is gone', async () => {
+  install([projectSummary({ name: 'Forest' })]);
+  render(<Harness selectedId="none" projectGone />);
+  expect((await screen.findByRole('alert')).textContent).toBe('This project was moved to the trash or deleted');
 });
 
 it('another failure shows its message and keeps the selection', async () => {

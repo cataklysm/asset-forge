@@ -2,7 +2,7 @@
 export type View =
   | { name: 'assets' }
   | { name: 'asset'; id: string }
-  | { name: 'projects' }
+  | { name: 'projects'; projectGone?: true }
   | { name: 'project'; id: string }
   | { name: 'prompts'; id?: string }
   | { name: 'inbox' }

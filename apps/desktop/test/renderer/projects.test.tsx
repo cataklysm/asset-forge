@@ -981,7 +981,7 @@ it('the project screen leaves for the list without an error when the project is 
     'assets:list': () => pageOf([]),
   });
   render(<ProjectScreen id={nextId()} onNavigate={onNavigate} />);
-  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects' }));
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects', projectGone: true }));
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -998,7 +998,7 @@ it('the project screen leaves for the list when the project is in the trash', as
     'assets:list': () => pageOf([]),
   });
   render(<ProjectScreen id={nextId()} onNavigate={onNavigate} />);
-  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects' }));
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects', projectGone: true }));
 });
 
 it('an action that finds the project in the trash reads it again and leaves', async () => {
@@ -1029,5 +1029,5 @@ it('an action that finds the project in the trash reads it again and leaves', as
   });
   render(<ProjectScreen id={project.id} onNavigate={onNavigate} />);
   await user.selectOptions(await screen.findByRole('combobox', { name: 'Status' }), 'archived');
-  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects' }));
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ name: 'projects', projectGone: true }));
 });

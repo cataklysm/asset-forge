@@ -17,6 +17,7 @@ import {
   NO_MATCHING_PROJECTS,
   NO_PROJECTS,
   projectCount,
+  PROJECT_GONE_NOTICE,
   PROJECT_STATUS_FILTER_LABEL,
   PROJECT_TAG_FILTER_TITLE,
   PROJECTS_COUNT_TITLE,
@@ -42,6 +43,8 @@ interface Props extends ProjectsScreenInput {
   onShowAssets(filters: Pick<AssetFilters, 'projectId' | 'tagNames' | 'tagLabels'>): void;
   /** Whether an import runs; Delete waits for it. */
   busy?: boolean;
+  /** Whether the screen opens because a project turned out to be gone. */
+  projectGone?: boolean;
 }
 
 /**
@@ -55,12 +58,14 @@ export function ProjectsScreen(props: Props) {
   // The title shows the number of all projects, independent of the filters.
   const all = useLoad(() => call('projects:list', { limit: 1, offset: 0 }), []);
   const { paged, effective, viewKey, tableProps, selectedProject, setFilter } = useProjectsScreen(props);
+  const [projectGone, setProjectGone] = useState(props.projectGone === true);
   const projectTrash = useProjectTrash({
     project: selectedProject,
     paged,
     state,
     onStateChange: props.onStateChange,
     reloadAll: all.reload,
+    onGone: () => setProjectGone(true),
   });
   const { filters } = state;
   const total = paged.state.total;
@@ -70,7 +75,15 @@ export function ProjectsScreen(props: Props) {
       count={all.data?.total ?? null}
       countTitle={PROJECTS_COUNT_TITLE}
       actions={<NewProjectAction onOpen={onOpen} />}
-      toolbar={<ProjectsToolbar filters={filters} total={total} allError={all.error} setFilter={setFilter} />}
+      toolbar={
+        <ProjectsToolbar
+          filters={filters}
+          total={total}
+          allError={all.error}
+          notice={projectGone ? PROJECT_GONE_NOTICE : null}
+          setFilter={setFilter}
+        />
+      }
       detail={
         <ProjectDetails
           project={selectedProject}
@@ -136,6 +149,8 @@ interface ToolbarProps {
   total: number | null;
   /** The message of the failed count of all projects. */
   allError: string | null;
+  /** A fixed notice above the list, or null. */
+  notice: string | null;
   setFilter(change: Partial<ProjectFilters>): void;
 }
 
@@ -145,7 +160,7 @@ interface ToolbarProps {
  * @param props the filters, the total, the count error and the filter setter
  * @returns the toolbar
  */
-function ProjectsToolbar({ filters, total, allError, setFilter }: ToolbarProps) {
+function ProjectsToolbar({ filters, total, allError, notice, setFilter }: ToolbarProps) {
   return (
     <div className="flex flex-col gap-3">
       <FilterBar
@@ -168,6 +183,11 @@ function ProjectsToolbar({ filters, total, allError, setFilter }: ToolbarProps) 
           />
         </>
       </FilterBar>
+      {notice !== null && (
+        <p role="alert" className={ALERT}>
+          {notice}
+        </p>
+      )}
       {allError !== null && (
         <p role="alert" className={ALERT}>
           {allError}

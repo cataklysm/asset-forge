@@ -5,6 +5,9 @@ import { pageOf } from './paging';
 
 // The project trash: what the trash screen lists.
 
+/** The refusal of every change to a project in the trash. */
+export const TRASHED_PROJECT_MESSAGE = 'The project is in the trash';
+
 /** A project in the trash as the trash screen lists it. */
 export const TrashedProjectSchema = z.object({
   id: IdSchema,
