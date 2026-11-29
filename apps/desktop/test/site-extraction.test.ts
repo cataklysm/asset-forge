@@ -44,6 +44,14 @@ beforeEach(() => {
 });
 
 describe('extraction script', () => {
+  it('reads CSS backgrounds on the selected element while preferring href and src', () => {
+    document.body.innerHTML = `<div role="img" style='background-image: url("https://cdn.example.com/original.jpg")'></div>
+      <img src="/preferred.jpg" style='background-image: url("/ignored.jpg")'>
+      <div><img src="/child.jpg"></div>`;
+    expect(run({ file: '//div[@role="img"] | //img | //div[not(@role)]' })).toMatchObject({
+      results: { file: ['https://cdn.example.com/original.jpg', '/preferred.jpg', '/child.jpg'] },
+    });
+  });
   it('takes href, else src, an attribute value or a text node, and ignores anything else', () => {
     const raw = run({
       thumbnails: '//a[@class="thumb"] | //img[@class="lone"] | //span[@class="plain"] | //comment()',

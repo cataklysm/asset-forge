@@ -89,6 +89,21 @@ describe('belongsToSite', () => {
 });
 
 describe('site profile schemas', () => {
+  test('preserves optional per-file extraction rules and validates their click targets', () => {
+    const rule = { xpath: '//div[@role="img"]', clickBeforeExtraction: true, clickXPath: '//button' };
+    expect(SiteProfileSchema.parse({ ...profile, fileRules: [rule] })).toMatchObject({ fileRules: [rule] });
+    expect(SaveSiteProfileSchema.parse({ ...profile, fileRules: [rule] })).toMatchObject({ fileRules: [rule] });
+    for (const fileRules of [
+      [],
+      Array.from({ length: 11 }, () => rule),
+      [{ ...rule, xpath: '' }],
+      [{ ...rule, xpath: 'x'.repeat(1001) }],
+      [{ ...rule, clickXPath: ' ' }],
+      [{ ...rule, clickXPath: 'x'.repeat(1001) }],
+    ]) expect(SiteProfileSchema.safeParse({ ...profile, fileRules }).success).toBe(false);
+    expect(SiteProfileSchema.safeParse({ ...profile, fileRules: [{ ...rule, clickBeforeExtraction: false, clickXPath: '' }] }).success).toBe(true);
+    expect(SiteProfileSchema.parse(profile)).not.toHaveProperty('fileRules');
+  });
   test('the limits', () => {
     expect(MAX_SITE_PROFILES).toBe(50);
     expect(SITE_XPATH_MAX).toBe(1000);

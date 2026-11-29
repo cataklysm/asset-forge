@@ -45,6 +45,13 @@ function errorOf(fn: () => unknown): { code: string; message: string } | undefin
 }
 
 describe('site profile store', () => {
+  it('round-trips click extraction rules without migrating legacy profiles', () => {
+    const previous = store().save(input());
+    const fileRules = [{ xpath: '//div[@role="img"]', clickBeforeExtraction: true, clickXPath: '//button' }];
+    const saved = store().save(input({ name: 'Viewer', fileRules }));
+    expect(store().get(saved.id)).toMatchObject({ fileRules });
+    expect(store().get(previous.id)).toEqual(previous);
+  });
   it('creates a profile with the site of its URL, lower case and without a leading www.', () => {
     const s = store();
     const profile = s.save(input());

@@ -74,6 +74,21 @@ const button = (name: string) => screen.getByRole('button', { name }) as HTMLBut
 const requests = (api: ReturnType<typeof setup>['api'], channel: string) =>
   api.calls.filter((entry) => entry.channel === channel).map((entry) => entry.request);
 
+it('edits independent click rules and saves them with the profile', async () => {
+  const { api, user } = setup([profileOf({ file: '//video/source' })]);
+  await screen.findByRole('textbox', { name: 'File XPath' });
+  await user.click(button('Add extraction rule'));
+  const rule = screen.getByRole('group', { name: 'Extraction rule 1' });
+  expect((within(rule).getByRole('textbox', { name: 'Result XPath' }) as HTMLInputElement).value).toBe('//video/source');
+  await user.click(within(rule).getByRole('checkbox', { name: 'Click before extraction' }));
+  expect(button('Save').disabled).toBe(true);
+  await user.type(within(rule).getByRole('textbox', { name: 'Click XPath' }), '//button');
+  await user.click(button('Save'));
+  await waitFor(() => expect(requests(api, 'sites:save')[0]).toMatchObject({
+    fileRules: [{ xpath: '//video/source', clickBeforeExtraction: true, clickXPath: '//button' }],
+  }));
+});
+
 async function retype(user: ReturnType<typeof userEvent.setup>, name: string, text: string) {
   await user.clear(field(name));
   if (text !== '') await user.type(field(name), text);
