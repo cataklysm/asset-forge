@@ -140,6 +140,8 @@ it("uses the owner's current selection when importing from the selected card men
       selectedUrls: ['https://example.com/b.png'],
     }),
   );
+  const importIndex = api.calls.findIndex((call) => call.channel === 'sites:import');
+  expect(api.calls.slice(0, importIndex).filter((call) => call.channel === 'sites:getCrawl')).toHaveLength(1);
 });
 
 it('restarts the same selected card rather than enqueueing a copy', async () => {
@@ -242,6 +244,22 @@ it('opens completed outcomes from summaries and loads file data only on explicit
   await user.click(screen.getByRole('button', { name: 'Review extracted files' }));
   await screen.findByRole('checkbox', { name: 'Select a.png' });
   expect(api.calls.filter((call) => call.channel === 'sites:getCrawl')).toHaveLength(1);
+});
+
+it('can explicitly reload an empty completed review after returning to the import outcome', async () => {
+  const saved = task('empty-review', 'completed');
+  saved.candidates = [];
+  saved.result!.files = [];
+  saved.downloads = { total: 1, queued: 0, running: 0, waiting: 0, succeeded: 1, failed: 0, cancelled: 0 };
+  const { api, user } = setup([saved]);
+  await waitFor(() => expect(card(saved)).toBeTruthy());
+  await user.click(card(saved));
+  await user.click(await screen.findByRole('button', { name: 'Review extracted files' }));
+  await screen.findByText('No files to review');
+  await user.click(screen.getByRole('button', { name: 'Back to import status' }));
+  await user.click(screen.getByRole('button', { name: 'Review extracted files' }));
+  await screen.findByText('No files to review');
+  expect(api.calls.filter((call) => call.channel === 'sites:getCrawl')).toHaveLength(2);
 });
 
 it('updates download progress and completion without repeatedly hydrating the selected review', async () => {
