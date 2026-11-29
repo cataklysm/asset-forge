@@ -1,4 +1,5 @@
 import {
+  FILE_DOWNLOAD_JOB,
   FINISHED_JOB_STATUSES,
   IMAGE_GENERATE_JOB,
   type JobStatus,
@@ -11,6 +12,9 @@ import type { CancelOptions, Job, JobControl } from './job-types.js';
 import type { WorkspaceSession } from './session.js';
 
 const FINISHED: readonly JobStatus[] = FINISHED_JOB_STATUSES;
+
+/** The refusal of a retry whose file, or for a download whose target asset, is in the trash. */
+const TRASHED_JOB_MESSAGE = 'The file of this job is in the trash';
 
 /**
  * A job that must exist.
@@ -107,41 +111,83 @@ export function cancelAllJobs(_session: WorkspaceSession, control: JobControl): 
  * @param session the open workspace
  * @param jobId the job
  * @returns resolves once it is queued
- * @throws `NotFoundError` for an unknown job; `InvalidOperationError` for any other status, a trashed file or when
- *   its file already has an active job
+ * @throws `NotFoundError` for an unknown job; `InvalidOperationError` for any other status, a trashed file, a
+ *   download into a trashed asset or when its file already has an active job
  */
 export async function retryJob(session: WorkspaceSession, jobId: string): Promise<void> {
   const job = await requireJob(session, jobId);
   if (job.status !== 'failed' && job.status !== 'cancelled') {
     throw new InvalidOperationError('Only a failed or cancelled job can be retried');
   }
-  await refuseTrashedFile(session, job.fileId);
+  await refuseTrashed(session, job);
   const retried = await session.database.jobs.retry({ id: jobId, now: session.now().toISOString() });
   if (retried > 0) return;
-  // The repository skips a trashed file's job too; a trash that landed after the first look says so.
-  await refuseTrashedFile(session, job.fileId);
+  // The repository skips these jobs too; a trash that landed after the first look says so.
+  await refuseTrashed(session, job);
   throw new InvalidOperationError('The file of this job already has an active job');
 }
 
 /**
- * Refuses a retry for a file in the trash or of an asset in the trash.
+ * Refuses a retry for a file in the trash or of an asset in the trash, and for a download into an asset in the trash:
+ * only work that was already running may still place its file there.
  *
  * @param session the open workspace
- * @param fileId the job's file; null for a job without one
- * @returns resolves when the file is not in the trash
- * @throws `InvalidOperationError` when it is
+ * @param job the job to retry
+ * @returns resolves when neither its file nor its target is in the trash
+ * @throws `InvalidOperationError` (`TRASHED_JOB_MESSAGE`) when one is
  */
-async function refuseTrashedFile(session: WorkspaceSession, fileId: string | null): Promise<void> {
-  if (fileId === null) return;
-  const file = await session.database.files.get(fileId);
-  if (file !== null && (file.deletedAt !== null || file.assetTrashed)) {
-    throw new InvalidOperationError('The file of this job is in the trash');
+async function refuseTrashed(session: WorkspaceSession, job: Job): Promise<void> {
+  if ((await fileTrashed(session, job.fileId)) || (await downloadTargetTrashed(session, job))) {
+    throw new InvalidOperationError(TRASHED_JOB_MESSAGE);
   }
 }
 
 /**
- * Queues every failed or cancelled job whose file has no active job. Generation jobs are paid work and only ever
- * run again through `retryGeneration`.
+ * Whether the job's file is in the trash or belongs to an asset in the trash.
+ *
+ * @param session the open workspace
+ * @param fileId the job's file; null for a job without one
+ * @returns true when it is
+ */
+async function fileTrashed(session: WorkspaceSession, fileId: string | null): Promise<boolean> {
+  if (fileId === null) return false;
+  const file = await session.database.files.get(fileId);
+  return file !== null && (file.deletedAt !== null || file.assetTrashed);
+}
+
+/**
+ * Whether the job is a download whose target asset is in the trash.
+ *
+ * @param session the open workspace
+ * @param job the job
+ * @returns true when it is
+ */
+async function downloadTargetTrashed(session: WorkspaceSession, job: Job): Promise<boolean> {
+  if (job.type !== FILE_DOWNLOAD_JOB) return false;
+  const assetId = targetAssetIdOf(job.payload);
+  if (assetId === null) return false;
+  const asset = await session.database.assets.get(assetId);
+  return asset !== null && asset.deletedAt !== null;
+}
+
+/**
+ * The `target.assetId` of a download payload, read as loosely as the repository's guarded `json_extract`, so both
+ * agree on which jobs a retry leaves alone.
+ *
+ * @param payload the stored payload
+ * @returns the asset id; null for the inbox or a payload without one
+ */
+function targetAssetIdOf(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const target: unknown = (payload as { target?: unknown }).target;
+  if (typeof target !== 'object' || target === null) return null;
+  const assetId: unknown = (target as { assetId?: unknown }).assetId;
+  return typeof assetId === 'string' ? assetId : null;
+}
+
+/**
+ * Queues every failed or cancelled job whose file has no active job; jobs of a trashed file and downloads into a
+ * trashed asset stay. Generation jobs are paid work and only ever run again through `retryGeneration`.
  *
  * @param session the open workspace
  * @returns how many

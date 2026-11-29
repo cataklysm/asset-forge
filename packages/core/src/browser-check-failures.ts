@@ -17,7 +17,7 @@ export async function browserCheckFailures(session: WorkspaceSession, lane: stri
 
 /**
  * Queues the downloads of one lane that a browser check refused once more, after the owner passed the check by hand.
- * A job whose URL another active job already holds stays failed.
+ * A job whose URL another active job already holds stays failed, and so does one into an asset in the trash.
  *
  * @param session the open workspace
  * @param lane the download lane, for a site profile its site

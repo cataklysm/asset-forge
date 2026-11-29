@@ -1971,6 +1971,7 @@ export class InMemoryDatabase implements WorkspaceDatabase {
       if (rec === undefined) return 'unknown';
       return rec.deletedAt === null && !this.files.inTrashedAsset(rec) ? 'live' : 'trashed';
     },
+    (assetId) => this.assets.isTrashed(assetId),
   );
   readonly analyses = new InMemoryAnalyses(this.files, this.tags, this.proposals);
   readonly siteCrawls = new InMemorySiteCrawlRepository(this.jobs);
