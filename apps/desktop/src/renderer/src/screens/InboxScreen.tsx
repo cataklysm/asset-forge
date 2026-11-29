@@ -11,7 +11,9 @@ import { ImportStatus } from '../components/ImportProgressView';
 import { InboxSelection } from '../components/InboxSelection';
 import { Page } from '../components/Page';
 import { batchResult, importFailures, ResultStrip, type BatchResult } from '../components/ResultStrip';
+import { AddToTrainingSetButton } from '../components/AddToTrainingSetButton';
 import { SelectionBar } from '../components/SelectionBar';
+import { useAddToTrainingSet } from '../use-add-to-training-set';
 import { SiteImportDialog } from '../components/SiteImportDialog';
 import { UrlImportDialog } from '../components/UrlImportDialog';
 import { FileDropZone } from '../components/FileDropZone';
@@ -127,6 +129,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
   }, [importing, onBusyChange]);
 
   const studio = useStudio();
+  const addToSet = useAddToTrainingSet();
   const analysis = useAnalysisDialogs({
     onStarted: (counts) => setResult({ title: enqueueTitle(counts), failures: [] }),
     onChanged: reload,
@@ -201,6 +204,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
     onReviewTags: () => analysis.review(file),
     onImageToPrompt: () => analysis.prompt(file),
     onCaption: () => analysis.captionFiles([file]),
+    onAddToTrainingSet: () => addToSet.start([file]),
     analysisBlocked: analysis.blocked,
     studio,
   });
@@ -263,6 +267,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
             Add tags
           </button>
           <SelectionAnalysisButtons analysis={analysis} selection={selection} />
+          <AddToTrainingSetButton action={addToSet} files={[...selection.selected.values()]} />
           <button
             type="button"
             className={BUTTON}
@@ -334,6 +339,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
           />
         </FileDropZone>
         {analysis.dialogs}
+        {addToSet.dialog}
         {localImport.dialog}
         {urlImportOpen && (
           <UrlImportDialog target={null} destinationName="Inbox" onClose={() => setUrlImportOpen(false)} />

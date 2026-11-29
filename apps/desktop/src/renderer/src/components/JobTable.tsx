@@ -1,5 +1,5 @@
 import { RotateCcw, X } from 'lucide-react';
-import { useRef, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import {
   ACTIVE_JOB_STATUSES,
   ANALYZE_FILE_JOB,
@@ -41,6 +41,8 @@ import {
 import { useProviders } from '../provider-context';
 import { retryIndex, slotAt, type PagedState, type Slot } from '../paged-list';
 import { BORDER, BUTTON_INLINE, ICON_BUTTON, ITEM_HOVER, MUTED } from '../ui';
+import { exportResultText } from '../labels/training-sets';
+import { ShowExportFolderButton } from './ShowExportFolderButton';
 import { FileName, type FileLink } from './JobFileName';
 import { laneName } from './MoveJobsDialog';
 
@@ -301,6 +303,8 @@ function providerText(list: ProviderList | null, job: JobView): string {
 /** The props of {@link JobCells}. */
 interface JobCellsProps {
   job: JobView;
+  /** Receives the message when the export folder cannot be opened. */
+  onFolderFailure?(message: string): void;
   /** The tab index of the action buttons and the file link. */
   tabIndex: number;
   onCancel(): void;
@@ -322,8 +326,11 @@ function JobCells({ job, tabIndex, fileLink, onCancel, onRetry }: JobCellsWithLi
   const { list } = useProviders();
   const provider = providerText(list, job);
   // A download names its address until it has a file; the full address is in the tooltip.
-  const fileText = job.fileName ?? (job.url === null ? '—' : shortUrl(job.url));
-  const fileTitle = job.fileName ?? job.url ?? undefined;
+  const exportView = job.trainingSetExport;
+  const fileText = exportView?.setName ?? job.fileName ?? (job.url === null ? '—' : shortUrl(job.url));
+  const fileTitle = exportView?.setName ?? job.fileName ?? job.url ?? undefined;
+  const [folderFailure, setFolderFailure] = useState<string | null>(null);
+  const detail = job.errorMessage ?? folderFailure ?? (exportView === null ? '' : exportResultText(exportView));
   const statusText =
     job.status === 'succeeded' && job.result !== null ? JOB_RESULT_LABELS[job.result] : jobStatusLabel(job.status);
   const waitTitle =
@@ -348,10 +355,16 @@ function JobCells({ job, tabIndex, fileLink, onCancel, onRetry }: JobCellsWithLi
       <span role="gridcell" className="truncate">
         {formatDateTime(job.createdAt)}
       </span>
-      <span role="gridcell" className={`truncate ${MUTED}`} title={job.errorMessage ?? undefined}>
-        {job.errorMessage ?? ''}
+      <span role="gridcell" className={`truncate ${MUTED}`} title={detail === '' ? undefined : detail}>
+        {detail}
       </span>
-      <JobActions job={job} tabIndex={tabIndex} onCancel={onCancel} onRetry={onRetry} />
+      <JobActions
+        job={job}
+        tabIndex={tabIndex}
+        onCancel={onCancel}
+        onRetry={onRetry}
+        onFolderFailure={setFolderFailure}
+      />
     </>
   );
 }
@@ -362,9 +375,12 @@ function JobCells({ job, tabIndex, fileLink, onCancel, onRetry }: JobCellsWithLi
  * @param props the job, the tab index and the callbacks
  * @returns the cell
  */
-function JobActions({ job, tabIndex, onCancel, onRetry }: JobCellsProps) {
+function JobActions({ job, tabIndex, onCancel, onRetry, onFolderFailure }: JobCellsProps) {
   return (
     <span role="gridcell" className="flex justify-end">
+      {job.status === 'succeeded' && job.trainingSetExport !== null && onFolderFailure !== undefined && (
+        <ShowExportFolderButton jobId={job.id} tabIndex={tabIndex} onFailure={onFolderFailure} />
+      )}
       {CANCELLABLE.has(job.status) && (
         <button
           type="button"

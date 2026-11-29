@@ -29,6 +29,8 @@ import { EmptyImportAction } from './EmptyImportAction';
 import { FileDetailDialog } from './FileDetailDialog';
 import { FileRoleSelect } from './FileRoleControls';
 import { assignFailures, batchResult, ResultStrip, type BatchResult, type ResultFailure } from './ResultStrip';
+import { AddToTrainingSetButton } from './AddToTrainingSetButton';
+import { useAddToTrainingSet } from '../use-add-to-training-set';
 import { SelectionBar } from './SelectionBar';
 
 // The asset's Files tab: the file browser with the selection bar, its batch dialogs and the file detail dialog.
@@ -113,6 +115,7 @@ export function AssetFilesTab({
   const detailDialog = useFileDialog(containerRef);
   const detail = detailDialog.file;
   const studio = useStudio();
+  const addToSet = useAddToTrainingSet();
   const analysis = useAnalysisDialogs({
     onStarted: (started) => setResult({ title: enqueueTitle(started), failures: [] }),
     onChanged: onFilesChanged,
@@ -261,6 +264,7 @@ export function AssetFilesTab({
     onReviewTags: () => analysis.review(file),
     onImageToPrompt: () => analysis.prompt(file),
     onCaption: () => analysis.captionFiles([file]),
+    onAddToTrainingSet: () => addToSet.start([file]),
     analysisBlocked: analysis.blocked,
     studio,
     actionBusy: actingBusy,
@@ -313,6 +317,7 @@ export function AssetFilesTab({
           Add tags
         </button>
         <SelectionAnalysisButtons analysis={analysis} selection={selection} />
+        <AddToTrainingSetButton action={addToSet} files={[...selection.selected.values()]} busy={actingBusy} />
         <button
           type="button"
           className={BUTTON}
@@ -405,6 +410,7 @@ export function AssetFilesTab({
         }}
       />
       {analysis.dialogs}
+      {addToSet.dialog}
 
       <AddTagsDialog
         open={dialog === 'tags'}

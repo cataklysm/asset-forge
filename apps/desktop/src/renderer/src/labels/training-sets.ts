@@ -73,3 +73,39 @@ export function exportResultText(view: {
   const skipped = (view.skippedUnavailable ?? 0) + (view.skippedNoCaption ?? 0);
   return `${view.exported} exported, ${skipped} skipped`;
 }
+
+/** The tooltip of Add to training set. */
+export const ADD_TO_TRAINING_SET_TITLE = 'Add to a training set for the export';
+/** The accessible name and placeholder of the training set search. */
+export const SEARCH_TRAINING_SETS_LABEL = 'Search training sets';
+/** The accessible name of the list of matching training sets. */
+export const TRAINING_SET_RESULTS_LABEL = 'Training sets found';
+/** Shown when no training set matches. */
+export const NO_TRAINING_SET_RESULTS = 'No training sets';
+/** The accessible name and placeholder of the name of a new training set. */
+export const NEW_TRAINING_SET_NAME_LABEL = 'Name of the new training set';
+/** The tooltip of the name field of a new training set. */
+export const NEW_TRAINING_SET_TITLE = 'Create a training set with this name and add the files to it';
+/** The tooltip of a training set link in the details column. */
+export const OPEN_TRAINING_SET_TITLE = 'Open this training set';
+
+/**
+ * The title of the add dialog.
+ *
+ * @param count how many files are added
+ * @returns the title
+ */
+export function addToTrainingSetTitle(count: number): string {
+  return count === 1 ? 'Add 1 file to a training set' : `Add ${count} files to a training set`;
+}
+
+/**
+ * The title of the result strip after an add.
+ *
+ * @param added how many files were added
+ * @param failed how many were refused
+ * @returns the title
+ */
+export function addResultTitle(added: number, failed: number): string {
+  return `${added} added, ${failed} failed`;
+}

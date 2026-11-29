@@ -1,7 +1,8 @@
-import type { FileRecord } from '@assetforge/contracts';
+import { canCarryCaption, type FileRecord } from '@assetforge/contracts';
 import { analysable } from './analysis';
 import { call, describeError } from './api';
 import type { MenuItem } from './components/Menu';
+import { ADD_TO_TRAINING_SET_LABEL, ADD_TO_TRAINING_SET_TITLE } from './labels/training-sets';
 import { isReadOnlyFile } from './read-only-file';
 import type { StudioState } from './studio-session';
 import {
@@ -65,6 +66,8 @@ export interface FileActionContext {
   onImageToPrompt?(): void;
   /** Opens the caption start dialog for the file; offered only for analysable images. */
   onCaption?(): void;
+  /** Opens the add-to-training-set dialog for the file; offered only for a live file that can carry a caption. */
+  onAddToTrainingSet?(): void;
   /** Why the provider cannot be used (e.g. not configured): Analyse, Image to prompt and Caption are disabled with it. */
   analysisBlocked?: string | null;
   /** Receives the message when opening or revealing the file fails. */
@@ -140,6 +143,19 @@ function studioItems(file: FileRecord, context: FileActionContext): MenuItem[] {
 }
 
 /**
+ * Add to training set, for a live complete raster image.
+ *
+ * @param file the file
+ * @param context what the host offers
+ * @returns the item; none without the host's action or for another file
+ */
+function trainingSetItems(file: FileRecord, context: FileActionContext): MenuItem[] {
+  const { onAddToTrainingSet } = context;
+  if (onAddToTrainingSet === undefined || !canCarryCaption(file) || isReadOnlyFile(file)) return [];
+  return [{ label: ADD_TO_TRAINING_SET_LABEL, title: ADD_TO_TRAINING_SET_TITLE, onSelect: onAddToTrainingSet }];
+}
+
+/**
  * Use automatic cover for the chosen cover, otherwise Use as cover for a complete file with a thumbnail.
  *
  * @param file the file
@@ -203,7 +219,8 @@ export function fileMenuItems(file: FileRecord, context: FileActionContext): Men
   }
   if (complete && file.openable) items.push({ label: 'Open externally', onSelect: shell('files:openExternal') });
   if (complete) items.push({ label: 'Show in folder', onSelect: shell('files:showInFolder') });
-  items.push(...analysisItems(file, context), ...studioItems(file, context), ...coverItems(file, context));
+  items.push(...analysisItems(file, context), ...studioItems(file, context), ...trainingSetItems(file, context));
+  items.push(...coverItems(file, context));
   const disabled = busyFlag(context);
   if (context.onDetach !== undefined)
     items.push({

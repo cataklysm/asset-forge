@@ -1076,3 +1076,75 @@ it('a caption job is named Describe image and shows its provider and model', asy
   expect(cells.some((cell) => cell.textContent === 'Describe image')).toBe(true);
   await waitFor(() => expect(cells[2]!.textContent).toBe('RunPod · big-vision'));
 });
+
+const EXPORT_VIEW = {
+  setName: 'Oak set',
+  folderName: 'Oak_set 2026-01-01 1000',
+  exported: 8,
+  skippedUnavailable: 1,
+  skippedNoCaption: 1,
+};
+
+function exportJob(p: Partial<JobView> = {}): JobView {
+  return job({
+    type: 'training_set.export',
+    fileId: null,
+    fileName: null,
+    status: 'succeeded',
+    trainingSetExport: EXPORT_VIEW,
+    ...p,
+  });
+}
+
+it('an export job shows its label, the set name and the counts', async () => {
+  install({ 'jobs:list': listOf([exportJob()]) });
+  renderScreen();
+  await screen.findByText('Oak set');
+  const cells = within(rowOf('Oak set'))
+    .getAllByRole('gridcell')
+    .map((c) => c.textContent);
+  expect(cells[0]).toBe('Export training set');
+  expect(cells[1]).toBe('Oak set');
+  expect(cells[6]).toBe('8 exported, 2 skipped');
+});
+
+it('a running export has no counts and no folder button', async () => {
+  install({
+    'jobs:list': listOf([
+      exportJob({
+        status: 'running',
+        trainingSetExport: { ...EXPORT_VIEW, exported: null, skippedUnavailable: null, skippedNoCaption: null },
+      }),
+    ]),
+  });
+  renderScreen();
+  await screen.findByText('Oak set');
+  expect(within(rowOf('Oak set')).getAllByRole('gridcell')[6]!.textContent).toBe('');
+  expect(within(rowOf('Oak set')).queryByRole('button', { name: 'Show in folder' })).toBeNull();
+});
+
+it('Show in folder sends only the job id; a refusal is shown in the row', async () => {
+  const exported = exportJob();
+  const api = install({
+    'jobs:list': listOf([exported]),
+    'jobs:showExportFolder': () => {
+      throw fakeError('invalid_operation', 'The export folder no longer exists');
+    },
+  });
+  renderScreen();
+  await screen.findByText('Oak set');
+  await userEvent.setup().click(within(rowOf('Oak set')).getByRole('button', { name: 'Show in folder' }));
+  expect(api.calls.find((c) => c.channel === 'jobs:showExportFolder')?.request).toEqual({ jobId: exported.id });
+  await waitFor(() =>
+    expect(within(rowOf('Oak set')).getAllByRole('gridcell')[6]!.textContent).toBe(
+      'The export folder no longer exists',
+    ),
+  );
+});
+
+it('another succeeded job has no Show in folder button', async () => {
+  install({ 'jobs:list': listOf([job({ status: 'succeeded', fileName: 'plain.png' })]) });
+  renderScreen();
+  await screen.findByText('plain.png');
+  expect(screen.queryByRole('button', { name: 'Show in folder' })).toBeNull();
+});
