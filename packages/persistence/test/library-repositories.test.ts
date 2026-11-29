@@ -36,7 +36,6 @@ const asset = (n: number, name: string, typeId: string, status: Asset['status'] 
   id: uuid(n),
   name,
   typeId,
-  description: '',
   status,
   createdAt: TS,
   updatedAt: TS,

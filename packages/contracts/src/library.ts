@@ -111,7 +111,6 @@ export const AssetSchema = z.object({
   id,
   name: z.string(),
   typeId: id,
-  description: z.string(),
   status: AssetStatusSchema,
   createdAt: timestamp,
   updatedAt: timestamp,

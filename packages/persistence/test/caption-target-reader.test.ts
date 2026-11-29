@@ -72,7 +72,6 @@ const addAsset = (id: string, name: string) =>
     id,
     name,
     typeId: TYPE_ID,
-    description: '',
     status: 'draft',
     createdAt: T0,
     updatedAt: T0,

@@ -1704,8 +1704,7 @@ class InMemoryAssets implements AssetRepository {
     this.onMerge(input.sourceId, input.targetId);
     this.dropOwned(input.sourceId);
     this.rows.delete(input.sourceId);
-    const description = target.description === '' ? source.description : target.description;
-    this.rows.set(input.targetId, { ...target, description, updatedAt: input.now });
+    this.rows.set(input.targetId, { ...target, updatedAt: input.now });
     return 'merged';
   }
 
@@ -1759,7 +1758,7 @@ class InMemoryAssets implements AssetRepository {
 
   async update(
     id: string,
-    patch: Partial<Pick<Asset, 'name' | 'description' | 'typeId' | 'status'>> & { updatedAt: string },
+    patch: Partial<Pick<Asset, 'name' | 'typeId' | 'status'>> & { updatedAt: string },
   ): Promise<Asset | null> {
     const row = this.rows.get(id);
     if (!row) return null;
@@ -1772,13 +1771,12 @@ class InMemoryAssets implements AssetRepository {
     return completeFilesOf(this.files, assetId);
   }
 
-  /** Folded word tokens per searchable field: name, description, tags and complete file names. */
+  /** Folded word tokens per searchable field: name, tags and complete file names. */
   private searchFields(a: Asset): string[][] {
     const files = this.completeFiles(a.id);
     const fileIds = new Set(files.map((f) => f.id));
     const texts = [
       a.name,
-      a.description,
       ...this.tags.assetAssignments.filter((t) => t.assetId === a.id).map((t) => t.name),
       ...this.tags.fileAssignments.filter((t) => fileIds.has(t.fileId)).map((t) => t.name),
       ...files.map((f) => f.originalName),

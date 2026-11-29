@@ -505,7 +505,7 @@ const PINE = assetSummary({ name: 'Pine', typeId: TYPE.id });
 
 /** The asset as `assets:get` answers it, with its own tags. */
 function assetDetailOf(asset: AssetSummary, tags: TagAssignment[]): AssetDetail {
-  return { ...asset, description: '', coverFileId: null, coverIsChosen: false, tags, sources: [] };
+  return { ...asset, coverFileId: null, coverIsChosen: false, tags, sources: [] };
 }
 
 /** Two files of Oak, then one of Pine. */

@@ -78,7 +78,7 @@ export function searchStatements(transaction: IndexTransaction, search: AssetSea
   if (from === null) return null;
   return {
     page: sql`select ${qualified(asset, asset.id)} as id ${from}
-        order by bm25(asset_search, 10.0, 1.0, 4.0, 2.0), lower(${qualified(asset, asset.name)}), ${qualified(asset, asset.id)}
+        order by bm25(asset_search, 10.0, 4.0, 2.0), lower(${qualified(asset, asset.name)}), ${qualified(asset, asset.id)}
         limit ${search.limit} offset ${search.offset}`,
     count: sql`select count(*) as n ${from}`,
   };
@@ -86,7 +86,7 @@ export function searchStatements(transaction: IndexTransaction, search: AssetSea
 
 /**
  * One page of asset ids matching every word (as a token prefix) and the list filters, best match
- * first (bm25 weighted name 10, description 1, tags 4, file names 2), ties by name and id; plus the
+ * first (bm25 weighted name 10, tags 4, file names 2), ties by name and id; plus the
  * total. Run it inside the list's read transaction.
  *
  * @param transaction the list's read transaction

@@ -42,7 +42,6 @@ const asset = (n: number, name: string, patch: Partial<Asset> = {}): Asset => ({
   id: uuid(n),
   name,
   typeId: TYPE,
-  description: '',
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,
@@ -110,13 +109,6 @@ describe('search index triggers', () => {
     await db.assets.update(uuid(1), { name: 'Torch', updatedAt: TS });
     await expect(found('lantern')).resolves.toEqual([]);
     await expect(found('torch')).resolves.toEqual(['Torch']);
-
-    await expect(found('glowing')).resolves.toEqual([]);
-    await db.assets.update(uuid(1), { description: 'A glowing light', updatedAt: TS });
-    await expect(found('glowing')).resolves.toEqual(['Torch']);
-    await db.assets.update(uuid(1), { description: 'Dark', updatedAt: TS });
-    await expect(found('glowing')).resolves.toEqual([]);
-    await expect(found('dark')).resolves.toEqual(['Torch']);
   });
 
   test('asset tag add and remove reindex', async () => {
@@ -293,8 +285,9 @@ describe('search queries', () => {
     await expect(found('sci-fi')).resolves.toEqual(['Ray gun']);
   });
 
-  test('ranking puts a name match before a description match', async () => {
-    await db.assets.insert(asset(1, 'Alpha', { description: 'sword' }));
+  test('ranking puts a name match before a tag match', async () => {
+    await db.assets.insert(asset(1, 'Alpha'));
+    await tagAsset(uuid(1), 'sword');
     await db.assets.insert(asset(2, 'Zulu sword'));
     await db.assets.insert(asset(3, 'Bravo'));
     await expect(found('sword')).resolves.toEqual(['Zulu sword', 'Alpha']);

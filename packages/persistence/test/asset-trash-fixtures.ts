@@ -106,7 +106,6 @@ export async function addAsset(fixture: Fixture, id: string, name: string, field
     id,
     name,
     typeId: TYPE_ID,
-    description: '',
     status: 'draft',
     createdAt: TS,
     updatedAt: TS,

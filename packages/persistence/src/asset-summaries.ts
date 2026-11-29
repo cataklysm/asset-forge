@@ -104,7 +104,6 @@ export function summaries(
       id: asset.id,
       name: asset.name,
       typeId: asset.typeId,
-      description: asset.description,
       status: asset.status,
       createdAt: asset.createdAt,
       updatedAt: asset.updatedAt,

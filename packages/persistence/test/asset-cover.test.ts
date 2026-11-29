@@ -53,7 +53,6 @@ async function addAsset(n: number, name: string): Promise<Asset> {
     id: uuid(n),
     name,
     typeId: TYPE_ID,
-    description: '',
     status: 'draft',
     createdAt: T1,
     updatedAt: T1,

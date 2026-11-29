@@ -107,7 +107,7 @@ export interface AssetRepository {
    */
   update(
     id: string,
-    patch: Partial<Pick<Asset, 'name' | 'description' | 'typeId' | 'status'>> & { updatedAt: string },
+    patch: Partial<Pick<Asset, 'name' | 'typeId' | 'status'>> & { updatedAt: string },
   ): Promise<Asset | null>;
   /**
    * One page of assets by name (case-insensitive), then id; every item carries its effective `coverFileId`.

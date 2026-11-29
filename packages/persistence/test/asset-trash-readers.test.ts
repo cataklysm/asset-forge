@@ -110,7 +110,6 @@ function assetRow(id: string, name: string): Asset {
     id,
     name,
     typeId: uuid(100),
-    description: '',
     status: 'draft',
     createdAt: T0,
     updatedAt: T0,

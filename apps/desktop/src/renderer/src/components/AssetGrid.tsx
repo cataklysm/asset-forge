@@ -186,16 +186,16 @@ function ownKey(
 }
 
 /** The tile width in pixels. */
-const TILE_WIDTH = 240;
+const TILE_WIDTH = 280;
 /** The height of the cover frame. */
-const FRAME_HEIGHT = 180;
+const FRAME_HEIGHT = 210;
 /** The height of the image tag band over the cover. */
 const BAND_HEIGHT = 32;
 /** The gap between tiles. */
 const GAP = 16;
-// Frame (180) + padding 12 + name 24 + meta 20 + 8 + label 16 + 4 + chips 26 + padding 12 = 302.
+// Frame (210) + padding 12 + name 24 + meta 20 + 8 + label 16 + 4 + chips 26 + padding 12 = 332.
 /** The tile height in pixels. */
-const TILE_HEIGHT = 320;
+const TILE_HEIGHT = 350;
 /** The height of one grid row with its gap. */
 const ROW_HEIGHT = TILE_HEIGHT + GAP;
 // Room for the focus ring of the first row and column.
@@ -336,9 +336,29 @@ function gridCell(props: GridRowsProps, rows: VirtualRows, index: number) {
           <span className="absolute left-2 top-2 flex rounded-control bg-surface/85 p-1">
             <AssetSelectBox props={props} index={index} asset={asset} />
           </span>
+          <FileCountBadge count={asset.fileCount} />
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The number of the asset's files in the top right corner of its tile.
+ *
+ * @param props the number of files
+ * @returns the badge
+ */
+function FileCountBadge({ count }: { count: number }) {
+  const text = count === 1 ? '1 file' : `${count} files`;
+  return (
+    <span
+      title={text}
+      aria-label={text}
+      className="absolute right-2 top-2 rounded-control bg-surface/85 px-2 py-0.5 text-xs tabular-nums text-text"
+    >
+      {count}
+    </span>
   );
 }
 

@@ -80,7 +80,7 @@ afterEach(async () => {
  * @returns the row
  */
 function assetRow(id: string, name: string, typeId: string, status: Asset['status']): Asset {
-  return { id, name, typeId, description: '', status, createdAt: TS, updatedAt: TS, deletedAt: null };
+  return { id, name, typeId, status, createdAt: TS, updatedAt: TS, deletedAt: null };
 }
 
 /** Where a test file goes and what state it ends in. */

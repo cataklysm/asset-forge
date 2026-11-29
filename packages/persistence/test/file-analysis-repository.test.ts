@@ -45,7 +45,6 @@ beforeEach(async () => {
     id: ASSET_ID,
     name: 'Pump',
     typeId: TYPE_ID,
-    description: '',
     status: 'draft',
     createdAt: T0,
     updatedAt: T0,

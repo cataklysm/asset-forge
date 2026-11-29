@@ -26,22 +26,18 @@ async function requireType(session: WorkspaceSession, typeId: string): Promise<A
  * entry and the workflow with its steps are written in one transaction, so a failure leaves no asset behind.
  *
  * @param session the open workspace
- * @param input the name, the asset type and the optional description
+ * @param input the name and the asset type
  * @returns the new asset
  * @throws `NotFoundError` for an unknown asset type or default template, `InvalidOperationError` when the default
  *   template has no version
  */
-export async function createAsset(
-  session: WorkspaceSession,
-  input: { name: string; typeId: string; description?: string },
-): Promise<Asset> {
+export async function createAsset(session: WorkspaceSession, input: { name: string; typeId: string }): Promise<Asset> {
   const type = await requireType(session, input.typeId);
   const now = session.now().toISOString();
   const asset: Asset = {
     id: session.newId(),
     name: input.name,
     typeId: input.typeId,
-    description: input.description ?? '',
     status: 'draft',
     createdAt: now,
     updatedAt: now,
@@ -64,7 +60,7 @@ export async function createAsset(
 export async function updateAsset(
   session: WorkspaceSession,
   id: string,
-  patch: { name?: string; description?: string; typeId?: string; status?: AssetStatus },
+  patch: { name?: string; typeId?: string; status?: AssetStatus },
 ): Promise<Asset> {
   await requireAsset(session, id);
   if (patch.typeId !== undefined) await requireType(session, patch.typeId);

@@ -14,7 +14,7 @@ import { TagRow } from './TagRow';
 import { ImportButton } from './ImportButton';
 import type { RefObject } from 'react';
 
-// The header of the asset screen: name, type, status, the import and analysis controls, description, tags and sources.
+// The header of the asset screen: name, type, status, the import and analysis controls, tags and sources.
 
 /** The patch of `assets:update`. */
 export type AssetPatch = Parameters<typeof call<'assets:update'>>[1]['patch'];
@@ -71,7 +71,7 @@ interface Props extends ImportControlsProps {
   typesError: string | null;
   /** Loads the types again. */
   onRetryTypes(): void;
-  /** Saves a change of name, type, status or description; resolves to whether it succeeded. */
+  /** Saves a change of name, type or status; resolves to whether it succeeded. */
   onSave(patch: AssetPatch): Promise<boolean>;
   /** Shows the asset a mutation returned. */
   onAssetChange(asset: AssetDetail): void;
@@ -233,24 +233,14 @@ function AnalysisButtons({ analysisBlocked, onAnalyse, onCaption }: ImportContro
 }
 
 /**
- * Description, asset tags and sources side by side.
+ * Asset tags and sources side by side.
  *
  * @param props the asset, whether an import runs and the mutations
  * @returns the row
  */
-function AssetFields({ assetId, asset, importing, onSave, onAssetChange, reported }: Props) {
+function AssetFields({ assetId, asset, importing, onAssetChange, reported }: Props) {
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <CommitInput
-        label="Description"
-        multiline
-        variant="inline"
-        placeholder="Description"
-        className="min-w-64 flex-1"
-        value={asset.description}
-        maxLength={5000}
-        onCommit={(description) => onSave({ description })}
-      />
       <div className="min-w-64 flex-1">
         <TagRow
           label="Asset tags"

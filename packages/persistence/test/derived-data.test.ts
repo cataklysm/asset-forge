@@ -12,7 +12,7 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const STORAGE = uuid(900);
 const TYPE = uuid(100);
 
-const SNAPSHOT_SQL = `select m.asset_id, s.name, s.description, s.tags, s.file_names
+const SNAPSHOT_SQL = `select m.asset_id, s.name, s.tags, s.file_names
   from asset_search s join asset_search_map m on m.rowid = s.rowid order by m.asset_id`;
 
 let dir: string;
@@ -52,7 +52,6 @@ const asset = (n: number, name: string, patch: Partial<Asset> = {}): Asset => ({
   id: uuid(n),
   name,
   typeId: TYPE,
-  description: '',
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,
@@ -96,7 +95,7 @@ const kinds = () => raw((s) => s.prepare('select original_name as n, kind from f
 
 /** Builds assets, tags, files and a committed move through the repositories (the incremental path). */
 async function buildLibrary(): Promise<void> {
-  await db.assets.insert(asset(1, 'Lantern', { description: 'A glowing light' }));
+  await db.assets.insert(asset(1, 'Lantern'));
   await db.assets.insert(asset(2, 'Crate'));
   await db.assets.insert(asset(3, 'Barrel'));
   await db.tags.addToAsset({
