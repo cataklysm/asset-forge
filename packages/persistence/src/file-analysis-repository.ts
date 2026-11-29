@@ -2,7 +2,7 @@ import type { FileAnalysis, FileAnalysisRepository, Proposal, ProposalAcceptance
 import { and, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { parseTags } from './proposal-tags.js';
-import { file, fileAnalysis, fileAnalysisProposal, fileTag } from './schema.js';
+import { asset, file, fileAnalysis, fileAnalysisProposal, fileTag } from './schema.js';
 import { reindexAssets } from './search-index.js';
 import { dropUnusedTags, ensureTag, linkFileTags } from './tag-links.js';
 
@@ -35,7 +35,8 @@ export function createFileAnalysisRepository(database: BetterSQLite3Database): F
 }
 
 /**
- * The file's asset when it exists, is complete, is not in the trash and has this sha256.
+ * The file's asset when it exists, is complete, is not in the trash, does not belong to an asset in the trash and has
+ * this sha256.
  *
  * @param transaction the caller's transaction
  * @param fileId the file
@@ -48,26 +49,36 @@ function matchingFile(
   sha256: string,
 ): { assetId: string | null } | undefined {
   const row = transaction
-    .select({ assetId: file.assetId, status: file.status, sha256: file.sha256, deletedAt: file.deletedAt })
+    .select({
+      assetId: file.assetId,
+      status: file.status,
+      sha256: file.sha256,
+      deletedAt: file.deletedAt,
+      assetDeletedAt: asset.deletedAt,
+    })
     .from(file)
+    .leftJoin(asset, eq(asset.id, file.assetId))
     .where(eq(file.id, fileId))
     .get();
-  return row && row.status === 'complete' && row.deletedAt === null && row.sha256 === sha256
-    ? { assetId: row.assetId }
-    : undefined;
+  const live = row !== undefined && row.deletedAt === null && row.assetDeletedAt === null;
+  return live && row.status === 'complete' && row.sha256 === sha256 ? { assetId: row.assetId } : undefined;
 }
 
 /**
- * Whether the file exists and is in the trash.
+ * Whether the file exists and is in the trash, on its own or with its asset.
  *
  * @param transaction the caller's transaction
  * @param fileId the file
- * @returns true when it is in the trash
+ * @returns true when the file or its asset is in the trash
  */
 function inTrash(transaction: WriteTransaction, fileId: string): boolean {
-  return (
-    transaction.select({ deletedAt: file.deletedAt }).from(file).where(eq(file.id, fileId)).get()?.deletedAt != null
-  );
+  const row = transaction
+    .select({ deletedAt: file.deletedAt, assetDeletedAt: asset.deletedAt })
+    .from(file)
+    .leftJoin(asset, eq(asset.id, file.assetId))
+    .where(eq(file.id, fileId))
+    .get();
+  return row !== undefined && (row.deletedAt !== null || row.assetDeletedAt !== null);
 }
 
 /**
@@ -240,7 +251,7 @@ async function acceptProposal(
       .where(eq(fileAnalysisProposal.fileId, request.fileId))
       .get();
     if (!row) return 'missing';
-    // A trashed file keeps its proposal for a restore; nothing is written meanwhile.
+    // A trashed file, or one of an asset in the trash, keeps its proposal for a restore; nothing is written meanwhile.
     if (inTrash(transaction, request.fileId)) return 'trashed';
     // The caller saw another proposal, possibly an older one replaced since: the stored one is not touched.
     if (row.createdAt !== request.createdAt) return 'stale';

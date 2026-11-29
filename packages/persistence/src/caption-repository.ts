@@ -9,10 +9,10 @@ import type {
 } from '@assetforge/core';
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { file, fileCaption, fileCaptionProposal } from './schema.js';
+import { asset, file, fileCaption, fileCaptionProposal } from './schema.js';
 
 // The captions and caption proposals of the files. Every write is one transaction that first looks at the file: a
-// trashed or unknown file gets nothing written. A proposal exists only while the file's caption is manual, so every
+// trashed or unknown file, and a file of an asset in the trash, gets nothing written. A proposal exists only while the file's caption is manual, so every
 // write that leaves no manual caption deletes it in the same transaction.
 
 /** What the caption writes need of a transaction handle. */
@@ -106,12 +106,18 @@ function captionOf(transaction: CaptionTransaction, fileId: string): CaptionRow 
  *
  * @param transaction the caller's transaction
  * @param fileId the file
- * @returns `live` for a file outside the trash, else `trashed` or `missing`
+ * @returns `live` for a file outside the trash, `trashed` for a file in the trash or of an asset in the trash, else
+ *   `missing`
  */
 function fileState(transaction: CaptionTransaction, fileId: string): 'live' | 'trashed' | 'missing' {
-  const row = transaction.select({ deletedAt: file.deletedAt }).from(file).where(eq(file.id, fileId)).get();
+  const row = transaction
+    .select({ deletedAt: file.deletedAt, assetDeletedAt: asset.deletedAt })
+    .from(file)
+    .leftJoin(asset, eq(asset.id, file.assetId))
+    .where(eq(file.id, fileId))
+    .get();
   if (row === undefined) return 'missing';
-  return row.deletedAt === null ? 'live' : 'trashed';
+  return row.deletedAt === null && row.assetDeletedAt === null ? 'live' : 'trashed';
 }
 
 /**
