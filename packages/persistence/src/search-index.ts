@@ -11,7 +11,8 @@ export type IndexTransaction = Pick<BetterSQLite3Database, 'select' | 'insert' |
 /**
  * Rewrites the full-text row of the asset from its current state: name, description, the tag names
  * of the asset and of its complete files, and the original names of its complete files. Call it
- * inside the transaction that changed any of these. No-op for an unknown asset.
+ * inside the transaction that changed any of these. No-op for an unknown asset; a trashed asset
+ * loses its row, so search never finds it.
  *
  * @param transaction the caller's transaction
  * @param assetId the asset
@@ -19,11 +20,15 @@ export type IndexTransaction = Pick<BetterSQLite3Database, 'select' | 'insert' |
  */
 export function reindexAsset(transaction: IndexTransaction, assetId: string): void {
   const row = transaction
-    .select({ name: asset.name, description: asset.description })
+    .select({ name: asset.name, description: asset.description, deletedAt: asset.deletedAt })
     .from(asset)
     .where(eq(asset.id, assetId))
     .get();
   if (!row) return;
+  if (row.deletedAt !== null) {
+    dropSearchRow(transaction, assetId);
+    return;
+  }
   const tags = indexedTagNames(transaction, assetId);
   const fileNames = indexedFileNames(transaction, assetId);
   const rowid = clearedSearchRow(transaction, assetId);
@@ -93,6 +98,26 @@ function clearedSearchRow(transaction: IndexTransaction, assetId: string): numbe
   }
   transaction.run(sql`delete from asset_search where rowid = ${mapped.rowid}`);
   return mapped.rowid;
+}
+
+/**
+ * Deletes the asset's full-text row and its rowid mapping; nothing for an asset not indexed.
+ *
+ * @param transaction the caller's transaction
+ * @param assetId the asset
+ * @returns nothing
+ */
+function dropSearchRow(transaction: IndexTransaction, assetId: string): void {
+  const mapped = transaction
+    .select({ rowid: assetSearchMap.rowid })
+    .from(assetSearchMap)
+    .where(eq(assetSearchMap.assetId, assetId))
+    .get();
+  if (!mapped) return;
+  transaction.run(sql`delete from asset_search where rowid = ${mapped.rowid}`);
+  transaction.run(
+    sql`delete from ${assetSearchMap} where ${qualified(assetSearchMap, assetSearchMap.rowid)} = ${mapped.rowid}`,
+  );
 }
 
 /**

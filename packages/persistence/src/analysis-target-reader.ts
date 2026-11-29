@@ -13,7 +13,8 @@ import {
 } from '@assetforge/core';
 import { and, asc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { fileListWhere } from './file-list.js';
+import { fileAssetNotTrashed } from './asset-live.js';
+import { fileListWhere, live } from './file-list.js';
 import { qualified } from './qualified.js';
 import { file, fileAnalysis, fileAnalysisProposal, job } from './schema.js';
 import { matchingAssetIds } from './asset-search.js';
@@ -50,7 +51,8 @@ export function targetWhere(transaction: IndexTransaction, target: AnalysisTarge
     case 'files':
       return target.fileIds.length === 0 ? null : { where: inArray(file.id, [...new Set(target.fileIds)]) };
     case 'asset':
-      return { where: eq(file.assetId, target.assetId) };
+      // A trashed asset has no target files; its files stay attached but hidden.
+      return { where: and(eq(file.assetId, target.assetId), live()) };
     case 'fileFilter': {
       const { tagNames, asset, ...rest } = target.filter;
       const names = normalisedTagNames(tagNames);
@@ -89,14 +91,15 @@ function assetFilterWhere(transaction: IndexTransaction, filter: AssetFilterTarg
 }
 
 /**
- * Complete, not in the trash, with a checksum and of one of the MIME types (core's `isAnalysable`).
+ * Complete, not in the trash, not of a trashed asset, with a checksum and of one of the MIME types (core's
+ * `isAnalysable`).
  *
  * @param mimeTypes the analysable MIME types
  * @returns the condition over the outer `file` row
  */
 export function analysableSql(mimeTypes: readonly string[]): SQL {
   if (mimeTypes.length === 0) return sql`0`;
-  return sql`(${qualified(file, file.status)} = 'complete' and ${qualified(file, file.deletedAt)} is null and ${fileSha256} is not null and ${qualified(file, file.mimeType)} in (${sql.join(
+  return sql`(${qualified(file, file.status)} = 'complete' and ${qualified(file, file.deletedAt)} is null and ${fileAssetNotTrashed()} and ${fileSha256} is not null and ${qualified(file, file.mimeType)} in (${sql.join(
     [...new Set(mimeTypes)].map((mimeType) => sql`${mimeType}`),
     sql`, `,
   )}))`;

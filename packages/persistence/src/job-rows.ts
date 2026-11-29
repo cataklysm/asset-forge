@@ -9,6 +9,8 @@ import {
 import type { Job } from '@assetforge/core';
 import { and, eq, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { fileAssetNotTrashed } from './asset-live.js';
+import { qualified } from './qualified.js';
 import { file, job } from './schema.js';
 
 // The job rows as the repositories read them: the mapping to the core type and the conditions several statements
@@ -128,21 +130,22 @@ export function keyHeld(reader: JobReader, dedupeKey: string): boolean {
 }
 
 /**
- * Whether the file exists and is not in the trash.
+ * Whether the file exists, is not in the trash and does not belong to a trashed asset.
  *
  * @param reader the database or the caller's transaction
  * @param fileId the file
- * @returns true for a file outside the trash
+ * @returns true for a live file
  */
 export function liveFile(reader: JobReader, fileId: string): boolean {
   return (
     reader
       .select({ id: file.id })
       .from(file)
-      .where(and(eq(file.id, fileId), isNull(file.deletedAt)))
+      .where(and(eq(file.id, fileId), isNull(file.deletedAt), fileAssetNotTrashed()))
       .get() !== undefined
   );
 }
 
-/** A job without a file, or one whose file is not in the trash. */
-export const notOfTrashedFile = sql`not exists (select 1 from ${file} where ${file.id} = ${job.fileId} and ${file.deletedAt} is not null)`;
+/** A job without a file, or one whose file is neither in the trash nor of a trashed asset. */
+export const notOfTrashedFile = sql`not exists (select 1 from ${file} where ${qualified(file, file.id)} = ${qualified(job, job.fileId)}
+  and not (${qualified(file, file.deletedAt)} is null and ${fileAssetNotTrashed()}))`;

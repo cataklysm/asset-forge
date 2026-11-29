@@ -2,7 +2,9 @@ import type { FileRecord, TagAssignment, TagSuggestion } from '@assetforge/contr
 import { InvalidOperationError, NotFoundError, ValidationFailedError, type TagRepository } from '@assetforge/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { assetIdIsLive, fileAssetNotTrashed } from './asset-live.js';
 import { toRecords } from './file-records.js';
+import { qualified } from './qualified.js';
 import { assetTag, file, fileTag, promptTag, tag } from './schema.js';
 import { assetOfFile, reindexAsset, reindexAssets, type IndexTransaction } from './search-index.js';
 import { dropUnusedTags, ensureTag, linkAssetTag, linkFileTags, tagIdByName } from './tag-links.js';
@@ -47,15 +49,16 @@ async function suggestTags(
   { prefix, limit }: Parameters<TagRepository['suggest']>[0],
 ): Promise<TagSuggestion[]> {
   // A range over the unique name index; LIKE would treat % and _ in the prefix as wildcards.
-  // Assignments of files in the trash do not count.
+  // Assignments of trashed assets and of files in the trash or of a trashed asset do not count.
   return database.all<TagSuggestion>(sql`
         select ${tag.name} as name, ${tag.displayName} as displayName
         from ${tag}
         join (
           select ${assetTag.tagId} as tag_id from ${assetTag}
+          where ${assetIdIsLive(qualified(assetTag, assetTag.assetId))}
           union all
           select ${fileTag.tagId} as tag_id from ${fileTag}
-          join ${file} on ${file.id} = ${fileTag.fileId} and ${file.deletedAt} is null
+          join ${file} on ${file.id} = ${fileTag.fileId} and ${file.deletedAt} is null and ${fileAssetNotTrashed()}
           union all
           select ${promptTag.tagId} as tag_id from ${promptTag}
         ) as u on u.tag_id = ${tag.id}
@@ -203,7 +206,8 @@ export function tagsOfAsset(reader: Pick<BetterSQLite3Database, 'select'>, asset
 }
 
 /**
- * How often the tag is used: assets carrying it themselves, files outside the trash and prompts.
+ * How often the tag is used: live assets carrying it themselves, files outside the trash and not of a trashed asset,
+ * and prompts.
  *
  * @param database the workspace database
  * @param name the normalised name
@@ -212,9 +216,10 @@ export function tagsOfAsset(reader: Pick<BetterSQLite3Database, 'select'>, asset
 async function tagUsage(database: BetterSQLite3Database, name: string): Promise<TagUsage | null> {
   const row = database.get<TagUsage | undefined>(sql`
         select t.display_name as displayName,
-          (select count(distinct at.asset_id) from asset_tag as at where at.tag_id = t.id) as assets,
+          (select count(distinct at.asset_id) from asset_tag as at
+            where at.tag_id = t.id and ${assetIdIsLive(sql`at.asset_id`)}) as assets,
           (select count(distinct ft.file_id) from file_tag as ft
-            join file as f on f.id = ft.file_id and f.deleted_at is null
+            join file as f on f.id = ft.file_id and f.deleted_at is null and ${fileAssetNotTrashed(sql`f.asset_id`)}
             where ft.tag_id = t.id) as files,
           (select count(*) from prompt_tag as pt where pt.tag_id = t.id) as prompts
         from tag as t where t.name = ${name}`);
