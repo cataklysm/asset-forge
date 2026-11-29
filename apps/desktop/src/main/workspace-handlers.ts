@@ -1,7 +1,10 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   BackupError,
   errorLogLine,
+  type ExportFolders,
+  type ExportProgressTracker,
   SerialQueue,
   workspaceFolderName,
   writeLine,
@@ -18,7 +21,8 @@ import { createAssetTrashHandlers } from './asset-trash-handlers.js';
 import { createProjectTrashHandlers } from './project-trash-handlers.js';
 import { createFileHandlers } from './file-handlers.js';
 import { createGenerationHandlers } from './generation-handlers.js';
-import { createTrainingSetHandlers } from './training-set-handlers.js';
+import { createShowExportFolder } from './export-folder-action.js';
+import { createTrainingSetHandlers, type TrainingSetHandlerDependencies } from './training-set-handlers.js';
 import type { Dialogs, HostActions } from './host-actions.js';
 import type { IpcHandlers, IpcRequest, IpcResponse } from './ipc.js';
 import { createJobHandlers } from './job-handlers.js';
@@ -52,6 +56,33 @@ export interface AppServices {
   isSiteLane?: (host: string) => boolean;
   /** The host side of the backup channels; without it the backup place cannot be changed. */
   backup?: BackupWiring;
+  /** The export folders and progress of the training set export; wired by the composition. */
+  trainingSets?: Pick<TrainingSetHandlerDependencies, 'folders' | 'progress'>;
+}
+
+/** Stands in until the composition wires the export: any use of it fails like an unexpected error. */
+const unwiredTrainingSets = {
+  folders: new Proxy({} as ExportFolders, { get: unwired }),
+  progress: new Proxy({} as ExportProgressTracker, { get: unwired }),
+};
+
+/**
+ * The trap of the unwired stand-ins.
+ *
+ * @throws Error always
+ */
+function unwired(): never {
+  throw new Error('The training set export is not wired');
+}
+
+/**
+ * Whether a path is an existing directory.
+ *
+ * @param path the path
+ * @returns true for a directory; false when it does not exist
+ */
+async function isDirectory(path: string): Promise<boolean> {
+  return (await stat(path).catch(() => null))?.isDirectory() ?? false;
 }
 
 /**
@@ -113,8 +144,10 @@ export function createWorkspaceHandlers(
     ...createPromptHandlers(manager),
     ...createAssetTrashHandlers(manager, jobs),
     ...createProjectTrashHandlers(manager),
-    ...createTrainingSetHandlers(),
+    ...createTrainingSetHandlers({ manager, jobs, ...(services.trainingSets ?? unwiredTrainingSets) }),
+    'jobs:showExportFolder': createShowExportFolder({ manager, host, isDirectory }),
     'dialog:pickDirectory': () => dialogs.pickDirectory(),
+    'dialog:pickExportDirectory': () => dialogs.pickExportDirectory(),
     'dialog:pickFiles': () => dialogs.pickFiles(),
     // App-level provider entries and analysis prompts: not behind the workspace guard.
     ...services.providers,

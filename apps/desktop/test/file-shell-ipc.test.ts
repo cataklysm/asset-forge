@@ -23,6 +23,7 @@ const host: HostActions = {
   openPath,
   showItemInFolder,
   openExternal: async () => {},
+  openFolder: async () => {},
   workspaceOpened,
   workspaceClosing,
 };
@@ -39,6 +40,7 @@ beforeEach(async () => {
     manager,
     {
       pickDirectory: async () => null,
+      pickExportDirectory: async () => null,
       pickFiles: async () => [],
       confirmRemoveWorkspace: async () => 'cancel',
       confirmRemoveWithoutBackup: async () => false,
@@ -252,6 +254,7 @@ describe('file shell IPC', () => {
       manager,
       {
         pickDirectory: async () => null,
+        pickExportDirectory: async () => null,
         pickFiles: async () => [],
         confirmRemoveWorkspace: async () => 'cancel',
         confirmRemoveWithoutBackup: async () => false,

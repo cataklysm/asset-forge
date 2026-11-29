@@ -215,6 +215,7 @@ function channelsFor(manager: WorkspaceManager) {
     manager,
     {
       pickDirectory: async () => null,
+      pickExportDirectory: async () => null,
       pickFiles: async () => [],
       confirmRemoveWorkspace: async () => 'cancel',
       confirmRemoveWithoutBackup: async () => false,
@@ -1028,6 +1029,7 @@ describe('Asset sources acceptance', () => {
         manager,
         {
           pickDirectory: async () => null,
+          pickExportDirectory: async () => null,
           pickFiles: async () => [],
           confirmRemoveWorkspace: async () => 'cancel',
           confirmRemoveWithoutBackup: async () => false,

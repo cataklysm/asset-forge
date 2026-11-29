@@ -24,6 +24,7 @@ let choice: RemoveChoice = 'cancel';
 
 const dialogs: Dialogs = {
   pickDirectory: async () => null,
+  pickExportDirectory: async () => null,
   pickFiles: async () => [],
   confirmRemoveWorkspace: async () => choice,
   confirmRemoveWithoutBackup: async (_workspace, message) => {
@@ -95,6 +96,7 @@ describe('dispatch', () => {
       manager,
       {
         pickDirectory: async () => 'D:\\picked',
+        pickExportDirectory: async () => null,
         pickFiles: async () => ['D:\\a.png'],
         confirmRemoveWorkspace: async () => 'cancel',
         confirmRemoveWithoutBackup: async () => false,

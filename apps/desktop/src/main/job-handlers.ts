@@ -1,4 +1,4 @@
-import {
+﻿import {
   IMAGE_GENERATE_JOB,
   ImageGeneratePayloadSchema,
   purposeOf,
@@ -103,7 +103,7 @@ export function createJobHandlers(dependencies: JobHandlerDependencies): JobHand
  *
  * @param jobs the job host
  */
-export function markJobsChanged(jobs: JobHost): void {
+export function markJobsChanged(jobs: Pick<JobHost, 'changed' | 'wake'>): void {
   jobs.changed();
   jobs.wake();
 }

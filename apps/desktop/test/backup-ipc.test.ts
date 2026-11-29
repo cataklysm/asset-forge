@@ -37,6 +37,7 @@ let closingGate: { promise: Promise<void>; release: () => void } | null;
 
 const dialogs: Dialogs = {
   pickDirectory: async () => picked,
+  pickExportDirectory: async () => null,
   pickFiles: async () => [],
   confirmRemoveWorkspace: async () => 'forget',
   confirmRemoveWithoutBackup: async () => false,
