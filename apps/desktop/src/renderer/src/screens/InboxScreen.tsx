@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { call, describeError } from '../api';
-import { SelectionAnalysisButtons, useAnalysisDialogs } from '../components/AnalysisDialogs';
+import { useAnalysisDialogs } from '../components/AnalysisDialogs';
 import { FileBrowser } from '../components/FileBrowser';
 import { EmptyImportAction } from '../components/EmptyImportAction';
 import { FileDetailDialog } from '../components/FileDetailDialog';
@@ -11,8 +11,7 @@ import { ImportStatus } from '../components/ImportProgressView';
 import { InboxSelection } from '../components/InboxSelection';
 import { Page } from '../components/Page';
 import { batchResult, importFailures, ResultStrip, type BatchResult } from '../components/ResultStrip';
-import { AddToTrainingSetButton } from '../components/AddToTrainingSetButton';
-import { SelectionBar } from '../components/SelectionBar';
+import { InboxSelectionBar } from '../components/InboxSelectionBar';
 import { useAddToTrainingSet } from '../use-add-to-training-set';
 import { SiteImportDialog } from '../components/SiteImportDialog';
 import { UrlImportDialog } from '../components/UrlImportDialog';
@@ -30,15 +29,8 @@ import type { ViewPosition } from '../hooks/useVirtualRows';
 import { useChanges } from '../jobs-context';
 import type { AssetView, FileFilters, InboxListState } from '../list-state';
 import { hasFilters, NO_FILE_FILTERS } from '../list-state';
-import { DELETE_LABEL, DELETE_SELECTION_TITLE, IMPORT_CLEAR_FILTERS_LABEL } from '../labels';
-import {
-  dropSelected,
-  eligibleFiles,
-  NO_SELECTION,
-  NONE_ELIGIBLE,
-  refreshSelected,
-  type FileSelection,
-} from '../selection';
+import { IMPORT_CLEAR_FILTERS_LABEL } from '../labels';
+import { dropSelected, NO_SELECTION, refreshSelected, type FileSelection } from '../selection';
 import { useStudio } from '../studio-session';
 import { renameInRecord, renameInSelection } from '../tag-rename';
 import { useRenamed, useTags } from '../tags-context';
@@ -197,7 +189,6 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
       onSite={() => setSiteImportOpen(true)}
     />
   );
-  const noneEligible = eligibleFiles(selection).length === 0;
   const shown = detail.file;
   const fileActions = (file: FileRecord) => ({
     onAnalyse: () => analysis.analyseFiles([file]),
@@ -256,28 +247,15 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
             </button>
           </div>
         )}
-        <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={noneEligible}
-            title={noneEligible ? NONE_ELIGIBLE : undefined}
-            onClick={() => tagInputRef.current?.focus()}
-          >
-            Add tags
-          </button>
-          <SelectionAnalysisButtons analysis={analysis} selection={selection} />
-          <AddToTrainingSetButton action={addToSet} files={[...selection.selected.values()]} />
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={acting.busy}
-            title={DELETE_SELECTION_TITLE}
-            onClick={() => void deleteSelected()}
-          >
-            {DELETE_LABEL}
-          </button>
-        </SelectionBar>
+        <InboxSelectionBar
+          selection={selection}
+          analysis={analysis}
+          addToSet={addToSet}
+          tagInputRef={tagInputRef}
+          busy={acting.busy}
+          onClear={() => setSelection(NO_SELECTION)}
+          onDelete={() => void deleteSelected()}
+        />
         <FileDropZone destinationName="Inbox" busy={importing} onFiles={(files) => void localImport.drop(files)}>
           <FileBrowser
             scope={INBOX}
