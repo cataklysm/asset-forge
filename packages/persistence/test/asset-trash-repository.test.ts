@@ -177,6 +177,16 @@ describe('listing', () => {
     expect((await fixture.db.assets.listTrashedIds()).sort()).toEqual([ROCK, OTHER, third].sort());
   });
 
+  test('getTrashed reads one asset like a list item, and null for a live or unknown one', async () => {
+    const file = await addFile(fixture, 'a.png', { assetId: ROCK, role: 'reference' });
+    await fixture.db.assets.trash(ROCK, '2026-02-01T00:00:00.000Z');
+    const listed = await fixture.db.assets.listTrashed({ offset: 0, limit: 10 });
+    await expect(fixture.db.assets.getTrashed(ROCK)).resolves.toEqual(listed.items[0]);
+    await expect(fixture.db.assets.getTrashed(ROCK)).resolves.toMatchObject({ fileCount: 1, coverFileId: file });
+    await expect(fixture.db.assets.getTrashed(OTHER)).resolves.toBeNull();
+    await expect(fixture.db.assets.getTrashed(uuid(199))).resolves.toBeNull();
+  });
+
   test('a live asset is not listed', async () => {
     await expect(fixture.db.assets.listTrashed({ offset: 0, limit: 10 })).resolves.toEqual({ items: [], total: 0 });
     await expect(fixture.db.assets.countTrashed()).resolves.toBe(0);

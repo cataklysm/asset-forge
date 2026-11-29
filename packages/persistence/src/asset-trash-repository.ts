@@ -1,6 +1,6 @@
-import type { Asset, TrashedAssetList } from '@assetforge/contracts';
+import type { Asset, TrashedAsset, TrashedAssetList } from '@assetforge/contracts';
 import type { AssetRepository } from '@assetforge/core';
-import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { outerAssetId } from './asset-filters.js';
 import { toAsset } from './asset-rows.js';
@@ -172,6 +172,48 @@ function deleteOwnedRows(transaction: TrashTransaction, assetId: string): void {
   deleteSearchRows(transaction, assetId);
 }
 
+/** What the trash selection needs of a database or transaction handle. */
+type TrashedSelection = Pick<BetterSQLite3Database, 'select'>;
+
+/**
+ * The trashed assets that match a condition, newest deletion first, ties by id, with file count and effective cover.
+ * The one row mapping of the list and the single read.
+ *
+ * @param reader the open transaction or the database
+ * @param condition the extra condition on the asset row; the asset must be in the trash in any case
+ * @param page the offset and the limit
+ * @returns the assets
+ */
+function selectTrashed(
+  reader: TrashedSelection,
+  condition: SQL | undefined,
+  page: { offset: number; limit: number },
+): TrashedAsset[] {
+  const rows = reader
+    .select({
+      id: asset.id,
+      name: asset.name,
+      typeId: asset.typeId,
+      deletedAt: sql<string>`${asset.deletedAt}`,
+      fileCount: sql<number>`(select count(*) from ${file} where ${qualified(file, file.assetId)} = ${outerAssetId} and ${qualified(file, file.status)} = 'complete' and ${qualified(file, file.deletedAt)} is null)`,
+      chosenCover: asset.coverFileId,
+    })
+    .from(asset)
+    .where(and(isNotNull(asset.deletedAt), condition))
+    .orderBy(desc(asset.deletedAt), asc(asset.id))
+    .limit(page.limit)
+    .offset(page.offset)
+    .all();
+  const automatic = automaticCovers(
+    reader,
+    rows.filter((row) => row.chosenCover === null).map((row) => row.id),
+  );
+  return rows.map(({ chosenCover, ...row }) => ({
+    ...row,
+    coverFileId: chosenCover ?? automatic.get(row.id) ?? null,
+  }));
+}
+
 /**
  * One page of the trashed assets, newest deletion first, ties by id, with file count and effective cover.
  *
@@ -184,34 +226,20 @@ export async function listTrashedAssets(
   page: { offset: number; limit: number },
 ): Promise<TrashedAssetList> {
   return database.transaction(
-    (transaction) => {
-      const rows = transaction
-        .select({
-          id: asset.id,
-          name: asset.name,
-          typeId: asset.typeId,
-          deletedAt: sql<string>`${asset.deletedAt}`,
-          fileCount: sql<number>`(select count(*) from ${file} where ${qualified(file, file.assetId)} = ${outerAssetId} and ${qualified(file, file.status)} = 'complete' and ${qualified(file, file.deletedAt)} is null)`,
-          chosenCover: asset.coverFileId,
-        })
-        .from(asset)
-        .where(isNotNull(asset.deletedAt))
-        .orderBy(desc(asset.deletedAt), asc(asset.id))
-        .limit(page.limit)
-        .offset(page.offset)
-        .all();
-      const automatic = automaticCovers(
-        transaction,
-        rows.filter((row) => row.chosenCover === null).map((row) => row.id),
-      );
-      const items = rows.map(({ chosenCover, ...row }) => ({
-        ...row,
-        coverFileId: chosenCover ?? automatic.get(row.id) ?? null,
-      }));
-      return { items, total: countTrashedIn(transaction) };
-    },
+    (transaction) => ({ items: selectTrashed(transaction, undefined, page), total: countTrashedIn(transaction) }),
     { behavior: 'deferred' },
   );
+}
+
+/**
+ * One trashed asset, read exactly like an item of the list.
+ *
+ * @param database the workspace database
+ * @param id the asset
+ * @returns the asset, or null when it is unknown or not in the trash
+ */
+export async function getTrashedAsset(database: BetterSQLite3Database, id: string): Promise<TrashedAsset | null> {
+  return selectTrashed(database, eq(asset.id, id), { offset: 0, limit: 1 })[0] ?? null;
 }
 
 /**

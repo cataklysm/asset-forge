@@ -18,6 +18,7 @@ import type {
   AssetRelationView,
   AssetSource,
   AssetType,
+  TrashedAsset,
   TrashedAssetList,
   TrashedProjectList,
   FileKind,
@@ -1652,6 +1653,11 @@ class InMemoryAssets implements AssetRepository {
       coverFileId: this.coverOf(a.id).coverFileId,
     }));
     return { items, total: trashed.length };
+  }
+
+  async getTrashed(id: string): Promise<TrashedAsset | null> {
+    const all = await this.listTrashed({ offset: 0, limit: Number.MAX_SAFE_INTEGER });
+    return all.items.find((a) => a.id === id) ?? null;
   }
 
   async listTrashedIds(): Promise<string[]> {

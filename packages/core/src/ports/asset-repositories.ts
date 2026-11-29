@@ -7,6 +7,7 @@ import type {
   AssetSource,
   AssetStatus,
   AssetType,
+  TrashedAsset,
   TrashedAssetList,
   FileKind,
   FileRole,
@@ -171,6 +172,13 @@ export interface AssetRepository {
    * @returns the page and the total
    */
   listTrashed(page: { offset: number; limit: number }): Promise<TrashedAssetList>;
+  /**
+   * One trashed asset, read like an item of `listTrashed`.
+   *
+   * @param id the asset
+   * @returns the asset, or null when it is unknown or not in the trash
+   */
+  getTrashed(id: string): Promise<TrashedAsset | null>;
   /**
    * The ids of every trashed asset.
    *

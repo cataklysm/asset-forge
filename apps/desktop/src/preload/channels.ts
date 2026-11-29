@@ -22,6 +22,7 @@ export const KNOWN_CHANNELS: Readonly<Record<IpcChannel, true>> = {
   'assets:create': true,
   'assets:findByName': true,
   'assets:get': true,
+  'assets:getTrashed': true,
   'assets:list': true,
   'assets:listTrashed': true,
   'assets:merge': true,

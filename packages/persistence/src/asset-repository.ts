@@ -23,6 +23,7 @@ import { mergeAssets } from './asset-merge.js';
 import {
   countTrashedAssets,
   findAssetsByName,
+  getTrashedAsset,
   listTrashedAssetIds,
   listTrashedAssets,
   purgeAsset,
@@ -53,6 +54,7 @@ export function createAssetRepository(database: BetterSQLite3Database): AssetRep
     restore: (id, updatedAt) => restoreAsset(database, id, updatedAt),
     purge: (id) => purgeAsset(database, id),
     listTrashed: (page) => listTrashedAssets(database, page),
+    getTrashed: (id) => getTrashedAsset(database, id),
     listTrashedIds: () => listTrashedAssetIds(database),
     countTrashed: () => countTrashedAssets(database),
     findByName: (name, limit, excludeId) => findAssetsByName(database, name, limit, excludeId),
