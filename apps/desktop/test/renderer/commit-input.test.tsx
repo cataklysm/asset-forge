@@ -135,3 +135,11 @@ it('text committed while a save runs is saved after the save failed', async () =
   expect(onCommit).toHaveBeenLastCalledWith('Pine cone');
   expect(input.value).toBe('Pine cone');
 });
+
+it('onDraft receives every typed text, also before anything is saved', async () => {
+  const user = userEvent.setup();
+  const onDraft = vi.fn();
+  render(<CommitInput value="Oak" onCommit={vi.fn()} onDraft={onDraft} label="Name" maxLength={50} />);
+  await user.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+  expect(onDraft).toHaveBeenLastCalledWith('Oakx');
+});

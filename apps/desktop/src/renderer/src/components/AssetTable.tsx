@@ -104,7 +104,7 @@ function TableRows(props: TableRowsProps) {
  * @returns the row
  */
 function tableRow(props: TableRowsProps, rows: VirtualRows, index: number, start: number) {
-  const { paged, typeName, selectedId, onRetry } = props;
+  const { paged, typeName, selection, onRetry } = props;
   const slot = slotAt(paged, index);
   const style = { top: start, height: ROW_HEIGHT };
   if (slot.kind === 'failed' && index === retryIndex(slot.page, rows.firstVisibleIndex)) {
@@ -137,7 +137,7 @@ function tableRow(props: TableRowsProps, rows: VirtualRows, index: number, start
     );
   }
   const asset = slot.kind === 'loaded' ? slot.item : null;
-  const selected = asset !== null && asset.id === selectedId;
+  const selected = asset !== null && selection.selected.has(asset.id);
   return (
     <div
       key={index}

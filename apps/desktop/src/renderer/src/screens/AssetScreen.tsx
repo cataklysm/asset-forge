@@ -345,6 +345,7 @@ export function AssetScreen({
         fileCount={fileCount.count ?? 0}
         onGone={onMissing ?? onBack}
         onMerged={onMerged ?? onOpenAsset}
+        onOpenAsset={onOpenAsset}
         importRole={importRole}
         onImportRoleChange={setImportRole}
         importing={importing}
