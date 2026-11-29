@@ -76,6 +76,12 @@ export interface Storage {
    */
   remove(relativePath: string): Promise<void>;
   /**
+   * Removes a directory tree, but only when no file lies anywhere in it; a missing directory is a no-op.
+   *
+   * @param relativePath the directory, relative to the root
+   */
+  removeEmptyDirectory(relativePath: string): Promise<void>;
+  /**
    * Lists a directory.
    *
    * @param relativeDirectory the directory, relative to the root

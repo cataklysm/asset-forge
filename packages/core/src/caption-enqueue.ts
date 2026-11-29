@@ -7,6 +7,7 @@ import {
 } from '@assetforge/contracts';
 import { ENQUEUE_CHUNK } from './analysis-enqueue.js';
 import type { NewJob } from './job-types.js';
+import { refuseTrashedTarget } from './require-asset.js';
 import { PREVIEWABLE_MIME_TYPES } from './media-types.js';
 import type { CaptionTargetEntry } from './ports/caption-repositories.js';
 import type { WorkspaceSession } from './session.js';
@@ -34,11 +35,13 @@ export interface EnqueueCaptionRequest {
  * @param session the open workspace
  * @param request the target and whether present captions are redone
  * @returns the counts
+ * @throws `InvalidOperationError` for an asset target in the trash
  */
 export async function previewCaptions(
   session: WorkspaceSession,
   request: { target: AnalysisTarget; force: boolean },
 ): Promise<CaptionPreview> {
+  await refuseTrashedTarget(session, request.target);
   const counts = await session.database.captionTargets.count({
     target: request.target,
     mimeTypes: PREVIEWABLE_MIME_TYPES,
@@ -71,12 +74,14 @@ export async function previewCaptions(
  * @param session the open workspace
  * @param request the start
  * @returns the number of jobs and the skipped counts
+ * @throws `InvalidOperationError` for an asset target in the trash
  */
 export async function enqueueCaptions(
   session: WorkspaceSession,
   request: EnqueueCaptionRequest,
 ): Promise<EnqueueCaptionResult> {
   const { target } = request;
+  await refuseTrashedTarget(session, target);
   const payload = payloadOf(request);
   const result: EnqueueCaptionResult = {
     enqueued: 0,

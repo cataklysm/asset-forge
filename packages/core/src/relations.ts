@@ -1,7 +1,7 @@
 import type { AssetRelation, AssetRelationView } from '@assetforge/contracts';
 import { InvalidOperationError } from './errors.js';
 import type { RelationKey } from './ports/asset-repositories.js';
-import { requireAsset } from './require-asset.js';
+import { refuseTrashedAsset, requireAsset } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 
 /**
@@ -45,13 +45,16 @@ async function storedRelation(session: WorkspaceSession, key: RelationKey): Prom
 }
 
 /**
- * Removes a relation; a missing one is no error.
+ * Removes a relation; a missing one is no error. An asset in the trash at either end refuses
+ * (`InvalidOperationError`), so its restore brings back every relation.
  *
  * @param session the open workspace
  * @param key the two assets and the kind
  * @returns resolves once it is gone
  */
 export async function removeRelation(session: WorkspaceSession, key: RelationKey): Promise<void> {
+  await refuseTrashedAsset(session, key.fromAssetId);
+  await refuseTrashedAsset(session, key.toAssetId);
   await session.database.relations.remove(key);
 }
 

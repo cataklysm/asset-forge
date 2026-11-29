@@ -556,3 +556,45 @@ describeStorageContract('LocalFileSystemStorage', {
   reachable: async () => ({ storage }),
   unreachable: async () => ({ storage: new LocalFileSystemStorage(path.join(tmp, 'missing-parent', 'ws')) }),
 });
+
+describe('removeEmptyDirectory', () => {
+  beforeEach(async () => {
+    await storage.ensureLayout();
+  });
+
+  it('removes a tree that holds only directories', async () => {
+    await fs.mkdir(path.join(root, 'assets', 'a1', 'deep', 'deeper'), { recursive: true });
+    await storage.removeEmptyDirectory('assets/a1');
+    expect(await storage.exists('assets/a1')).toBe(false);
+    expect(await storage.exists('assets')).toBe(true);
+  });
+
+  it('keeps the whole tree when a file lies anywhere in it', async () => {
+    await fs.mkdir(path.join(root, 'assets', 'a1', 'empty'), { recursive: true });
+    await storage.writeText('assets/a1/deep/file.txt', 'x');
+    await storage.removeEmptyDirectory('assets/a1');
+    expect(await storage.readText('assets/a1/deep/file.txt')).toBe('x');
+    expect(await storage.exists('assets/a1/empty')).toBe(true);
+  });
+
+  it('is a no-op for a missing directory', async () => {
+    await expect(storage.removeEmptyDirectory('assets/missing')).resolves.toBeUndefined();
+  });
+
+  it('keeps a tree holding a junction and never touches its target', async () => {
+    const outside = path.join(tmp, 'outside');
+    await fs.mkdir(path.join(outside, 'empty'), { recursive: true });
+    await fs.mkdir(path.join(root, 'assets', 'a1'), { recursive: true });
+    await fs.symlink(outside, path.join(root, 'assets', 'a1', 'link'), 'junction');
+    await storage.removeEmptyDirectory('assets/a1');
+    expect((await fs.lstat(path.join(root, 'assets', 'a1', 'link'))).isSymbolicLink()).toBe(true);
+    expect((await fs.stat(path.join(outside, 'empty'))).isDirectory()).toBe(true);
+  });
+
+  it('refuses paths outside the workspace and the root', async () => {
+    await fs.mkdir(path.join(tmp, 'outside'), { recursive: true });
+    await expect(storage.removeEmptyDirectory('../outside')).rejects.toBeInstanceOf(PathEscapeError);
+    await expect(storage.removeEmptyDirectory('.')).rejects.toBeInstanceOf(PathEscapeError);
+    expect((await fs.stat(path.join(tmp, 'outside'))).isDirectory()).toBe(true);
+  });
+});

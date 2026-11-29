@@ -15,9 +15,11 @@ import {
   resolveFilePath,
   restoreFiles,
   trashCount,
+  trashedAssetCount,
   trashFiles,
   type FileBatchItem,
   type WorkspaceManager,
+  type WorkspaceSession,
   writeLine,
 } from '@assetforge/core';
 import type { FileBatchResult, IpcChannel } from '@assetforge/contracts';
@@ -67,13 +69,13 @@ export interface FileHandlerDependencies {
 }
 
 /**
- * Logs one file that emptying the trash could not purge: its id and the error code, never the message, which may
+ * Logs one file that emptying the trash or purging an asset could not purge: its id and the error code, never the message, which may
  * carry a cause or a path.
  *
  * @param fileId the file that stayed in the trash
  * @param error why it could not be purged
  */
-function logPurgeFailure(fileId: string, error: Error): void {
+export function logPurgeFailure(fileId: string, error: Error): void {
   const code = error instanceof AssetForgeError ? error.code : 'internal_error';
   writeLine(mainLog, `Emptying the trash left file ${fileId}: ${code}`);
 }
@@ -110,7 +112,7 @@ export function createFileHandlers(dependencies: FileHandlerDependencies): FileH
     'files:purgeMany': (request) => touchingJobs(jobs, () => purgeMany(dependencies, request)),
     'trash:empty': () =>
       touchingJobs(jobs, () => manager.exclusive((session) => emptyTrash(session, jobs, logPurgeFailure))),
-    'trash:summary': async () => ({ count: await manager.read((session) => trashCount(session)), assetCount: 0 }),
+    'trash:summary': () => manager.read(readTrashSummary),
 
     'files:addTag': (request) => manager.exclusive((session) => addFileTag(session, request)),
     'files:removeTag': (request) => manager.exclusive((session) => removeFileTag(session, request)),
@@ -135,13 +137,23 @@ export function createFileHandlers(dependencies: FileHandlerDependencies): FileH
  * @param run the channel's work
  * @returns what the work answered
  */
-async function touchingJobs<T>(jobs: Pick<JobHost, 'changed' | 'wake'>, run: () => Promise<T>): Promise<T> {
+export async function touchingJobs<T>(jobs: Pick<JobHost, 'changed' | 'wake'>, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } finally {
     jobs.changed();
     jobs.wake();
   }
+}
+
+/**
+ * The numbers of files and of assets in the trash.
+ *
+ * @param session the open workspace
+ * @returns both counts
+ */
+async function readTrashSummary(session: WorkspaceSession): Promise<{ count: number; assetCount: number }> {
+  return { count: await trashCount(session), assetCount: await trashedAssetCount(session) };
 }
 
 /**

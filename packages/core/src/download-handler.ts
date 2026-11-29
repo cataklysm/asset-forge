@@ -393,7 +393,8 @@ async function placeNewFile(
   let placedIn: string | null = null;
   if (target !== null) {
     try {
-      placedIn = (await relocateFile(dependencies.session, fileId, target)).assetId;
+      // A target that went to the trash while the download ran still takes the file.
+      placedIn = (await relocateFile(dependencies.session, fileId, target, { intoTrashedAsset: true })).assetId;
     } catch (error) {
       // Best effort: the file stays in the inbox.
       logImportFailure(dependencies.session.log, 'placement', { file: fileId }, error);

@@ -124,7 +124,7 @@ export async function retryJob(session: WorkspaceSession, jobId: string): Promis
 }
 
 /**
- * Refuses a retry for a file in the trash.
+ * Refuses a retry for a file in the trash or of an asset in the trash.
  *
  * @param session the open workspace
  * @param fileId the job's file; null for a job without one
@@ -133,7 +133,8 @@ export async function retryJob(session: WorkspaceSession, jobId: string): Promis
  */
 async function refuseTrashedFile(session: WorkspaceSession, fileId: string | null): Promise<void> {
   if (fileId === null) return;
-  if ((await session.database.files.get(fileId))?.deletedAt != null) {
+  const file = await session.database.files.get(fileId);
+  if (file !== null && (file.deletedAt !== null || file.assetTrashed)) {
     throw new InvalidOperationError('The file of this job is in the trash');
   }
 }

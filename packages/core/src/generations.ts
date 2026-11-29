@@ -104,10 +104,10 @@ async function editPrompt(
  * Whether a generation may read this file.
  *
  * @param file the file
- * @returns true when it is complete, outside the trash and previewable (SVG excluded)
+ * @returns true when it is complete, outside the trash, not of an asset in the trash and previewable (SVG excluded)
  */
 function isUsableInput(file: FileRecord): boolean {
-  return file.status === 'complete' && file.deletedAt === null && isPreviewable(file.mimeType);
+  return file.status === 'complete' && file.deletedAt === null && !file.assetTrashed && isPreviewable(file.mimeType);
 }
 
 /**

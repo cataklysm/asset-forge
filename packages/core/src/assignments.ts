@@ -8,7 +8,7 @@ import type {
 import { NotFoundError } from './errors.js';
 import type { Page } from './ports/page.js';
 import type { AssignmentKey } from './ports/project-repositories.js';
-import { requireAsset } from './require-asset.js';
+import { refuseTrashedAsset, requireAsset } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 
 /**
@@ -60,13 +60,15 @@ export async function assignAsset(session: WorkspaceSession, key: AssignmentKey)
  * @param key the project and the asset
  * @param patch the fields to change
  * @returns the changed assignment
- * @throws `NotFoundError` when the asset is not assigned to the project
+ * @throws `NotFoundError` when the asset is not assigned to the project; `InvalidOperationError` for an asset in
+ *   the trash
  */
 export async function updateAssignment(
   session: WorkspaceSession,
   key: AssignmentKey,
   patch: { priority?: AssignmentPriority; intendedUse?: string; approvalStatus?: ApprovalStatus; notes?: string },
 ): Promise<ProjectAssignment> {
+  await refuseTrashedAsset(session, key.assetId);
   const now = session.now().toISOString();
   const updated = await session.database.projectAssets.update(key, { ...patch, updatedAt: now });
   if (updated === null) {
@@ -76,13 +78,15 @@ export async function updateAssignment(
 }
 
 /**
- * Removes an assignment; the asset and its files stay. A missing assignment is no error.
+ * Removes an assignment; the asset and its files stay. A missing assignment is no error; an asset in the trash
+ * refuses (`InvalidOperationError`), so its restore brings back every assignment.
  *
  * @param session the open workspace
  * @param key the project and the asset
  * @returns resolves once it is gone
  */
 export async function removeAssignment(session: WorkspaceSession, key: AssignmentKey): Promise<void> {
+  await refuseTrashedAsset(session, key.assetId);
   await session.database.projectAssets.remove(key);
 }
 
