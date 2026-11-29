@@ -6,6 +6,14 @@ export interface ImageSize {
   height: number;
 }
 
+/** A versioned visual signature of one oriented static image, independent of its encoded format. */
+export interface ImageFingerprint extends ImageSize {
+  version: 1;
+  phash: string;
+  dhash: string;
+  colorHistogram: string;
+}
+
 /** One preview to render: read `sourcePath`, write an image no larger than `longestEdge` to `targetPath`. */
 export interface PreviewJob {
   /** The image read. */

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
+export { fingerprintImage } from './image-fingerprint.js';
 import type { ImageSize, PreviewJob, PreviewResult } from './messages.js';
 
 // libvips keeps opened files locked on Windows when it caches them; the pool provides parallelism.
