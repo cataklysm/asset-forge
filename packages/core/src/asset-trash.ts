@@ -121,7 +121,7 @@ export async function purgeTrashedAsset(
 ): Promise<AssetPurgeCount> {
   const count: AssetPurgeCount = { purged: false, purgedFiles: 0, failed: 0 };
   for (const fileId of await session.database.files.listIdsOfAsset(assetId)) {
-    await purgeOneFile(session, control, fileId, count, onFailure);
+    await purgeOneFile(session, control, { assetId, fileId }, count, onFailure);
   }
   if (count.failed > 0) return count;
   count.purged = await session.database.assets.purge(assetId).then(
@@ -133,11 +133,12 @@ export async function purgeTrashedAsset(
 }
 
 /**
- * Purges one file of an asset being purged and counts the outcome.
+ * Purges one file of an asset being purged and counts the outcome. A file that no longer belongs to the asset
+ * counts as neither purged nor failed.
  *
  * @param session the open workspace
  * @param control the job control that stops running jobs of the file
- * @param fileId the attached file
+ * @param item the asset being purged and its attached file
  * @param count the counts so far, updated in place
  * @param onFailure called when the file could not be purged
  * @returns resolves once counted; never rejects
@@ -145,13 +146,13 @@ export async function purgeTrashedAsset(
 async function purgeOneFile(
   session: WorkspaceSession,
   control: JobControl,
-  fileId: string,
+  item: { assetId: string; fileId: string },
   count: AssetPurgeCount,
   onFailure: PurgeFailureReport | undefined,
 ): Promise<void> {
+  const { fileId } = item;
   try {
-    await purgeAttachedFile(session, control, fileId);
-    count.purgedFiles++;
+    if (await purgeAttachedFile(session, control, item.assetId, fileId)) count.purgedFiles++;
   } catch (error) {
     // A row that is already gone left the asset as asked.
     if (error instanceof NotFoundError) return;

@@ -1,4 +1,4 @@
-import type { Asset } from '@assetforge/contracts';
+import type { AnalysisTarget, Asset } from '@assetforge/contracts';
 import { InvalidOperationError, NotFoundError } from './errors.js';
 import type { WorkspaceSession } from './session.js';
 
@@ -46,4 +46,17 @@ export async function requireStoredAsset(session: WorkspaceSession, assetId: str
 export async function refuseTrashedAsset(session: WorkspaceSession, assetId: string): Promise<void> {
   const asset = await session.database.assets.get(assetId);
   if (asset !== null && asset.deletedAt !== null) throw new InvalidOperationError(TRASHED_ASSET_MESSAGE);
+}
+
+/**
+ * Refuses an analysis or caption target that names an asset in the trash; an unknown asset and every other kind of
+ * target pass, and count what they match.
+ *
+ * @param session the open workspace
+ * @param target the target of a preview or a start
+ * @returns resolves when the target may be counted or started
+ * @throws `InvalidOperationError` (`invalid_operation`, `TRASHED_ASSET_MESSAGE`) for an asset target in the trash
+ */
+export async function refuseTrashedTarget(session: WorkspaceSession, target: AnalysisTarget): Promise<void> {
+  if (target.kind === 'asset') await refuseTrashedAsset(session, target.assetId);
 }

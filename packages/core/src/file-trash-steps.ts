@@ -204,23 +204,36 @@ export async function purgeFile(session: WorkspaceSession, control: JobControl, 
  * Purges a file still attached to an asset being purged: the internal path of the asset purge, which the refusal
  * of single-file trash and purge for files of a trashed asset does not apply to. A failed import is removed
  * outright; a complete file is moved to the trash with the journaled trash move and then purged. A running
- * generation of the file refuses the purge before the move, so the file stays attached.
+ * generation of the file refuses the purge before the move, so the file stays attached. A file that an open move
+ * row hands to another asset is left alone there.
  *
  * @param session the open workspace
  * @param control the job control that stops running jobs of the file
+ * @param assetId the asset being purged
  * @param fileId the attached file
- * @returns resolves once the file is gone
+ * @returns true once the file is gone; false when it no longer belongs to the asset and was left alone
  * @throws InvalidOperationError for a pending file or one with a running generation; StorageUnreachableError
  */
-export async function purgeAttachedFile(session: WorkspaceSession, control: JobControl, fileId: string): Promise<void> {
+export async function purgeAttachedFile(
+  session: WorkspaceSession,
+  control: JobControl,
+  assetId: string,
+  fileId: string,
+): Promise<boolean> {
   const attached = await requireFile(session, fileId);
   refusePending(attached);
   await requireReachableStorage(session.storage);
-  if (attached.status === 'failed') return removeFailedImport(session, attached);
+  if (attached.status === 'failed') {
+    await removeFailedImport(session, attached);
+    return true;
+  }
   await refuseRunningGeneration(session, attached.id);
   const file = await afterPendingMove(session, attached);
+  // The resolved move took the file to another asset or to the inbox: it is no longer part of this purge.
+  if (file.deletedAt === null && file.assetId !== assetId) return false;
   if (file.deletedAt === null) await moveToTrash(session, control, file);
   await purgeFile(session, control, file.id);
+  return true;
 }
 
 /**

@@ -6,10 +6,13 @@ import {
   restoreAsset,
   trashAsset,
   type WorkspaceManager,
+  errorLogLine,
+  writeLine,
 } from '@assetforge/core';
 import { logPurgeFailure, touchingJobs } from './file-handlers.js';
 import type { IpcHandlers } from './ipc.js';
 import type { JobHost } from './job-host.js';
+import { mainLog } from './main-log.js';
 
 // Kept free of Electron imports. Every channel goes through `exclusive`: the use cases check before they write, and
 // the lookups read state that a running trash or merge changes.
@@ -44,7 +47,18 @@ export function createAssetTrashHandlers(
       ),
     'assets:listTrashed': (request) => manager.exclusive((session) => listTrashedAssets(session, request)),
     'assets:merge': (request) =>
-      touchingJobs(jobs, () => manager.exclusive((session) => mergeAssets(session, request))),
+      touchingJobs(jobs, () => manager.exclusive((session) => mergeAssets(session, request, logMergeFailure))),
     'assets:findByName': (request) => manager.exclusive((session) => findAssetsByName(session, request.name)),
   };
+}
+
+/**
+ * Logs one file that a merge could not move: its id and the safe description of the error, never the message,
+ * which may carry a cause or a path. Like the purge, every failure is logged.
+ *
+ * @param fileId the file that stayed with the source asset
+ * @param error why it could not be moved
+ */
+function logMergeFailure(fileId: string, error: Error): void {
+  writeLine(mainLog, errorLogLine('Merging assets left a file', { fileId }, error));
 }

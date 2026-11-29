@@ -82,4 +82,35 @@ describe('mergeAssets', () => {
       failed: 0,
     });
   });
+
+  it('reports every file that could not be moved, with its error', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+    const failing = new Error('unexpected');
+    t.db.fileMoves.begin = async () => {
+      throw failing;
+    };
+    const reports: [string, Error][] = [];
+
+    const result = await mergeAssets(t.session, { sourceId: source.id, targetId: target.id }, (fileId, error) =>
+      reports.push([fileId, error]),
+    );
+
+    expect(result).toEqual({ merged: false, moved: 0, failed: 3 });
+    const ids = await t.db.files.listIdsOfAsset(source.id);
+    expect(reports.map(([fileId]) => fileId).sort()).toEqual([...ids].sort());
+    expect(reports.every(([, error]) => error === failing)).toBe(true);
+  });
+
+  it('keeps the merge going when the report throws', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+    t.storage.failNext('move', new Error('disk busy'));
+
+    const result = await mergeAssets(t.session, { sourceId: source.id, targetId: target.id }, () => {
+      throw new Error('broken log');
+    });
+
+    expect(result).toEqual({ merged: false, moved: 2, failed: 1 });
+  });
 });

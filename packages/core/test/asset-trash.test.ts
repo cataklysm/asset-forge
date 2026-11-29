@@ -371,6 +371,23 @@ describe('purgeAsset', () => {
     const { asset } = await withAsset(t);
     await expect(purgeAsset(t.session, t.control, asset.id)).rejects.toThrow('The asset is not in the trash');
   });
+
+  it('leaves a file that an open move row hands to another live asset', async () => {
+    const t = await setup();
+    const { asset, file } = await withAsset(t);
+    const other = await newAsset(t, 'Valve');
+    // The commit of the move to `Valve` and its resolve both fail, so the row stays open.
+    t.db.fileMoves.failCommits(2);
+    await expect(relocateFile(t.session, file.id, { assetId: other.id, role: 'reference' })).rejects.toThrow();
+    expect(t.db.fileMoves.rows.has(file.id)).toBe(true);
+    await trashAsset(t.session, t.control, asset.id);
+
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+
+    const kept = t.db.files.records.get(file.id)!;
+    expect(kept).toMatchObject({ assetId: other.id, deletedAt: null });
+    expect(await t.storage.exists(kept.relativePath)).toBe(true);
+  });
 });
 
 describe('a file trashed on its own before its asset', () => {
