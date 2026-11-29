@@ -42,13 +42,11 @@ const requests = [];
 let paused = false;
 let dismissed = false;
 let revision = 1;
-const handlers = {
-  'duplicates:status': () => ({ total: 1482, indexed: 1480, pending: 0, unavailable: 2, paused, revision }),
-  'duplicates:list': () => ({
-    total: 1,
-    items: [{ id: reference.sha256, kind: 'visual', count: 3, reference, preview: [variant, copy] }],
-  }),
-  'duplicates:group': (request) => ({
+let comparisonGate = null;
+
+/** The same bounded response before and after a background read. */
+function comparisonOf(request) {
+  return {
     total: 3,
     reference,
     items: files.slice(request.offset, request.offset + request.limit).map((file) => ({
@@ -57,7 +55,27 @@ const handlers = {
       ignored: file.id === variant.id && dismissed,
       ignoredReferenceId: file.id === variant.id && dismissed ? reference.id : null,
     })),
+  };
+}
+
+/** Records real IPC calls and supports deferred background answers. */
+async function answerRequest(channel, handler, request) {
+  requests.push({ channel, request });
+  return { ok: true, value: await handler(request) };
+}
+const handlers = {
+  'duplicates:status': () => ({ total: 1482, indexed: 1480, pending: 0, unavailable: 2, paused, revision }),
+  'duplicates:list': () => ({
+    total: 1,
+    items: [{ id: reference.sha256, kind: 'visual', count: 3, reference, preview: [variant, copy] }],
   }),
+  'duplicates:group': (request) => {
+    if (comparisonGate && request.limit === 50) {
+      comparisonGate.used = true;
+      return comparisonGate.promise;
+    }
+    return comparisonOf(request);
+  },
   'duplicates:setPaused': (request) => {
     paused = request.paused;
     return {};
@@ -86,10 +104,7 @@ app
         ),
     );
     for (const [channel, handler] of Object.entries(handlers))
-      ipcMain.handle(channel, (_event, request) => {
-        requests.push({ channel, request });
-        return { ok: true, value: handler(request) };
-      });
+      ipcMain.handle(channel, (_event, request) => answerRequest(channel, handler, request));
     const window = new BrowserWindow({
       width: 1440,
       height: 900,
@@ -153,6 +168,18 @@ app
         true,
       );
       await screenshot('duplicates-1440.png');
+      assert.equal(
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).some(button=>button.textContent.trim()==='Refresh')`,
+        ),
+        false,
+      );
+      await evaluate(`(() => {
+        const selected=Array.from(document.querySelectorAll('input')).find(input=>input.getAttribute('aria-label')===${JSON.stringify('Select ' + reference.originalName)});
+        selected.click();window.savedDuplicateCheckbox=selected;
+        window.savedDuplicateScroll=document.querySelector('section[aria-label="Duplicate comparison"] .overflow-y-auto');
+        window.savedDuplicateScroll.scrollTop=60;window.savedDuplicateScrollTop=window.savedDuplicateScroll.scrollTop;
+      })()`);
       await click('View Forest study — original.png');
       await wait(`document.querySelector('dialog[open] img')`);
       await screenshot('duplicate-viewer-1440.png');
@@ -161,7 +188,55 @@ app
       );
       await wait(`document.querySelector('dialog[open] header').textContent.includes('2 / 3')`);
       await wait(`document.querySelector('dialog[open] header').textContent.includes('web.jpg')`);
+      await click('100%');
+      await wait(
+        `Array.from(document.querySelectorAll('dialog[open] button')).some(button=>button.textContent.trim()==='100%'&&button.getAttribute('aria-pressed')==='true')`,
+      );
+      await evaluate(
+        `window.savedDuplicateDialog=document.querySelector('dialog[open]');window.savedDuplicateImage=window.savedDuplicateDialog.querySelector('img');true`,
+      );
+      const imageReads = requests.filter((request) => request.channel === 'files:list').length;
+      let releaseComparison;
+      comparisonGate = {
+        used: false,
+        promise: new Promise((resolve) => {
+          releaseComparison = resolve;
+        }),
+      };
+      revision++;
+      const refreshDeadline = Date.now() + 10000;
+      while (!comparisonGate.used && Date.now() < refreshDeadline)
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      assert.ok(comparisonGate.used, 'An actual background detail read is required');
+      assert.equal(
+        await evaluate(
+          `window.savedDuplicateDialog===document.querySelector('dialog[open]')&&window.savedDuplicateImage.isConnected`,
+        ),
+        true,
+      );
+      assert.equal(
+        await evaluate(
+          `Array.from(window.savedDuplicateDialog.querySelectorAll('button')).some(button=>button.textContent.trim()==='100%'&&button.getAttribute('aria-pressed')==='true')`,
+        ),
+        true,
+      );
+      comparisonGate = null;
+      releaseComparison(comparisonOf({ offset: 0, limit: 50 }));
+      await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+      assert.equal(
+        await evaluate(
+          `window.savedDuplicateDialog===document.querySelector('dialog[open]')&&window.savedDuplicateImage.isConnected`,
+        ),
+        true,
+      );
+      assert.equal(requests.filter((request) => request.channel === 'files:list').length, imageReads);
       await click('Close viewer');
+      assert.equal(
+        await evaluate(
+          `window.savedDuplicateCheckbox.isConnected&&window.savedDuplicateCheckbox.checked&&window.savedDuplicateScroll.scrollTop===window.savedDuplicateScrollTop`,
+        ),
+        true,
+      );
       await click('Pause indexing');
       await wait(`document.body.textContent.includes('Image indexing paused')`);
       assert.ok(requests.some((request) => request.channel === 'duplicates:setPaused' && request.request.paused));
@@ -198,7 +273,7 @@ app
           .every((request) => request.request.limit <= 50),
       );
       console.log(
-        'Native duplicate UI: group comparison, zoom stage, arrow navigation, pause, dismissal and bounded layout passed',
+        'Native duplicate UI: background refresh preserves mounted cards, selection, scroll, viewer and zoom; navigation, pause, dismissal and bounded layout passed',
       );
     } finally {
       window.destroy();

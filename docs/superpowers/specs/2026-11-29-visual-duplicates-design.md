@@ -43,6 +43,11 @@ retry of unavailable fingerprints explicitly rather than continuously decoding b
 the existing zoom/detail viewer. Existing file trash operations handle explicit selected files; nothing starts
 selected for deletion. Refresh results after changes and recover selection when a group no longer exists.
 
+Counter updates and bounded result reads happen in the background. Keep successful cards and the open viewer
+mounted while rereading the same query, including during transient errors. Preserve selection, focus, scroll
+and zoom; coalesce rapid revisions into one follow-up read. Retry failed reads automatically without requiring
+a page refresh button. An open viewer retains its original browsing context as the live catalog changes.
+
 Keep all lists and group members paginated. Use existing design tokens, labels, dialogs and viewer components.
 UI text is English. No unexplained percentage probability is derived from a Hamming distance.
 

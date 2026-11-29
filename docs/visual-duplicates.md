@@ -3,6 +3,11 @@
 Open **Duplicates** in the workspace navigation, or **Find duplicates** in an asset. An asset filter limits the
 groups shown while keeping their matching files in other assets visible.
 
+Index counters update automatically. Changed result pages are read in the background while the current cards,
+selection, scroll position and viewer remain mounted. No manual Refresh button is required. Overlapping
+updates are combined into one follow-up read; temporary read failures keep the last successful results and
+retry automatically. Pause/Resume refreshes the counters immediately without rebuilding the comparison.
+
 Choose a group on the left to compare its files on the right. Each card shows resolution, file size, format
 and asset location. **All matches**, **Identical files** and **Visual variants** separate byte-identical copies
 from visually matching images. Strict, Balanced and Broad adjust the candidate thresholds.

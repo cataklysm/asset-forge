@@ -71,3 +71,24 @@ preserved the implementation unchanged. Only the documentation's integration sta
 On main, reran typechecking and 128 targeted tests: 11 core, 66 media, five persistence and 46 desktop tests.
 The production dependency audit again reported zero vulnerabilities. Formatting, lint and the staged diff
 were checked before the merge commit. The existing untracked root concept document was preserved unchanged.
+
+## Background refresh correction — 2026-11-29
+
+The initial hook cleared detail data at each index revision, unmounting the comparison and viewer before the
+next response. It also queued overlapping reads and unnecessarily reloaded the catalog after a pause. This
+was a client data-lifecycle error; the UI did not need to clear its successful data to update counters.
+
+- RED `3453c7e`: six executed renderer tests reproduced the Refresh button, detached cards/viewer, overlapping
+  reads, lost comparison after failure and unnecessary catalog reads after pausing.
+- GREEN `4ac71f3`: the same six tests plus the two existing screen tests passed. A query-owned reader retains
+  successful bounded values, coalesces invalidations, ignores obsolete responses and retries failed reads.
+  Status polling is independent; pause/resume requests fresh counters. The manual Refresh button was removed.
+- Added two regressions for an initially failed read and changing selection during a slow response.
+- All renderer tests: 1,397 passed across 87 files. Targeted screen/shell/IPC run: 53 passed. Typechecking passed.
+- Native Electron smoke holds a background detail response open and checks the actual DOM identities of
+  cards, selection, scroll container, dialog and image. It confirms the current image and 100% zoom survive
+  without another file hydration request. The existing navigation, pause and viewport checks also passed.
+- Isolated Electron build passed; stable output and owner data were not used for the native test.
+
+The coverage instrumentation boundary above still applies; no numeric coverage claim is inferred from these
+behavioral tests. No backend schema, IPC contract or matching algorithm changed in this correction.

@@ -163,3 +163,45 @@ it('updates pause status immediately without re-reading the catalog and stops po
   await advance(6000);
   expect(api.calls).toHaveLength(count);
 });
+
+it('retries an initially failed catalog read without a refresh button or a new revision', async () => {
+  const { api } = refreshFixture();
+  let reads = 0;
+  api.set('duplicates:list', () => {
+    if (++reads === 1) throw fakeError('internal_error', 'temporary failure');
+    return groups;
+  });
+  render(<DuplicatesScreen onOpenAsset={() => {}} />);
+  await advance();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  await advance(2000);
+  expect(reads).toBe(2);
+  expect(screen.getByRole('button', { name: 'Review Original.png' })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('ignores the previous selection response when a different group is selected during a slow read', async () => {
+  const { api } = refreshFixture();
+  const pending = deferred<DuplicateDetail>();
+  api.set('duplicates:list', () => ({
+    total: 2,
+    items: [
+      ...groups.items,
+      { id: variant.sha256, kind: 'visual', count: 2, reference: variant, preview: [reference] },
+    ],
+  }));
+  api.set('duplicates:group', (request) =>
+    request.id === reference.sha256
+      ? pending.promise
+      : { ...details, reference: variant, items: [...details.items].reverse() },
+  );
+  render(<DuplicatesScreen onOpenAsset={() => {}} />);
+  await advance();
+  await openGroup();
+  fireEvent.click(screen.getByRole('button', { name: 'Review Smaller.jpg' }));
+  await advance();
+  pending.resolve(details);
+  await advance();
+  expect(screen.getAllByRole('article')[0]?.textContent).toContain('Smaller.jpg');
+  expect(screen.getByRole('button', { name: 'Review Smaller.jpg' }).getAttribute('aria-pressed')).toBe('true');
+});
