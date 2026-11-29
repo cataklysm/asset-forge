@@ -3,7 +3,7 @@ import { foldSearchWord, PREVIEWABLE_MIME_TYPES, searchWords, type FileQuery } f
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { hasAssetTag } from './asset-filters.js';
-import { fileAssetNotTrashed } from './asset-live.js';
+import { fileAssetNotTrashed, trashedAssetIds } from './asset-live.js';
 import { matchingAssetIds } from './asset-search.js';
 import { qualified } from './qualified.js';
 import { file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
@@ -51,8 +51,11 @@ function scopeMatches(scope: FileScope) {
     case 'trash':
       return trashed();
     case 'trashedAsset':
-      // Listed by a later task; until then the scope matches nothing.
-      return sql`0 = 1`;
+      return and(
+        eq(file.assetId, scope.assetId),
+        isNull(file.deletedAt),
+        sql`${qualified(file, file.assetId)} in ${trashedAssetIds()}`,
+      );
   }
 }
 
