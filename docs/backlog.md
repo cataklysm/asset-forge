@@ -412,6 +412,7 @@ Leftovers:
 - `pickExportDirectory` remembers the directory when it is picked, not when an export starts; the memory file name is inlined in `index.ts`.
 - `JobCells.tsx`: the failure of `Show in folder` is never cleared by a later success on the same row; a dead `onFolderFailure` guard and index-based asserts in its tests.
 - Training sets screen: weak no-explanatory-text test, a navigation entry on an open set and an unkeyed `ExportRunning`.
+- `createPartial` and `removeFromPartial` in `export-folder.ts` still pass plain target errors on, so a failure there in the preflight ends as `internal_error` rather than `export_location_unreachable`.
 - Export flow tests: the pause-gate test does not count attempts, `shell.test` uses a `.then` chain, the `index.ts` import order, an `inbox.test` flake; `AnalysisServiceOptions` carries host concerns.
 
 Manual checks (not covered by any automated check):
