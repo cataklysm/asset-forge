@@ -873,6 +873,7 @@ it('a project filter naming a deleted project shows a fallback name and stays re
   render(<Harness initial={{ ...INITIAL, filters: { ...NO_FILTERS, projectId: 'gone' } }} />);
   const remove = await screen.findByRole('button', { name: 'Remove project Deleted project' });
   expect(screen.getByText('Deleted project')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
   await userEvent.setup().click(remove);
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0 }));
   expect(screen.getByRole('combobox', { name: 'Project' })).toBeTruthy();

@@ -286,3 +286,94 @@ it('a failure of the whole call shows its message and keeps the selection', asyn
   expect(await screen.findByText('No workspace is open')).toBeTruthy();
   expect(screen.getByText('3 selected')).toBeTruthy();
 });
+
+it('Meta+click toggles and Escape clears a selection', async () => {
+  const user = userEvent.setup();
+  install({ 'assets:list': listOf(many(4)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  await user.click(itemOf('Asset 0'));
+  await user.keyboard('{Meta>}');
+  await user.click(itemOf('Asset 2'));
+  await user.keyboard('{/Meta}');
+  expect(screen.getByText('2 selected')).toBeTruthy();
+  await user.keyboard('{Meta>}');
+  await user.click(itemOf('Asset 2'));
+  await user.keyboard('{/Meta}');
+  expect(isSelected('Asset 2')).toBe(false);
+  await user.keyboard('{Meta>}');
+  await user.click(itemOf('Asset 3'));
+  await user.keyboard('{/Meta}');
+  itemOf('Asset 3').focus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByText(/ selected$/)).toBeNull();
+  expect(isSelected('Asset 0') || isSelected('Asset 3')).toBe(false);
+});
+
+it('the Delete key does nothing in a text field or from inside an item', async () => {
+  const api = install({ 'assets:list': listOf(many(2)), 'assets:trashMany': TRASH_OK });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search assets' }), { key: 'Delete' });
+  const inner = within(itemOf('Asset 0')).getByText('Asset 0');
+  fireEvent.keyDown(inner, { key: 'Delete' });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(trashed(api)).toEqual([]);
+});
+
+it('a press that never becomes a click does not mute the next keyboard focus', async () => {
+  install({ 'assets:list': listOf(many(3)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  fireEvent.mouseDown(itemOf('Asset 0'));
+  fireEvent.mouseUp(document.body);
+  itemOf('Asset 2').focus();
+  await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
+});
+
+it('selected records are refreshed against reloaded pages', async () => {
+  const user = userEvent.setup();
+  const items = many(3);
+  const states: AssetListState[] = [];
+  let renamed = false;
+  install({
+    'assets:list': (request: ListRequest) => {
+      const list = renamed ? items.map((item, i) => (i === 1 ? { ...item, name: 'Renamed' } : item)) : items;
+      return listOf(list)(request);
+    },
+  });
+  render(<Harness onState={(state) => states.push(state)} />);
+  await screen.findByText('Asset 0');
+  await user.click(itemOf('Asset 1'));
+  renamed = true;
+  await user.type(screen.getByRole('searchbox', { name: 'Search assets' }), 'a');
+  await waitFor(() => expect(states.at(-1)?.selection.selected.get(items[1]!.id)?.name).toBe('Renamed'));
+});
+
+it('Ctrl+A that settles while the list is still loading selects once the list is ready', async () => {
+  const user = userEvent.setup();
+  install({ 'assets:list': listOf(many(130)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  await user.click(itemOf('Asset 0'));
+  await user.keyboard('{Control>}a{/Control}');
+  await user.keyboard('{Control>}a{/Control}');
+  await waitFor(() => expect(screen.getByText('130 selected')).toBeTruthy());
+});
+
+it('the Delete key works from a table row', async () => {
+  window.localStorage.setItem('assetforge.assets.view', 'table');
+  try {
+    const items = many(3);
+    const api = install({ 'assets:list': listOf(items), 'assets:trashMany': TRASH_OK });
+    render(<Harness />);
+    await screen.findByText('Asset 0');
+    itemOf('Asset 1').focus();
+    await userEvent.setup().keyboard('{Delete}');
+    await waitFor(() => expect(trashed(api)).toEqual([[items[1]!.id]]));
+  } finally {
+    window.localStorage.clear();
+  }
+});

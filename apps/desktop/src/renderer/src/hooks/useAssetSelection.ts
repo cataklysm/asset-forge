@@ -96,7 +96,7 @@ export function useAssetSelection(dependencies: AssetSelectionDependencies): Ass
   const [selectAllRequest, setSelectAllRequest] = useState(0);
   const shown = shownSelection(dependencies.state.selection, dependencies.selectedAsset);
 
-  useSelectionUpkeep(latest, selectAllRequest);
+  useSelectionUpkeep(latest, selectAllRequest, dependencies.paged.pending);
 
   return {
     selection: shown,
@@ -115,6 +115,14 @@ export function useAssetSelection(dependencies: AssetSelectionDependencies): Ass
     },
     onPointerDown: () => {
       pointer.current = true;
+      // A press that never becomes a click (dragged off the tile) must not mute the next keyboard focus.
+      document.addEventListener(
+        'mouseup',
+        () => {
+          pointer.current = false;
+        },
+        { once: true },
+      );
     },
     onSelectAll: () => startSelectAll(latest, () => setSelectAllRequest((count) => count + 1)),
     onClear: () => {
@@ -205,8 +213,13 @@ function startSelectAll(latest: { current: AssetSelectionDependencies }, settled
  *
  * @param latest the latest dependencies
  * @param selectAllRequest counts the Ctrl+A requests whose pages have settled
+ * @param pending whether the list is loading; a request waits for it to end
  */
-function useSelectionUpkeep(latest: { current: AssetSelectionDependencies }, selectAllRequest: number): void {
+function useSelectionUpkeep(
+  latest: { current: AssetSelectionDependencies },
+  selectAllRequest: number,
+  pending: boolean,
+): void {
   const { filterKey, paged } = latest.current;
   const lastFilterKey = useRef(filterKey);
   useEffect(() => {
@@ -224,12 +237,15 @@ function useSelectionUpkeep(latest: { current: AssetSelectionDependencies }, sel
     if (fresh.length > 0) commit(latest, refreshSelected(state.selection, fresh), state.selectedId);
   }, [paged.state, latest]);
 
+  const handled = useRef(0);
   useEffect(() => {
-    if (selectAllRequest === 0) return;
+    if (selectAllRequest === handled.current) return;
     const { paged: current } = latest.current;
+    // A list still loading answers the request once it has settled.
     if (current.pending || current.state.total === null) return;
+    handled.current = selectAllRequest;
     // A page that failed again keeps its Retry slot, and the selection stays as it was.
     if (failedSelectablePages(current.state).length > 0) return;
     commit(latest, selectAll(selectableFiles(current.state, current.state.total)), latest.current.state.selectedId);
-  }, [selectAllRequest, latest]);
+  }, [selectAllRequest, pending, latest]);
 }
