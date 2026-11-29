@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FileRecord, TrashedAsset } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CountProgressView } from '../components/CountProgressView';
 import { FileBrowser } from '../components/FileBrowser';
 import { FileDetailDialog } from '../components/FileDetailDialog';
 import { Page } from '../components/Page';
@@ -13,14 +14,14 @@ import { batchResult, ResultStrip, type BatchResult } from '../components/Result
 import { SelectionBar } from '../components/SelectionBar';
 import { runExclusive } from '../exclusive';
 import { fileMenuItems } from '../file-actions';
-import { useTrashEmptying } from '../file-delete-context';
 import { useFileDialog } from '../hooks/useFileDialog';
 import { useKeptScrollOffset } from '../hooks/useKeptScrollOffset';
 import { useLoad } from '../hooks/useLoad';
 import type { ViewPosition } from '../hooks/useVirtualRows';
 import {
+  CANCEL_EMPTY_TITLE,
   EMPTY_TRASH_LABEL,
-  EMPTY_TRASH_RUNNING_TITLE,
+  EMPTYING_TRASH_LABEL,
   EMPTY_TRASH_TITLE,
   emptyTrashTitle,
   PURGE_LABEL,
@@ -41,6 +42,7 @@ import { renameInRecord, renameInSelection } from '../tag-rename';
 import { useRenamed, useTags } from '../tags-context';
 import { runFileBatch, throwFirst } from '../trash-actions';
 import { useTrash } from '../trash-context';
+import { useTrashEmptied, useTrashEmptying } from '../trash-empty-context';
 import { ALERT, BUTTON } from '../ui';
 
 export type { TrashListState } from '../list-state';
@@ -80,14 +82,14 @@ function confirmTitle(pending: Pending, files: number, assets: number, projects:
 }
 
 /**
- * Calls `reload` once a background empty of the trash ended.
+ * Calls `ended` once a background empty of the trash ended.
  *
  * @param emptying whether an empty is queued or running
- * @param reload reads the lists and the counts again
+ * @param ended called after the end
  */
-function useReloadAfterEmpty(emptying: boolean, reload: () => void): void {
-  const latest = useRef(reload);
-  latest.current = reload;
+function useEmptyEnded(emptying: boolean, ended: () => void): void {
+  const latest = useRef(ended);
+  latest.current = ended;
   const was = useRef(emptying);
   useEffect(() => {
     if (was.current && !emptying) latest.current();
@@ -127,10 +129,9 @@ export function TrashScreen({ state, onStateChange }: Props) {
   const detail = useFileDialog(containerRef);
   const trash = useTrash();
   const emptying = useTrashEmptying();
-  useReloadAfterEmpty(emptying.emptying, () => {
-    setSelection(NO_SELECTION);
-    setReloadToken((token) => token + 1);
-  });
+  // A running empty reads the lists again in place while it deletes; its end drops the selection.
+  useTrashEmptied(() => setReloadToken((token) => token + 1));
+  useEmptyEnded(emptying.progress !== null, () => setSelection(NO_SELECTION));
   // Synchronous guard: a second activation before the re-render must not send a second request.
   const acting = useRef(false);
 
@@ -265,21 +266,28 @@ export function TrashScreen({ state, onStateChange }: Props) {
       count={total}
       countTitle="Files in the trash"
       actions={
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={
-            total === null ||
-            (total === 0 && assetTotal === 0 && projectTotal === 0) ||
-            busy ||
-            emptying.emptying ||
-            openAsset !== null
-          }
-          title={emptying.emptying ? EMPTY_TRASH_RUNNING_TITLE : EMPTY_TRASH_TITLE}
-          onClick={() => setPending({ kind: 'empty' })}
-        >
-          {EMPTY_TRASH_LABEL}
-        </button>
+        emptying.progress !== null ? (
+          <CountProgressView
+            done={emptying.progress.done}
+            total={emptying.progress.total}
+            cancelling={emptying.progress.cancelling}
+            onCancel={emptying.cancel}
+            label={EMPTYING_TRASH_LABEL}
+            cancelTitle={CANCEL_EMPTY_TITLE}
+          />
+        ) : (
+          <button
+            type="button"
+            className={BUTTON}
+            disabled={
+              total === null || (total === 0 && assetTotal === 0 && projectTotal === 0) || busy || openAsset !== null
+            }
+            title={EMPTY_TRASH_TITLE}
+            onClick={() => setPending({ kind: 'empty' })}
+          >
+            {EMPTY_TRASH_LABEL}
+          </button>
+        )
       }
     >
       <div ref={containerRef} className="flex min-h-0 flex-1 flex-col gap-3">

@@ -123,10 +123,10 @@ it('the Trash screen has three tabs with counts and a Projects tab that lists th
 
 it('Empty trash names the three counts in its confirmation', async () => {
   const user = userEvent.setup();
-  const api = install([trashedProject()], {
+  const project = trashedProject();
+  const api = install([project], {
     'trash:summary': () => ({ count: 3, assetCount: 2, projectCount: 1 }),
     'files:list': () => pageOf([], 3),
-    'trash:empty': () => ({ purged: 6, failed: 0 }),
   });
   render(<Screen />);
   const empty = (await screen.findByRole('button', { name: 'Empty trash' })) as HTMLButtonElement;
@@ -134,7 +134,7 @@ it('Empty trash names the three counts in its confirmation', async () => {
   await user.click(empty);
   const dialog = await screen.findByRole('dialog', { name: 'Delete 3 files, 2 assets and 1 project permanently?' });
   await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
-  await waitFor(() => expect(callsOf(api, 'trash:empty').length).toBe(1));
+  await waitFor(() => expect(callsOf(api, 'projects:purge')).toEqual([{ projectId: project.id }]));
 });
 
 it('Empty trash is enabled with only a project in the trash', async () => {

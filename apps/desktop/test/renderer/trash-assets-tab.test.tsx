@@ -59,7 +59,10 @@ it('Empty trash with files and assets in the trash names both counts in its conf
   const user = userEvent.setup();
   const api = install(
     { count: 3, assetCount: 2, projectCount: 0 },
-    { 'trash:empty': () => ({ purged: 5, failed: 0 }) },
+    {
+      'assets:purge': () => ({ purged: true, failed: 0, cancelled: false }),
+      'projects:listTrashed': () => pageOf([], 0),
+    },
   );
   render(<Harness />);
   const empty = (await screen.findByRole('button', { name: 'Empty trash' })) as HTMLButtonElement;
@@ -67,7 +70,7 @@ it('Empty trash with files and assets in the trash names both counts in its conf
   await user.click(empty);
   const dialog = await screen.findByRole('dialog', { name: 'Delete 3 files and 2 assets permanently?' });
   await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
-  await waitFor(() => expect(api.calls.some((c) => c.channel === 'trash:empty')).toBe(true));
+  await waitFor(() => expect(api.calls.some((c) => c.channel === 'assets:purge')).toBe(true));
 });
 
 it('Empty trash is enabled when only assets are in the trash', async () => {
