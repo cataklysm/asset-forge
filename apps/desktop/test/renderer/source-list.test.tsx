@@ -20,6 +20,7 @@ function setup(p: Partial<Parameters<typeof SourceList>[0]> = {}) {
     onAdd: vi.fn(async () => {}),
     onRemove: vi.fn(async () => {}),
     onOpen: vi.fn(async () => {}),
+    onImport: vi.fn(),
     ...p,
   };
   render(<SourceList {...props} />);
@@ -48,6 +49,16 @@ it('a click on a source calls onOpen with its ID', async () => {
   const { user, props } = setup({ sources });
   await user.click(screen.getByRole('link', { name: 'https://example.org/b' }));
   expect(props.onOpen).toHaveBeenCalledExactlyOnceWith(sources[1]!.id);
+});
+
+it('opens site import for the chosen source URL without opening the external browser', async () => {
+  const sources = [source('https://example.org/a'), source('https://example.org/b')];
+  const { user, props } = setup({ sources });
+  const button = within(row(sources[1]!.url)).getByRole('button', { name: 'Import from site' });
+  expect(button.getAttribute('title')).toBe('Import from site');
+  await user.click(button);
+  expect(props.onImport).toHaveBeenCalledExactlyOnceWith(sources[1]!.url);
+  expect(props.onOpen).not.toHaveBeenCalled();
 });
 
 it('remove calls onRemove with the ID; copy writes the URL to the clipboard', async () => {
@@ -168,6 +179,10 @@ it('disabled disables the input and the remove buttons, not open and copy', asyn
   const { user, props } = setup({ sources, disabled: true });
   expect(input().disabled).toBe(true);
   const r = row('https://example.org/a');
+  const download = within(r).getByRole('button', { name: 'Import from site' }) as HTMLButtonElement;
+  expect(download.disabled).toBe(true);
+  await user.click(download);
+  expect(props.onImport).not.toHaveBeenCalled();
   expect((within(r).getByRole('button', { name: 'Remove source' }) as HTMLButtonElement).disabled).toBe(true);
   expect((within(r).getByRole('button', { name: 'Copy URL' }) as HTMLButtonElement).disabled).toBe(false);
   const link = within(r).getByRole('link', { name: 'https://example.org/a' });

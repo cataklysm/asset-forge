@@ -1976,6 +1976,53 @@ it('Import from URLs follows Import files and targets the asset with the selecte
   ]);
 });
 
+it('a source opens the prefilled website dialog and queues into the asset with the chosen role', async () => {
+  const user = userEvent.setup();
+  const source = sourceOf('https://gallery.example.com/oak?view=all');
+  const asset = assetDetail({ sources: [source] });
+  const profile = {
+    id: nextId(),
+    name: 'Gallery profile',
+    site: 'example.com',
+    thumbnails: '//a/@href',
+    pagination: '',
+    file: '',
+    kinds: ['image' as const],
+    minBytes: 0,
+    urlContains: '',
+    maxPages: 20,
+    maxFiles: 1000,
+  };
+  const api = install(asset, {
+    'sites:list': () => ({ profiles: [{ ...profile, id: nextId(), site: 'other.example' }, profile] }),
+    'sites:listCrawls': () => ({ items: [], total: 0 }),
+    'sites:enqueueCrawl': () => ({ crawlId: nextId() }),
+  });
+  render(<Harness id={asset.id} />);
+  await user.selectOptions(await importRoleField(user), 'concept');
+  await user.click(screen.getByRole('button', { name: 'Import' }));
+  const sources = screen.getByRole('group', { name: 'Sources' });
+  await user.click(within(sources).getByRole('button', { name: 'Import from site' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Import from site' });
+  await waitFor(() =>
+    expect((within(dialog).getByRole('combobox', { name: 'Profile' }) as HTMLSelectElement).value).toBe(profile.id),
+  );
+  expect((within(dialog).getByRole('textbox', { name: 'Gallery URLs' }) as HTMLTextAreaElement).value).toBe(source.url);
+  expect(within(dialog).getByText(asset.name)).toBeTruthy();
+  expect(callsOf(api, 'sites:enqueueCrawl')).toEqual([]);
+  expect(callsOf(api, 'assets:openSource')).toEqual([]);
+  await user.click(within(dialog).getByRole('button', { name: 'Queue extraction' }));
+  await waitFor(() =>
+    expect(callsOf(api, 'sites:enqueueCrawl')).toEqual([
+      { profileId: profile.id, url: source.url, target: { assetId: asset.id, role: 'concept' } },
+    ]),
+  );
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+  await chooseImport(user, 'Import from site');
+  const fresh = await screen.findByRole('dialog', { name: 'Import from site' });
+  expect((within(fresh).getByRole('textbox', { name: 'Gallery URLs' }) as HTMLTextAreaElement).value).toBe('');
+});
+
 it('Import from site follows Import from URLs, targets the asset with the selected role and reads the asset again', async () => {
   const user = userEvent.setup();
   const asset = assetDetail();

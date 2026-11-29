@@ -33,7 +33,11 @@ function profileOf(patch: Partial<SiteProfile> = {}): SiteProfile {
   };
 }
 
-function setup(seed: SiteProfile[] = [], extra: FakeHandlers = {}) {
+function setup(
+  seed: SiteProfile[] = [],
+  extra: FakeHandlers = {},
+  initial: { initialUrl?: string; initialProfileId?: string } = {},
+) {
   const state = { profiles: structuredClone(seed) };
   const api = installFakeApi({
     'sites:list': () => ({ profiles: structuredClone(state.profiles) }),
@@ -63,7 +67,7 @@ function setup(seed: SiteProfile[] = [], extra: FakeHandlers = {}) {
   const onClose = vi.fn();
   render(
     <JobsProvider>
-      <SiteImportDialog target={null} onClose={onClose} />
+      <SiteImportDialog target={null} onClose={onClose} {...initial} />
     </JobsProvider>,
   );
   return { api, state, onClose, user: userEvent.setup() };
@@ -73,6 +77,50 @@ const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLInp
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const requests = (api: ReturnType<typeof setup>['api'], channel: string) =>
   api.calls.filter((entry) => entry.channel === channel).map((entry) => entry.request);
+
+it('prefills a source URL and selects its most specific matching saved profile', async () => {
+  const unrelated = profileOf({ name: 'Other site', site: 'other.example' });
+  const parent = profileOf({ name: 'Parent site', site: 'example.com' });
+  const matching = profileOf({ name: 'Gallery site', site: 'gallery.example.com' });
+  const url = 'https://gallery.example.com/album?sort=old#photos';
+  const { api, user } = setup([unrelated, parent, matching], {}, { initialUrl: url });
+  await waitFor(() => expect(field('Name').value).toBe(matching.name));
+  expect(field('Gallery URLs').value).toBe(url);
+  expect((screen.getByRole('combobox', { name: 'Profile' }) as HTMLSelectElement).value).toBe(matching.id);
+  expect(button('Queue extraction').disabled).toBe(false);
+  expect(requests(api, 'sites:enqueueCrawl')).toEqual([]);
+  await user.clear(field('Gallery URLs'));
+  await user.type(field('Gallery URLs'), 'https://gallery.example.com/another');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), parent.id);
+  expect(field('Gallery URLs').value).toBe('https://gallery.example.com/another');
+});
+
+it.each([{ profiles: [] }, { profiles: [profileOf({ site: 'other.example' })] }])(
+  'starts a new profile with the source address when no saved profile matches ($profiles.length saved)',
+  async ({ profiles }) => {
+    const url = 'https://unknown.example/album';
+    const { api } = setup(profiles, {}, { initialUrl: url });
+    await waitFor(() => expect(field('Site address').value).toBe(url));
+    expect(field('Name').value).toBe('');
+    expect(field('Gallery URLs').value).toBe(url);
+    expect(button('Queue extraction').disabled).toBe(true);
+    expect(requests(api, 'sites:enqueueCrawl')).toEqual([]);
+  },
+);
+
+it('keeps an explicitly requested profile ahead of source URL matching', async () => {
+  const selected = profileOf({ name: 'Selected profile' });
+  const matching = profileOf({ name: 'Specific profile', site: 'gallery.example.com' });
+  setup(
+    [selected, matching],
+    {},
+    {
+      initialUrl: 'https://gallery.example.com/album',
+      initialProfileId: selected.id,
+    },
+  );
+  await waitFor(() => expect(field('Name').value).toBe(selected.name));
+});
 
 it('edits independent click rules and saves them with the profile', async () => {
   const { api, user } = setup([profileOf({ file: '//video/source' })]);
