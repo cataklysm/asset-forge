@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssetDetail } from '@assetforge/contracts';
 import { MOCK_MODEL, startMockProvider, type MockProvider } from '../../../docker/mock-provider/server.mjs';
 import { createHarness, type Harness } from './analysis-harness.js';
@@ -224,7 +224,11 @@ describe('asset trash and merge acceptance', () => {
     expect(merged.detail.coverIsChosen).toBe(false);
     expect(merged.detail.coverFileId).toBe(concept);
     expect(merged.detail.tags.map((tag) => tag.name).sort()).toEqual(['granite', 'shared']);
-    expect(merged.detail.sources.map((source) => source.url)).toEqual([COMMON_URL, ROCK_URL, STONE_URL]);
+    // Sources added in the same millisecond are ordered by id, so the union is compared as a set; the shared source
+    // keeps the earlier of the two dates, the source's.
+    expect(merged.detail.sources.map((source) => source.url).sort()).toEqual([COMMON_URL, ROCK_URL, STONE_URL]);
+    const commonOf = (snapshot: AssetSnapshot) => snapshot.detail.sources.find((source) => source.url === COMMON_URL);
+    expect(commonOf(merged)!.createdAt).toBe(commonOf(before)!.createdAt);
     const roles = (merged.files as { id: string; role: string }[]).map((item) => [item.id, item.role]);
     expect(Object.fromEntries(roles)).toEqual({
       [concept]: 'concept',
@@ -265,6 +269,42 @@ describe('asset trash and merge acceptance', () => {
     expect(rawRows(h, workspaceId, 'select name from tag')).toEqual([]);
     expect(existsSync(join(root, 'assets', stone))).toBe(false);
     expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+  });
+
+  it('logs a file a merge could not move by id and error only, keeps the source and continues on the next run', async () => {
+    const rock = await createAsset('Rock');
+    const stone = await createAsset('Stone');
+    const left = await h.importPng({
+      name: 'a.png',
+      width: 8,
+      height: 8,
+      target: { assetId: rock, role: 'reference' },
+    });
+    await h.importPng({ name: 'b.png', width: 8, height: 8, shade: 40, target: { assetId: rock, role: 'concept' } });
+    const session = await h.manager.read(async (opened) => opened);
+    const leftPath = (await session.database.files.get(left))!.relativePath;
+    const move = session.storage.move.bind(session.storage);
+    vi.spyOn(session.storage, 'move').mockImplementation(async (from, to) => {
+      if (from === leftPath) throw new Error(`disk failure at ${root}`);
+      return move(from, to);
+    });
+    h.logs.length = 0;
+    expect(await h.ok('assets:merge', { sourceId: rock, targetId: stone })).toEqual({
+      merged: false,
+      moved: 1,
+      failed: 1,
+    });
+    // Neither the cause's message nor the path reaches the log.
+    expect(h.logs).toEqual([
+      `Merging assets left a file: fileId=${left} error=InvalidOperationError code=invalid_operation cause=(Error)`,
+    ]);
+    vi.restoreAllMocks();
+    await reopen();
+    expect(await h.ok('assets:merge', { sourceId: rock, targetId: stone })).toEqual({
+      merged: true,
+      moved: 1,
+      failed: 0,
+    });
   });
 
   it('empties a trash that holds only assets and counts their files and the assets', async () => {

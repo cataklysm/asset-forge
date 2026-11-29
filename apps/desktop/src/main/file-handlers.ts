@@ -77,7 +77,7 @@ export interface FileHandlerDependencies {
  */
 export function logPurgeFailure(fileId: string, error: Error): void {
   const code = error instanceof AssetForgeError ? error.code : 'internal_error';
-  writeLine(mainLog, `Emptying the trash left file ${fileId}: ${code}`);
+  writeLine(mainLog, `Purging left file ${fileId}: ${code}`);
 }
 
 /**

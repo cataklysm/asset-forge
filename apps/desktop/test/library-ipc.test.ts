@@ -813,7 +813,7 @@ describe('library IPC', () => {
         expect(await ok('trash:empty', {})).toEqual({ purged: 2, failed: 1 });
         // The left file by id and code only: neither the cause's message nor the path reaches the log.
         const [left] = (await ok('files:list', { ...page, scope: { kind: 'trash' } })).items;
-        expect(warn.mock.calls).toEqual([[`Emptying the trash left file ${left!.id}: internal_error`]]);
+        expect(warn.mock.calls).toEqual([[`Purging left file ${left!.id}: internal_error`]]);
       } finally {
         warn.mockRestore();
       }

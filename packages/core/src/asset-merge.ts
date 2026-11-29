@@ -13,9 +13,10 @@ export type MergeFailureReport = (fileId: string, error: Error) => void;
 
 /**
  * Merges one live asset into another. Every file of the source moves into the target with its role, one journaled
- * move after the other; when one could not be moved the merge stops there and nothing else changes, so running it
- * again continues. Otherwise one transaction moves what the source owns into the target and deletes the source,
- * and the source's empty directory is removed, best effort.
+ * move after the other. A file that cannot be moved stays in the source and the remaining files are still tried;
+ * when any file failed, nothing else changes and the source stays, so running the merge again continues. Otherwise
+ * one transaction moves what the source owns into the target and deletes the source, and the source's empty
+ * directory is removed, best effort.
  *
  * @param session the open workspace
  * @param request the source that goes away and the target that stays
