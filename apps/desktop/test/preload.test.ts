@@ -6,11 +6,13 @@ import { KNOWN_CHANNELS } from '../src/preload/channels.js';
 const bridge = vi.hoisted(() => ({
   exposed: new Map<string, unknown>(),
   invoke: vi.fn(async (channel: string) => ({ ok: true, value: channel })),
+  pathForFile: vi.fn((file: { diskPath?: string }) => file.diskPath ?? ''),
 }));
 
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: (key: string, value: unknown) => bridge.exposed.set(key, value) },
   ipcRenderer: { invoke: bridge.invoke },
+  webUtils: { getPathForFile: bridge.pathForFile },
 }));
 
 let api: AssetForgeApi;
@@ -21,6 +23,17 @@ beforeAll(async () => {
 });
 
 describe('preload channel allowlist', () => {
+  it('resolves native dropped files without exposing file-system operations', () => {
+    const paths = (api as AssetForgeApi & { getDroppedPaths(files: unknown[]): string[] }).getDroppedPaths;
+    expect(typeof paths).toBe('function');
+    expect(paths([{ diskPath: 'C:\\input\\a.png' }, { diskPath: 'C:\\input\\b.zip' }])).toEqual([
+      'C:\\input\\a.png',
+      'C:\\input\\b.zip',
+    ]);
+    expect(() => paths([{}])).toThrow('Only files from your computer can be imported');
+    expect(() => paths(Array(1001).fill({ diskPath: 'C:\\input\\a.png' }))).toThrow('At most 1000 files at once');
+    expect(Object.keys(api).sort()).toEqual(['getDroppedPaths', 'invoke']);
+  });
   it('lists exactly the channels of the contract', () => {
     expect(Object.keys(KNOWN_CHANNELS).sort()).toEqual(Object.keys(ipcContract).sort());
   });

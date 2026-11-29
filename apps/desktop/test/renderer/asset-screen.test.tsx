@@ -184,6 +184,86 @@ function callsOf<C extends string>(api: ReturnType<typeof install>, channel: C) 
   return api.calls.filter((c) => c.channel === channel).map((c) => c.request);
 }
 
+it('unifies import sources in one popover and returns keyboard focus on Escape', async () => {
+  const asset = assetDetail();
+  install(asset);
+  const user = userEvent.setup();
+  render(<Harness id={asset.id} />);
+  const trigger = await screen.findByRole('button', { name: 'Import', exact: true });
+  expect(screen.queryByRole('button', { name: 'Import files' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Role for imported files' })).toBeNull();
+  await user.click(trigger);
+  const popover = await screen.findByRole('dialog', { name: 'Import options' });
+  expect(within(popover).getByText(asset.name)).toBeTruthy();
+  for (const name of ['Import files', 'Import from URLs', 'Import from site'])
+    expect(within(popover).getByRole('button', { name })).toBeTruthy();
+  await user.selectOptions(within(popover).getByRole('combobox', { name: 'Role for imported files' }), 'concept');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  await user.click(trigger);
+  expect((screen.getByRole('combobox', { name: 'Role for imported files' }) as HTMLSelectElement).value).toBe('concept');
+});
+
+it('drops a mixed batch into the selected asset and waits for one ZIP choice', async () => {
+  const asset = assetDetail();
+  const api = install(asset, { 'files:import': () => [] });
+  const paths = ['C:\\in\\a.png', 'C:\\in\\first.zip', 'C:\\in\\second.ZIP'];
+  const resolve = vi.fn(() => paths);
+  Object.assign(window.assetForge, { getDroppedPaths: resolve });
+  const user = userEvent.setup();
+  render(<Harness id={asset.id} />);
+  await user.click(await screen.findByRole('button', { name: 'Import', exact: true }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Role for imported files' }), 'texture');
+  await user.keyboard('{Escape}');
+  const zone = screen.getByRole('region', { name: `Import files to ${asset.name}` });
+  const files = [new File(['a'], 'a.png'), new File(['b'], 'first.zip'), new File(['c'], 'second.ZIP')];
+  fireEvent.dragEnter(zone, { dataTransfer: { types: ['Files'], files } });
+  expect(screen.getByText(`Add files to ${asset.name}`)).toBeTruthy();
+  fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files } });
+  const dialog = await screen.findByRole('dialog', { name: 'ZIP archive' });
+  expect(callsOf(api, 'files:import')).toEqual([]);
+  expect(callsOf(api, 'dialog:pickFiles')).toEqual([]);
+  expect(dialog.textContent).toContain('2 archives');
+  expect(dialog.textContent).toContain('1 file');
+  expect(dialog.textContent).toContain(asset.name);
+  expect(dialog.textContent).toContain('Texture');
+  await user.click(within(dialog).getByRole('button', { name: 'Unpack' }));
+  await waitFor(() => expect(callsOf(api, 'files:import')).toEqual([
+    { sourcePaths: paths, target: { assetId: asset.id, role: 'texture' }, unpackArchives: true },
+  ]));
+  expect(resolve).toHaveBeenCalledTimes(1);
+});
+
+it('cancelling a dropped ZIP batch imports none of its ordinary files', async () => {
+  const asset = assetDetail();
+  const api = install(asset);
+  Object.assign(window.assetForge, { getDroppedPaths: () => ['C:\\in\\a.png', 'C:\\in\\pack.zip'] });
+  const user = userEvent.setup();
+  render(<Harness id={asset.id} />);
+  const zone = await screen.findByRole('region', { name: `Import files to ${asset.name}` });
+  fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'pack.zip')] } });
+  await screen.findByRole('dialog', { name: 'ZIP archive' });
+  await user.keyboard('{Escape}');
+  expect(callsOf(api, 'files:import')).toEqual([]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('does not start two imports for rapid drops and keeps text drops unchanged', async () => {
+  const asset = assetDetail();
+  const pending = deferred<IpcResponse<'files:import'>>();
+  const api = install(asset, { 'files:import': () => pending.promise });
+  Object.assign(window.assetForge, { getDroppedPaths: () => ['C:\\in\\a.png'] });
+  render(<Harness id={asset.id} />);
+  const zone = await screen.findByRole('region', { name: `Import files to ${asset.name}` });
+  expect(fireEvent.drop(zone, { dataTransfer: { types: ['text/plain'], files: [] } })).toBe(true);
+  const dataTransfer = { types: ['Files'], files: [new File(['x'], 'a.png')] };
+  act(() => { fireEvent.drop(zone, { dataTransfer }); fireEvent.drop(zone, { dataTransfer }); });
+  await waitFor(() => expect(callsOf(api, 'files:import')).toHaveLength(1));
+  expect(await screen.findByText('An import is already running')).toBeTruthy();
+  pending.resolve([]);
+});
+
 it('tabs show counts from list totals and the active tab survives remount', async () => {
   const user = userEvent.setup();
   const asset = assetDetail();
