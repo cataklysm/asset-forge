@@ -19,6 +19,12 @@ export interface ImportDirectoryMemory {
    * @param filePaths the files chosen
    */
   remember(filePaths: readonly string[]): void;
+  /**
+   * Stores a directory as it is. Best effort, never throws.
+   *
+   * @param directory the absolute directory
+   */
+  rememberDirectory(directory: string): void;
 }
 
 /**
@@ -74,7 +80,8 @@ export function createImportDirectoryMemory(
   const platform = options.platform ?? process.platform;
   return {
     current: () => currentDirectory(filePath, check),
-    remember: (filePaths) => rememberDirectory(filePath, filePaths, platform),
+    remember: (filePaths) => rememberFirstDirectory(filePath, filePaths, platform),
+    rememberDirectory: (directory) => storeDirectory(filePath, directory, platform),
   };
 }
 
@@ -161,11 +168,21 @@ function sharedCheck(check: DirectoryCheck, directory: string): Promise<boolean>
  * @param filePaths the files chosen
  * @param platform the platform whose path rules compare the spellings
  */
-function rememberDirectory(filePath: string, filePaths: readonly string[], platform: NodeJS.Platform): void {
+function rememberFirstDirectory(filePath: string, filePaths: readonly string[], platform: NodeJS.Platform): void {
   const first = filePaths[0];
   if (first === undefined) return;
+  storeDirectory(filePath, dirname(first), platform);
+}
+
+/**
+ * Stores a directory unless the same directory is already stored. Best effort, never throws.
+ *
+ * @param filePath the file it is kept in
+ * @param directory the directory
+ * @param platform the platform whose path rules compare the spellings
+ */
+function storeDirectory(filePath: string, directory: string, platform: NodeJS.Platform): void {
   try {
-    const directory = dirname(first);
     const stored = readStored(filePath);
     if (stored !== undefined && isSameDirectory(stored, directory, platform)) return;
     writeAtomic(filePath, JSON.stringify({ v: 1, directory }));

@@ -129,6 +129,13 @@ describe('import directory memory', () => {
     await expect(memory.current()).resolves.toBeUndefined();
   });
 
+  it('remembers a directory as given, separately from another memory file', async () => {
+    createImportDirectoryMemory(file).rememberDirectory(source);
+    expect(await createImportDirectoryMemory(file).current()).toBe(source);
+    const exports = createImportDirectoryMemory(join(dir, 'memory', 'export-directory.json'));
+    expect(await exports.current()).toBeUndefined();
+  });
+
   it('counts a directory check that rejects or throws as nothing remembered', async () => {
     createImportDirectoryMemory(file).remember([join(source, 'a.png')]);
     const rejecting = createImportDirectoryMemory(file, { isDirectory: () => Promise.reject(new Error('gone')) });
