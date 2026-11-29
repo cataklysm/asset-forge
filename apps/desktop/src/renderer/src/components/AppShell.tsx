@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   FolderOpen,
+  Images,
   Inbox,
   ListChecks,
   Package,
@@ -31,6 +32,7 @@ import {
   trashNavLabel,
   WORKSPACES_BUTTON,
 } from '../labels';
+import { TRAINING_SETS_LABEL } from '../labels/training-sets';
 import { BORDER, BUTTON, FOCUS, MUTED, WARNING, WORKSPACE_TITLE } from '../ui';
 import { BUSY_TITLE } from './busy-title';
 import { BackupBanner } from './BackupBanner';
@@ -39,7 +41,8 @@ import { PauseBanner } from './PauseBanner';
 export { BUSY_TITLE } from './busy-title';
 
 /** A screen of the main navigation. */
-export type Section = 'assets' | 'projects' | 'prompts' | 'inbox' | 'trash' | 'jobs' | 'extractions' | 'settings';
+export type Section =
+  'assets' | 'projects' | 'prompts' | 'trainingSets' | 'inbox' | 'trash' | 'jobs' | 'extractions' | 'settings';
 
 /** The props of `AppShell`. */
 interface Props {
@@ -90,6 +93,7 @@ const NAV: { section: Section; label: string; icon: LucideIcon }[] = [
   { section: 'assets', label: ASSETS_NAV_LABEL, icon: Package },
   { section: 'projects', label: PROJECTS_NAV_LABEL, icon: FolderOpen },
   { section: 'prompts', label: PROMPTS_LABEL, icon: ScrollText },
+  { section: 'trainingSets', label: TRAINING_SETS_LABEL, icon: Images },
   { section: 'inbox', label: INBOX_NAV_LABEL, icon: Inbox },
   { section: 'trash', label: TRASH_LABEL, icon: Trash2 },
   { section: 'jobs', label: JOBS_NAV_LABEL, icon: ListChecks },

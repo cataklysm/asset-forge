@@ -73,3 +73,43 @@ export function exportResultText(view: {
   const skipped = (view.skippedUnavailable ?? 0) + (view.skippedNoCaption ?? 0);
   return `${view.exported} exported, ${skipped} skipped`;
 }
+
+/** The accessible name of the search field of the screen. */
+export const SEARCH_TRAINING_SETS_LABEL = 'Search training sets';
+/** The empty list. */
+export const NO_TRAINING_SETS_TEXT = 'No training sets';
+/** The list of a search without a match. */
+export const NO_MATCHING_TRAINING_SETS_TEXT = 'No matching training sets';
+/** The empty set. */
+export const NO_TRAINING_SET_FILES_TEXT = 'No files in this set';
+/** The accessible name of the name field of a set. */
+export const TRAINING_SET_NAME_LABEL = 'Name';
+/** The accessible name of the description field of a set. */
+export const TRAINING_SET_DESCRIPTION_LABEL = 'Description';
+/** Creates a set. */
+export const CREATE_TRAINING_SET_LABEL = 'Create';
+/** Picks the folder of an export. */
+export const CHOOSE_FOLDER_LABEL = 'Choose folder';
+/** The accessible name of the chosen folder. */
+export const EXPORT_FOLDER_LABEL = 'Export folder';
+/** The question before a set is deleted. */
+export const DELETE_TRAINING_SET_QUESTION = 'Delete this training set?';
+/** The tooltip of Export. */
+export const EXPORT_TRAINING_SET_TITLE_TOOLTIP = 'Write the images and captions of this set into a folder';
+/** The accessible name of the list of sets. */
+export const TRAINING_SETS_LIST_LABEL = 'Training sets list';
+/** The accessible name of the progress bar of an export. */
+export const EXPORT_PROGRESS_LABEL = 'Export progress';
+
+/**
+ * The count line of a set: its files and what an export would leave out.
+ *
+ * @param detail the counts of the set
+ * @returns the text
+ */
+export function setCountsText(detail: { memberCount: number; withoutCaption: number; unavailable: number }): string {
+  const parts = [memberCount(detail.memberCount)];
+  if (detail.withoutCaption > 0) parts.push(`${detail.withoutCaption} without a caption`);
+  if (detail.unavailable > 0) parts.push(`${detail.unavailable} unavailable`);
+  return parts.join(', ');
+}

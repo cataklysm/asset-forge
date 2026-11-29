@@ -884,7 +884,17 @@ it('Extractions follows Jobs in the workspace navigation', () => {
   const names = within(screen.getByRole('navigation', { name: 'Main' }))
     .getAllByRole('link')
     .map((link) => link.textContent);
-  expect(names).toEqual(['Assets', 'Projects', 'Prompts', 'Inbox', 'Trash', 'Jobs', 'Extractions', 'Settings']);
+  expect(names).toEqual([
+    'Assets',
+    'Projects',
+    'Prompts',
+    'Training sets',
+    'Inbox',
+    'Trash',
+    'Jobs',
+    'Extractions',
+    'Settings',
+  ]);
 });
 
 it('opens saved extractions directly from navigation without entering an asset', async () => {
