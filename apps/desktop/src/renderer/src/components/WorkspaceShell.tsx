@@ -159,11 +159,9 @@ export function JobsAppShell(
  */
 export function WorkspaceShell(props: Props) {
   return (
-    <ImportPreferencesProvider key={props.workspace.id}>
-      <LeaveGuardProvider>
+      <LeaveGuardProvider key={props.workspace.id}>
         <WorkspaceFrame {...props} />
       </LeaveGuardProvider>
-    </ImportPreferencesProvider>
   );
 }
 
@@ -395,6 +393,7 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
     void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'settings', section: 'backup' });
 
   return (
+    <ImportPreferencesProvider key={workspace.id} onJobs={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'jobs' })} onExtractions={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'extractions' })}>
     <WorkspaceProviders onRenamed={shell.renameInShell}>
       <JobsAppShell
         workspaceName={workspace.name}
@@ -424,5 +423,6 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
         </OpenSettingsProvider>
       </JobsAppShell>
     </WorkspaceProviders>
+    </ImportPreferencesProvider>
   );
 }

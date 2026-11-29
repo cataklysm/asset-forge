@@ -24,6 +24,7 @@ import { ALERT, BORDER, BUTTON, MUTED, PANEL_TITLE } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { ImportDestination } from './ImportDestination';
+import { useImportNavigation } from '../import-preferences';
 import { draftOf, newDraft, sameDraft, saveRequestOf, type ProfileDraft } from './site-import-state';
 import { useCrawlTask, useCrawlTasks } from './site-crawl-tasks';
 import { enqueueSiteCrawls, runSiteAction, type SiteImportBusy } from './site-import-actions';
@@ -72,6 +73,7 @@ export function SiteImportWorkspace({
   initialProfileId,
   onQueued,
 }: WorkspaceProps) {
+  const navigation = useImportNavigation();
   const selectId = useId();
   const selectRef = useRef<HTMLSelectElement>(null);
   const profileFormRef = useRef<HTMLDivElement>(null);
@@ -300,6 +302,7 @@ export function SiteImportWorkspace({
     <div className="flex h-full min-h-0 flex-col gap-4">
       <p className={`shrink-0 text-sm ${MUTED}`}>{SITE_BACKGROUND_HINT}</p>
       {destinationName !== undefined && <ImportDestination name={destinationName} role={target?.role} />}
+      {presentation === 'dialog' && tasks.items.length > 0 && navigation.onExtractions !== undefined && <div><button type="button" className={BUTTON} onClick={() => { onClose?.(); navigation.onExtractions?.(); }}>Open extractions</button></div>}
       <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto lg:grid-cols-[20rem_minmax(0,1fr)] lg:overflow-hidden">
         <div
           ref={profileFormRef}

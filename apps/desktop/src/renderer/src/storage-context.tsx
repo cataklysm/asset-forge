@@ -6,6 +6,14 @@ import { createContext, useContext } from 'react';
 /** The counter; 0 outside the shell. */
 export const StorageReturnContext = createContext(0);
 
+/** Whether the workspace's import sources can currently be accepted. */
+export const StorageAvailableContext = createContext(true);
+
+/** @returns whether the workspace storage is currently reachable */
+export function useStorageAvailable(): boolean {
+  return useContext(StorageAvailableContext);
+}
+
 /**
  * The shell's storage return counter.
  *

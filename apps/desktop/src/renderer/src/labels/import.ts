@@ -8,6 +8,7 @@ export const IMPORT_DESTINATION_LABEL = 'Destination';
 export const IMPORT_ROLE_LABEL = 'Import as';
 export const DROP_FILES_HINT = 'Drop files here';
 export const IMPORT_BUSY_MESSAGE = 'An import is already running';
+export const IMPORT_UNAVAILABLE_MESSAGE = 'The workspace storage is unavailable';
 export const DROP_FILES_INVALID_MESSAGE = 'Only files from your computer can be imported';
 export const IMPORT_CLEAR_FILTERS_LABEL = 'Show imported files';
 /** The local batch source limit message, before any source is imported. */

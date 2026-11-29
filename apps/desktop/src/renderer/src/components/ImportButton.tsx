@@ -11,6 +11,7 @@ import {
   URL_IMPORT_LABEL,
 } from '../labels';
 import { roleOptions } from '../role-options';
+import { useStorageAvailable } from '../storage-context';
 import { BORDER, BUTTON, FOCUS, ICON_BUTTON_INLINE, LABEL, SELECT } from '../ui';
 import { ImportDestination } from './ImportDestination';
 
@@ -32,13 +33,14 @@ interface Props {
  * @returns the import trigger and popover
  */
 export function ImportButton(props: Props) {
+  const available = useStorageAvailable();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = props.triggerRef ?? ownTrigger;
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const panelId = useId();
-  const visible = open && !props.disabled;
+  const visible = open && !props.disabled && available;
 
   useLayoutEffect(() => {
     if (!visible) return;
@@ -89,7 +91,7 @@ export function ImportButton(props: Props) {
         ref={trigger}
         type="button"
         className={BUTTON}
-        disabled={props.disabled}
+        disabled={props.disabled || !available}
         aria-haspopup="dialog"
         aria-expanded={visible}
         aria-controls={visible ? panelId : undefined}

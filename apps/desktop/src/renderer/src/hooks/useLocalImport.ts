@@ -3,7 +3,8 @@ import { LOCAL_IMPORT_SOURCES_MAX, type FileTarget, type ImportResult } from '@a
 import { call, describeError } from '../api';
 import { useZipChoice } from '../components/ZipChoiceDialog';
 import { useImportProgress, useImportReload } from '../import-progress';
-import { DROP_FILES_INVALID_MESSAGE, IMPORT_BUSY_MESSAGE, tooManyImportFiles } from '../labels';
+import { DROP_FILES_INVALID_MESSAGE, IMPORT_BUSY_MESSAGE, IMPORT_UNAVAILABLE_MESSAGE, tooManyImportFiles } from '../labels';
+import { useStorageAvailable } from '../storage-context';
 
 /** The local import state, independent of source picker or drop. */
 type ImportStage = 'idle' | 'picking' | 'deciding' | 'importing' | 'settled';
@@ -67,6 +68,10 @@ async function importLocalFiles(run: ImportRun, files?: File[]): Promise<void> {
  * @returns source actions, progress, busy state and ZIP dialog
  */
 export function useLocalImport(options: Options) {
+  const available = useStorageAvailable();
+  const availability = useRef(available);
+  availability.current = available;
+  const [completed, setCompleted] = useState(0);
   const [stage, setStage] = useState<ImportStage>('idle');
   const held = useRef(false);
   const mounted = useRef(true);
@@ -85,6 +90,7 @@ export function useLocalImport(options: Options) {
   }, []);
 
   async function start(files?: File[]): Promise<void> {
+    if (!available) { options.onError(IMPORT_UNAVAILABLE_MESSAGE); return; }
     if (held.current) {
       options.onError(IMPORT_BUSY_MESSAGE);
       return;
@@ -96,13 +102,13 @@ export function useLocalImport(options: Options) {
     held.current = true;
     cancelRequested.current = false;
     const captured = { ...options, target: options.target === null ? null : { ...options.target } };
-    const current = () => mounted.current && latest.current.target?.assetId === captured.target?.assetId;
+    const current = () => mounted.current && availability.current && latest.current.target?.assetId === captured.target?.assetId;
     options.onError(null);
     setStage(files === undefined ? 'picking' : 'deciding');
     try {
       await importLocalFiles(
         {
-          options: captured,
+          options: { ...captured, onResult: (results, cancelled) => { if (results.some((result) => result.file?.status === 'complete')) setCompleted((count) => count + 1); captured.onResult(results, cancelled); } },
           current,
           stage: (next) => {
             if (next === 'importing') cancelRequested.current = false;
@@ -129,6 +135,7 @@ export function useLocalImport(options: Options) {
 
   return {
     busy: stage !== 'idle' && stage !== 'settled',
+    completed,
     stage,
     progress,
     dialog: zip.dialog,

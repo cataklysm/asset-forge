@@ -7,7 +7,7 @@ import { useStudio } from '../studio-session';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useExclusiveGuard } from '../hooks/useExclusiveGuard';
 import { useFileDialog } from '../hooks/useFileDialog';
-import { DELETE_LABEL, DELETE_SELECTION_TITLE } from '../labels';
+import { DELETE_LABEL, DELETE_SELECTION_TITLE, IMPORT_CLEAR_FILTERS_LABEL } from '../labels';
 import { hasFilters, NO_FILE_FILTERS, renameInFilters, type AssetView, type FileFilters } from '../list-state';
 import {
   dropSelected,
@@ -34,6 +34,7 @@ import { SelectionBar } from './SelectionBar';
 
 /** The props of the tab. */
 interface Props {
+  importVersion?: number;
   onImport?(): void;
   /** The asset whose files are shown. */
   asset: AssetDetail;
@@ -87,8 +88,9 @@ function nameOf(selection: FileSelection, sent: ReadonlyMap<string, string>, fil
  * @param props the asset, the reload token and the callbacks
  * @returns the tab
  */
-export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChange, onCountChange, onImport }: Props) {
+export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChange, onCountChange, onImport, importVersion = 0 }: Props) {
   const [filters, setFilters] = useState<FileFilters>(NO_FILE_FILTERS);
+  const [clearedImportVersion, setClearedImportVersion] = useState(0);
   const [view, setView] = useState<AssetView>('grid');
   const [selection, setSelection] = useState<FileSelection>(NO_SELECTION);
   const [dialog, setDialog] = useState<'tags' | 'role' | null>(null);
@@ -266,6 +268,7 @@ export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChang
 
   return (
     <div ref={containerRef} className="flex min-h-0 flex-1 flex-col gap-3 pt-4">
+      {importVersion > clearedImportVersion && (hasFilters(filters) || filters.query.trim() !== '') && <div><button type="button" className={BUTTON} title="Clears file filters" onClick={() => { setFilters(NO_FILE_FILTERS); setClearedImportVersion(importVersion); }}>{IMPORT_CLEAR_FILTERS_LABEL}</button></div>}
       {error !== null && (
         <p role="alert" className={ALERT}>
           {error}

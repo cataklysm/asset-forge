@@ -1,7 +1,8 @@
 import { Upload } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { FileRole } from '@assetforge/contracts';
-import { dropFilesTitle, IMPORT_BUSY_MESSAGE, label } from '../labels';
+import { dropFilesTitle, IMPORT_BUSY_MESSAGE, IMPORT_UNAVAILABLE_MESSAGE, label } from '../labels';
+import { useStorageAvailable } from '../storage-context';
 
 /**
  * Checks the drag's advertised types without touching bytes or guessing from dragged text.
@@ -42,6 +43,7 @@ interface Props {
  * @returns the drop surface
  */
 export function FileDropZone({ destinationName, role, busy, onFiles, children }: Props) {
+  const available = useStorageAvailable();
   const depth = useRef(0);
   const [hovering, setHovering] = useState(false);
   useEffect(() => {
@@ -81,12 +83,12 @@ export function FileDropZone({ destinationName, role, busy, onFiles, children }:
       onDragOver={(event) => {
         if (!isFileDrag(event.dataTransfer)) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+        event.dataTransfer.dropEffect = busy || !available ? 'none' : 'copy';
       }}
       onDragLeave={(event) => {
         if (!isFileDrag(event.dataTransfer)) return;
         depth.current = Math.max(0, depth.current - 1);
-        if (depth.current === 0 || !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        if (depth.current === 0 || (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget))) {
           depth.current = 0;
           setHovering(false);
         }
@@ -108,7 +110,7 @@ export function FileDropZone({ destinationName, role, busy, onFiles, children }:
           className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 rounded-dialog border-2 border-dashed border-accent bg-bg/95 p-6 text-center text-text"
         >
           <Upload size={30} className="text-accent" aria-hidden />
-          <p className="text-lg font-semibold">{busy ? IMPORT_BUSY_MESSAGE : dropFilesTitle(destinationName)}</p>
+          <p className="text-lg font-semibold">{!available ? IMPORT_UNAVAILABLE_MESSAGE : busy ? IMPORT_BUSY_MESSAGE : dropFilesTitle(destinationName)}</p>
           {role !== undefined && <p className="text-sm text-muted">{label(role)}</p>}
         </div>
       )}
