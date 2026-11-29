@@ -1,4 +1,4 @@
-﻿import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -333,6 +333,22 @@ describe('the readers hide a trashed asset and its files', () => {
     const jobs = await db.jobs.waitingDownloadsOfAsset(TRASHED);
     expect(jobs.map((job) => job.id).sort()).toEqual([queued, waiting].sort());
     expect(jobs.every((job) => job.type === FILE_DOWNLOAD_JOB)).toBe(true);
+  });
+
+  test('the waiting downloads of an asset come oldest first, ties by id', async () => {
+    const target = { assetId: TRASHED, role: 'reference' };
+    const payload = (name: string) => ({ v: 1, url: `https://example.com/${name}.png`, target, skipDuplicates: true });
+    const newest = await download(payload('n'), 'queued');
+    const oldest = await download(payload('o'), 'queued');
+    const tieLow = await download(payload('t1'), 'retry_wait');
+    const tieHigh = await download(payload('t2'), 'queued');
+    const created = handle.prepare('update job set created_at = ? where id = ?');
+    created.run('2026-01-03T00:00:00.000Z', newest);
+    created.run('2026-01-01T00:00:00.000Z', oldest);
+    created.run('2026-01-02T00:00:00.000Z', tieLow);
+    created.run('2026-01-02T00:00:00.000Z', tieHigh);
+    const jobs = await db.jobs.waitingDownloadsOfAsset(TRASHED);
+    expect(jobs.map((job) => job.id)).toEqual([oldest, ...[tieLow, tieHigh].sort(), newest]);
   });
 
   test('a job for a file of the trashed asset is not enqueued, and a failed one is not retried', async () => {

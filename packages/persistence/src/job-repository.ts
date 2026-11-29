@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
+import { waitingDownloadsOfAsset } from './asset-downloads.js';
 import { listJobs } from './job-list.js';
 import {
   errorOf,
@@ -568,30 +569,7 @@ async function waitingByLane(
 }
 
 /**
- * The `file.download` jobs in `queued` or `retry_wait` whose payload (v1 or v2) targets the asset, oldest first.
- *
- * @param database the workspace database
- * @param assetId the asset
- * @returns the jobs
- */
-async function waitingDownloadsOfAsset(database: BetterSQLite3Database, assetId: string): Promise<Job[]> {
-  return database
-    .select()
-    .from(job)
-    .where(
-      and(
-        eq(job.type, FILE_DOWNLOAD_JOB),
-        inArray(job.status, ['queued', 'retry_wait']),
-        sql`json_extract(${qualified(job, job.payload)}, '$.target.assetId') = ${assetId}`,
-      ),
-    )
-    .orderBy(asc(job.createdAt), asc(job.id))
-    .all()
-    .map(toJob);
-}
-
-/**
- * The correlated subquery of `waitingByLane`:the payload of the newest job of these types (created_at, then id, as
+ * The correlated subquery of `waitingByLane`: the payload of the newest job of these types (created_at, then id, as
  * `latestPayloadOfLane`) in the outer row's lane. `is` makes a null lane match the jobs without one.
  *
  * @param types the job types

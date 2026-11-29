@@ -52,9 +52,9 @@ export const carriesTag = (assetId: SQL, tagId: string): SQL =>
   sql`(${hasAssetTag(assetId, tagId)} or ${hasFileTag(assetId, tagId)})`;
 
 /**
- * The filters of the asset list except the words, always outside the trash, against the outer `asset` row, with every column
- * qualified so the condition also holds in a statement that joins other tables. Null when a
- * requested tag does not exist, so nothing can match. Run it in the list's read transaction.
+ * The filters of the asset list except the words, always outside the trash, against the outer `asset` row, with
+ * every column qualified so the condition also holds in a statement that joins other tables. Null when a requested
+ * tag does not exist, so nothing can match. Run it in the list's read transaction.
  *
  * @param transaction the list's read transaction
  * @param query the filters

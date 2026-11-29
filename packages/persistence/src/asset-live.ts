@@ -2,8 +2,9 @@ import { sql, type SQL } from 'drizzle-orm';
 import { qualified } from './qualified.js';
 import { asset, file } from './schema.js';
 
-// The live rule for assets: an asset is in the trash while `deleted_at` is set. A file of a trashed asset stays attached
-// to it and is hidden everywhere like a trashed file, so every reader of live files carries `fileAssetNotTrashed`.
+// The live rule for assets: an asset is in the trash while `deleted_at` is set. A file of a trashed asset stays
+// attached to it and is hidden everywhere like a trashed file, so every reader of live files carries
+// `fileAssetNotTrashed`.
 
 /**
  * The ids of the trashed assets, read once per statement. `unlikely` tells the planner that few assets are trashed,

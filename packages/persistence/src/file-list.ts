@@ -23,7 +23,7 @@ type FileListFilter = Omit<FileQuery, 'limit' | 'offset'>;
  *
  * @returns the condition
  */
-export const live = () => sql`+${qualified(file, file.deletedAt)} is null and ${fileAssetNotTrashed()}`;
+export const live = () => sql`(+${qualified(file, file.deletedAt)} is null and ${fileAssetNotTrashed()})`;
 
 /**
  * In the trash. `unlikely` tells the planner that few rows are, so `file_deleted_at_idx` drives the
