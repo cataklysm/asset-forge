@@ -1595,6 +1595,12 @@ class InMemoryAssets implements AssetRepository {
       .map((a) => ({ id: a.id, name: a.name }));
   }
 
+  /**
+   * The merge transaction, simplified: tags are united, relations and waiting downloads re-pointed and file trash
+   * entries rewritten, but the source's sources, project assignments and workflow are dropped instead of united.
+   * The union rules live in SQL and are pinned against the real repositories in
+   * `packages/persistence/test/asset-merge.test.ts` and `apps/desktop/test/asset-trash-acceptance.test.ts`.
+   */
   async merge(input: {
     sourceId: string;
     targetId: string;

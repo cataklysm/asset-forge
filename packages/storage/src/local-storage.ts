@@ -213,10 +213,18 @@ export class LocalFileSystemStorage implements Storage {
    * @returns resolves once the tree is gone or kept
    */
   removeEmptyDirectory(relativePath: string): Promise<void> {
-    return this.guarded(relativePath, async () => {
-      const directories = await emptyDirectoryTree(await this.resolve(relativePath));
-      if (directories !== null) await removeEmptyDirectories(directories);
-    });
+    return this.guarded(relativePath, () => this.removeEmptyTree(relativePath));
+  }
+
+  /**
+   * Removes the directory tree when it holds no file; the body of `removeEmptyDirectory` behind the gate.
+   *
+   * @param relativePath the workspace path of the directory
+   * @returns resolves once the tree is gone or kept
+   */
+  private async removeEmptyTree(relativePath: string): Promise<void> {
+    const directories = await emptyDirectoryTree(await this.resolve(relativePath));
+    if (directories !== null) await removeEmptyDirectories(directories);
   }
 
   /**
