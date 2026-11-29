@@ -174,13 +174,13 @@ function validResult(task: Task, result: unknown): TaskResult {
   if (task.work.kind === 'jpeg') return result instanceof Uint8Array && result.byteLength > 0 ? result : null;
   if (task.work.kind === 'fingerprint') {
     const value = result as Partial<ImageFingerprint> | null;
-    return isSize(value) &&
-      value.width > 0 &&
-      value.height > 0 &&
-      value.version === 1 &&
+    return value?.version === 1 &&
       /^[a-f0-9]{16}$/.test(value.phash ?? '') &&
       /^[a-f0-9]{16}$/.test(value.dhash ?? '') &&
-      /^[a-f0-9]{128}$/.test(value.colorHistogram ?? '')
+      /^[a-f0-9]{128}$/.test(value.colorHistogram ?? '') &&
+      isSize(value) &&
+      value.width > 0 &&
+      value.height > 0
       ? (value as ImageFingerprint)
       : null;
   }

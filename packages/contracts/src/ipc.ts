@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { duplicateChannels } from './ipc-duplicates';
 import type { IpcError } from './errors';
 import { analysisChannels } from './ipc-analysis';
 import { analysisPromptChannels } from './ipc-analysis-prompts';
@@ -31,6 +32,7 @@ export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: IpcError
  * against it; the families live in the `ipc-*.ts` files, and a channel name is unique across them.
  */
 export const ipcContract = {
+  ...duplicateChannels,
   ...workspaceChannels,
   ...backupChannels,
   ...importChannels,

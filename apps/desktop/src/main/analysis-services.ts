@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { DuplicateIndexer } from './duplicate-indexer.js';
+import type { ImageFingerprintSource } from '@assetforge/core';
 import {
   builtInAnalysisPrompt,
   countActiveAnalysisJobs,
@@ -79,6 +81,8 @@ export interface AnalysisServices extends AppServices {
 
 /** What the host passes to the app-level wiring. */
 export interface AnalysisServiceOptions {
+  /** Visual signature computation through the media workers. */
+  fingerprints?: ImageFingerprintSource;
   /** The workspace manager. */
   manager: WorkspaceManager;
   /** The app's `userData` directory. */
@@ -142,7 +146,7 @@ export function createAnalysisServices(options: AnalysisServiceOptions): Analysi
   const siteStore = createSiteProfileStore({ userData: options.userDataPath });
   const siteSessions = options.siteSessions ?? noSiteSessions;
   const exportProgress = createExportProgressTracker();
-  const { host, pause } = createJobs(options, {
+  const { host, pause, indexer } = createJobs(options, {
     store,
     gateway,
     imageProviders,
@@ -191,8 +195,14 @@ export function createAnalysisServices(options: AnalysisServiceOptions): Analysi
       ...(options.siteWait === undefined ? {} : { wait: options.siteWait }),
       log: options.log,
     }),
-    workspaceOpened: () => workspaceOpened(describe, host),
-    workspaceClosing: () => workspaceClosing(describe, host),
+    workspaceOpened: async () => {
+      await workspaceOpened(describe, host);
+      indexer?.start();
+    },
+    workspaceClosing: async () => {
+      await indexer?.stop();
+      await workspaceClosing(describe, host);
+    },
     sweepSitePartitions: (partitions) =>
       sweepOwnerlessSitePartitions({
         userData: options.userDataPath,
@@ -229,7 +239,10 @@ interface JobParts {
  * @param parts the entries, adapters and site profiles
  * @returns the job host and the pause gate
  */
-function createJobs(options: AnalysisServiceOptions, parts: JobParts): { host: JobHost; pause: PauseGate } {
+function createJobs(
+  options: AnalysisServiceOptions,
+  parts: JobParts,
+): { host: JobHost; pause: PauseGate; indexer: DuplicateIndexer | undefined } {
   const { store, gateway, imageProviders, remote, siteStore, siteSessions, exportProgress } = parts;
   // The pause gate exists before the job host it reports to.
   const created: { host: JobHost | null } = { host: null };
@@ -243,7 +256,9 @@ function createJobs(options: AnalysisServiceOptions, parts: JobParts): { host: J
       }
     },
   });
+  let indexer: DuplicateIndexer | undefined;
   const host = createJobHost({
+    ...(options.fingerprints ? { fingerprints: options.fingerprints, onQueueChange: () => indexer?.request() } : {}),
     manager: options.manager,
     feed: createChangeFeed(),
     vision: (lane) => gateway.vision(lane),
@@ -270,7 +285,8 @@ function createJobs(options: AnalysisServiceOptions, parts: JobParts): { host: J
     log: options.log,
   });
   created.host = host;
-  return { host, pause };
+  if (options.fingerprints) indexer = new DuplicateIndexer(options.manager, host, options.log);
+  return { host, pause, indexer };
 }
 
 /**

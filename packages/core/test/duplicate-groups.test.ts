@@ -29,7 +29,7 @@ function row(id: string, sha256: string, phash: string | null, overrides: Record
 function group(rows: ReturnType<typeof row>[], options: Record<string, unknown> = {}) {
   const make = (
     core as unknown as {
-      buildDuplicateGroups?: (rows: unknown[], options: unknown) => { id: string; files: typeof rows; kind: string }[];
+      buildDuplicateGroups?: (input: unknown[], options: unknown) => { id: string; files: typeof rows; kind: string }[];
     }
   ).buildDuplicateGroups;
   expect(typeof make).toBe('function');

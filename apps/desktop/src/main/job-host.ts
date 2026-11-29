@@ -10,6 +10,9 @@ import {
 } from '@assetforge/contracts';
 import {
   assignUnroutedJobs,
+  createImageFingerprintHandler,
+  IMAGE_FINGERPRINT_JOB,
+  type ImageFingerprintSource,
   createAnalyzeFileHandler,
   createCaptionFileHandler,
   createFileDownloadHandler,
@@ -104,6 +107,10 @@ export interface SchedulerClock {
 
 /** What the job host runs its schedulers with. */
 export interface JobHostDependencies {
+  /** Background index adapter; absent in hosts without visual matching. */
+  fingerprints?: ImageFingerprintSource;
+  /** A queue transition may make the next index batch eligible. */
+  onQueueChange?: () => void;
   /** The workspace manager. */
   manager: WorkspaceManager;
   /**
@@ -461,6 +468,15 @@ export function workspaceHandlers(
     ...(dependencies.discovery === undefined
       ? {}
       : { [SITE_CRAWL_JOB]: createSiteDiscoveryHandler(session, dependencies.discovery, dependencies.pause) }),
+    ...(dependencies.fingerprints
+      ? {
+          [IMAGE_FINGERPRINT_JOB]: createImageFingerprintHandler(
+            session.database.duplicates,
+            session.storage,
+            dependencies.fingerprints,
+          ),
+        }
+      : {}),
     [ANALYZE_FILE_JOB]: createAnalyzeFileHandler({
       session,
       vision: dependencies.vision,
@@ -508,7 +524,11 @@ function createWorkspaceScheduler(
     limits: dependencies.limits ?? DEFAULT_LIMITS,
     totals: { ...(dependencies.totals ?? DEFAULT_TOTALS), ...(dependencies.discovery === undefined ? {} : { cpu: 1 }) },
     // A cancel of several rows at once names no job.
-    onChange: (jobId) => (jobId === null ? feed.jobs() : feed.job(jobId)),
+    onChange: (jobId) => {
+      if (jobId === null) feed.jobs();
+      else feed.job(jobId);
+      dependencies.onQueueChange?.();
+    },
     pause: dependencies.pause,
     laneLimit: (resourceClass, lane) =>
       resourceClass === 'cpu' && dependencies.discovery !== undefined

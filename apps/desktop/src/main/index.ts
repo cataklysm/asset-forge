@@ -154,6 +154,7 @@ function start(): void {
     secrets: createSafeStorageCodec(),
     env: process.env,
     images: { jpeg: (path, signal) => pool.jpeg(path, signal) },
+    fingerprints: { fingerprint: (path, signal) => pool.fingerprint(path, signal) },
     generationImages: createGenerationImageSource(previews),
     trainingImages: createTrainingImageSource(previews),
     exportFolders: createExportFolders({ roots: () => forbiddenRootsOf(app.getPath('userData'), registry) }),
