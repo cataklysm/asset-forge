@@ -19,6 +19,9 @@ import {
   type ProviderView,
 } from '@assetforge/contracts';
 import { expect, it, vi } from 'vitest';
+import { FileDeleteProvider } from '../../src/renderer/src/file-delete-context';
+import type { View } from '../../src/renderer/src/nav';
+import { ToastProvider } from '../../src/renderer/src/toast-context';
 import { NONE_ANALYSABLE } from '../../src/renderer/src/analysis';
 import { JOB_POLL_MS, JobsProvider } from '../../src/renderer/src/jobs-context';
 import { ANALYSE_ASSET_TITLE, CAPTION_ASSET_TITLE, FILE_COUNT_FAILED_TITLE } from '../../src/renderer/src/labels';
@@ -139,9 +142,20 @@ interface HarnessProps {
   onOpenAsset?(id: string): void;
   onOpenProject?(id: string): void;
   onBusyChange?(busy: boolean): void;
+  onNavigate?(view: View): void;
 }
 
 function Harness(props: HarnessProps) {
+  return (
+    <ToastProvider>
+      <FileDeleteProvider onNavigate={props.onNavigate ?? (() => {})}>
+        <HarnessScreen {...props} />
+      </FileDeleteProvider>
+    </ToastProvider>
+  );
+}
+
+function HarnessScreen(props: HarnessProps) {
   const [tab, setTab] = useState<AssetTab>(props.initialTab ?? 'files');
   const [mounted, setMounted] = useState(true);
   return (
@@ -1524,25 +1538,27 @@ it('Delete in the selection bar sends all selected files including a failed one'
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('a partly failing batch shows "1 deleted, 1 failed" and keeps the failed file selected', async () => {
+it('a partly failing background delete names the failure in its toast, which opens the asset', async () => {
   const user = userEvent.setup();
   const asset = assetDetail();
   const files = threeFiles(asset);
   const [a, b] = files as [FileRecord, FileRecord, FileRecord];
   const api = install(asset, { 'files:list': listOf(files), 'files:trashMany': trashAnswer(files, new Set([b.id])) });
-  render(<Harness id={asset.id} />);
+  const onNavigate = vi.fn();
+  render(<Harness id={asset.id} onNavigate={onNavigate} />);
   await screen.findByText('a.png');
   await check(user, 'a.png');
   await user.keyboard('{Shift>}');
   await check(user, 'b.png');
   await user.keyboard('{/Shift}');
   await user.click(fileSelectionDelete());
-  const strip = await screen.findByRole('alert');
-  expect(within(strip).getByText('1 deleted, 1 failed')).toBeTruthy();
-  expect(strip.textContent).toContain('b.png');
-  expect(strip.textContent).toContain('The file is still being imported');
+  // The selection is free at once.
+  expect(screen.queryByText('2 selected')).toBeNull();
+  const toast = await screen.findByRole('alert');
+  expect(toast.textContent).toBe(`${asset.name}: 1 file deleted, 1 failed (The file is still being imported)`);
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [a.id, b.id] }]);
-  expect(screen.getByText('1 selected')).toBeTruthy();
+  await user.click(within(toast).getByRole('button'));
+  expect(onNavigate).toHaveBeenCalledWith({ name: 'asset', id: asset.id });
 });
 
 it('pressing Delete twice sends one request', async () => {
@@ -1557,7 +1573,6 @@ it('pressing Delete twice sends one request', async () => {
   await user.keyboard('{Delete}');
   await user.keyboard('{Delete}');
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [files[0]!.id] }]);
-  expect((fileSelectionDelete() as HTMLButtonElement).disabled).toBe(true);
   pending.resolve(trashAnswer(files)({ fileIds: [files[0]!.id] }));
   await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
   expect(callsOf(api, 'files:trashMany')).toHaveLength(1);
@@ -1590,7 +1605,8 @@ it.each([
   expect(batchButtons().map((button) => button.disabled)).toEqual([false, false, false, false]);
   await user.click(within(tile('c.png')).getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
-  await waitFor(() => expect(batchButtons().map((button) => button.disabled)).toEqual([true, true, true, true]));
+  // The selection Delete runs in the background and is never blocked.
+  await waitFor(() => expect(batchButtons().map((button) => button.disabled)).toEqual([true, true, true, false]));
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [c.id] }]);
   await act(async () =>
     failing ? pending.reject(new Error('boom')) : pending.resolve(trashAnswer(files)({ fileIds: [c.id] })),
@@ -1599,7 +1615,7 @@ it.each([
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [c.id] }]);
 });
 
-it('the tile menu Delete is disabled while a batch delete runs', async () => {
+it('the tile menu stays usable while a background delete runs', async () => {
   const user = userEvent.setup();
   const asset = assetDetail();
   const files = threeFiles(asset);
@@ -1611,11 +1627,10 @@ it('the tile menu Delete is disabled while a batch delete runs', async () => {
   await user.click(fileSelectionDelete());
   await user.click(within(tile('c.png')).getByRole('button', { name: 'File actions' }));
   for (const name of ['Detach', 'Delete'])
-    expect(screen.getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBeNull();
   await user.keyboard('{Escape}');
   await act(async () => pending.resolve(trashAnswer(files)({ fileIds: [files[0]!.id] })));
-  await user.click(within(tile('c.png')).getByRole('button', { name: 'File actions' }));
-  expect(screen.getByRole('menuitem', { name: 'Delete' }).getAttribute('aria-disabled')).toBeNull();
+  expect(await screen.findByRole('button', { name: `${asset.name}: 1 file deleted` })).toBeTruthy();
 });
 
 it('no dialog opens on Delete', async () => {

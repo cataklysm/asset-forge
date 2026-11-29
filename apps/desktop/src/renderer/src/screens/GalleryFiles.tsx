@@ -23,6 +23,7 @@ import { useStudio } from '../studio-session';
 import { renameInRecord } from '../tag-rename';
 import { useRenamed, useTags } from '../tags-context';
 import { useTrash } from '../trash-context';
+import { useFileDelete, useFilesDeleted } from '../file-delete-context';
 import { ALERT, BUTTON } from '../ui';
 import {
   changeSelectedTags,
@@ -164,7 +165,9 @@ function useGalleryFiles(props: Props): Model {
     assetTags: useAssetTags(detail.file?.assetId ?? null),
     ...{ error, result, reloadToken, acting, setSelection, reload, setResult, setError },
     refreshTrash: trash.refresh,
+    fileDelete: useFileDelete(),
   };
+  useFilesDeleted(reload);
   useKeptPosition(model);
   return model;
 }
@@ -284,9 +287,8 @@ function GallerySelectionBar({ model }: { model: Model }) {
         <button
           type="button"
           className={BUTTON}
-          disabled={model.acting.busy}
           title={DELETE_SELECTION_TITLE}
-          onClick={() => void trashSelected(model, selection)}
+          onClick={() => trashSelected(model, selection)}
         >
           {DELETE_LABEL}
         </button>
@@ -328,7 +330,7 @@ function GalleryFileBrowser({ model }: { model: Model }) {
       reloadToken={model.reloadToken + renameToken}
       onOpen={detail.open}
       menuItems={(file) => menuItemsOf(model, file)}
-      onDeleteKey={() => void trashSelected(model, files.selection)}
+      onDeleteKey={() => trashSelected(model, files.selection)}
       emptyText="No files"
       onTotal={props.onTotal}
       onBusy={props.onBusy}

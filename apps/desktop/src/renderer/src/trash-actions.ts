@@ -1,5 +1,6 @@
 import type { FileRecord } from '@assetforge/contracts';
 import { ApiError, call } from './api';
+import { inChunks } from './batch-chunks';
 import { assignFailures, type ResultFailure } from './components/ResultStrip';
 
 // The per-item batches of the trash (delete, restore, delete permanently) and their answers.
@@ -18,9 +19,9 @@ export interface FileBatchOutcome {
 }
 
 /**
- * Sends one per-item batch for all `files` (at most 1000) and splits the answer: the ids that went
- * through and one failure per item with an error, named by the file's original name. A failure of
- * the whole call (e.g. the workspace closed) rejects.
+ * Sends one per-item batch for all `files`, split into requests of at most `MAX_BATCH_IDS`, and splits the
+ * answer: the ids that went through and one failure per item with an error, named by the file's original name.
+ * A failure of a whole request (e.g. the workspace closed) rejects; the requests before it stay applied.
  *
  * @param channel the batch channel
  * @param files the files
@@ -28,7 +29,10 @@ export interface FileBatchOutcome {
  */
 export async function runFileBatch(channel: FileBatchChannel, files: readonly FileRecord[]): Promise<FileBatchOutcome> {
   const names = new Map(files.map((file) => [file.id, file.originalName]));
-  const { items } = await call(channel, { fileIds: files.map((file) => file.id) });
+  const items = await inChunks(
+    files.map((file) => file.id),
+    async (fileIds) => (await call(channel, { fileIds })).items,
+  );
   const failed = items.find((item) => item.error !== null)?.error ?? null;
   return {
     doneIds: items.flatMap((item) => (item.error === null ? [item.fileId] : [])),

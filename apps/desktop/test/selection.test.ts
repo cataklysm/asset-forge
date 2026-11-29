@@ -1,7 +1,6 @@
 import type { FileRecord } from '@assetforge/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_SELECTION,
   NO_SELECTION,
   clickSelect,
   dropSelected,
@@ -55,16 +54,15 @@ describe('selection model', () => {
     expect(toggleSelect(s, 50, at)).toBe(s);
   });
 
-  it('a shift range skips items that are not loaded and is capped', () => {
+  it('a shift range skips items that are not loaded and has no cap', () => {
     const holes: ItemAt = (index) => (index % 2 === 0 ? fileRecord({ id: `g${index}` }) : null);
     const s = clickSelect({ selected: new Map(), anchor: 0 }, 6, holes, shift);
     expect(ids(s)).toEqual(['g0', 'g2', 'g4', 'g6']);
     const many = files(1500);
     const big = clickSelect({ selected: new Map(), anchor: 1400 }, 0, (i) => many[i] ?? null, shift);
-    expect(big.selected.size).toBe(MAX_SELECTION);
-    // The items next to the anchor are kept.
+    expect(big.selected.size).toBe(1401);
     expect(big.selected.has('f1400')).toBe(true);
-    expect(big.selected.has('f0')).toBe(false);
+    expect(big.selected.has('f0')).toBe(true);
   });
 
   it('toggleSelect adds and removes one item and sets the anchor', () => {
@@ -76,19 +74,18 @@ describe('selection model', () => {
     expect(ids(s)).toEqual(['f3']);
   });
 
-  it('ctrl does not add beyond the cap', () => {
-    const many = files(MAX_SELECTION + 1);
-    const full = selectAll(many);
-    const s = toggleSelect(full, MAX_SELECTION, (i) => many[i] ?? null);
-    expect(s.selected.size).toBe(MAX_SELECTION);
-    expect(s.selected.has(`f${MAX_SELECTION}`)).toBe(false);
+  it('ctrl adds beyond 1000', () => {
+    const many = files(1001);
+    const full = selectAll(many.slice(0, 1000));
+    const s = toggleSelect(full, 1000, (i) => many[i] ?? null);
+    expect(s.selected.size).toBe(1001);
   });
 
-  it('selectAll caps at 1000', () => {
+  it('selectAll selects every item', () => {
     const s = selectAll(files(1200));
-    expect(s.selected.size).toBe(1000);
+    expect(s.selected.size).toBe(1200);
     expect(s.anchor).toBeNull();
-    expect(s.selected.has('f999')).toBe(true);
+    expect(s.selected.has('f1199')).toBe(true);
   });
 
   it('refreshSelected replaces records by id and keeps the order', () => {

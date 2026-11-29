@@ -118,11 +118,14 @@ export const FileListSchema = pageOf(FileRecordSchema);
 /** One page of a file list. */
 export type FileList = z.infer<typeof FileListSchema>;
 
-/** The files of a batch: 1 to 1000 distinct ids. */
+/** The most ids one batch request takes; a caller with more splits them into requests of this size. */
+export const MAX_BATCH_IDS = 1000;
+
+/** The files of a batch: 1 to `MAX_BATCH_IDS` distinct ids. */
 export const FileIdsSchema = z
   .array(IdSchema)
   .min(1)
-  .max(1000)
+  .max(MAX_BATCH_IDS)
   .refine((ids) => new Set(ids).size === ids.length, { message: 'The file ids must be distinct' });
 
 /**

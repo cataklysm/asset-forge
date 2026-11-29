@@ -28,6 +28,8 @@ import type { TagRename } from '../tag-rename';
 import { StudioProvider } from '../studio-context';
 import { TagsProvider } from '../tags-context';
 import { TrashProvider, useTrash } from '../trash-context';
+import { FileDeleteProvider } from '../file-delete-context';
+import { ToastProvider } from '../toast-context';
 import { ALERT } from '../ui';
 import { OpenSettingsProvider } from './AnalysisDialogs';
 import { AppShell, BUSY_TITLE, type Section } from './AppShell';
@@ -420,35 +422,41 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
       onExtractions={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'extractions' })}
     >
       <WorkspaceProviders onRenamed={shell.renameInShell}>
-        <JobsAppShell
-          workspaceName={workspace.name}
-          rootPath={workspace.rootPath}
-          section={sectionOf(view)}
-          busy={busy}
-          backupFailure={backupFailureOf(backupState, workspace.id)}
-          onOpenBackupSettings={openBackupSettings}
-          onNavigate={(section) =>
-            void leaveTo({ current: view, confirmLeave, setError, setView }, viewOfSection(section))
-          }
-          onClose={() => void closeWorkspace({ confirmLeave, setError }, onClosed)}
-        >
-          {/* The screens bring their own padding. */}
-          {/* A running import keeps the screen, as it does for the navigation: Settings is disabled. */}
-          <OpenSettingsProvider onOpenSettings={openSettings} blocked={busy ? BUSY_TITLE : null}>
-            <StudioProvider onOpenPrompt={openPrompt}>
-              <OpenTrainingSetProvider onOpenSet={openSet}>
-                <BackupStateContext.Provider value={backupState}>
-                  {error !== null && (
-                    <p role="alert" className={`mx-6 mt-6 ${ALERT}`}>
-                      {error}
-                    </p>
-                  )}
-                  {screenFor(view, { shell, busy, setBusy, setView, showAssets, visit: shown.visit })}
-                </BackupStateContext.Provider>
-              </OpenTrainingSetProvider>
-            </StudioProvider>
-          </OpenSettingsProvider>
-        </JobsAppShell>
+        <ToastProvider>
+          <FileDeleteProvider
+            onNavigate={(next) => void leaveTo({ current: view, confirmLeave, setError, setView }, next)}
+          >
+            <JobsAppShell
+              workspaceName={workspace.name}
+              rootPath={workspace.rootPath}
+              section={sectionOf(view)}
+              busy={busy}
+              backupFailure={backupFailureOf(backupState, workspace.id)}
+              onOpenBackupSettings={openBackupSettings}
+              onNavigate={(section) =>
+                void leaveTo({ current: view, confirmLeave, setError, setView }, viewOfSection(section))
+              }
+              onClose={() => void closeWorkspace({ confirmLeave, setError }, onClosed)}
+            >
+              {/* The screens bring their own padding. */}
+              {/* A running import keeps the screen, as it does for the navigation: Settings is disabled. */}
+              <OpenSettingsProvider onOpenSettings={openSettings} blocked={busy ? BUSY_TITLE : null}>
+                <StudioProvider onOpenPrompt={openPrompt}>
+                  <OpenTrainingSetProvider onOpenSet={openSet}>
+                    <BackupStateContext.Provider value={backupState}>
+                      {error !== null && (
+                        <p role="alert" className={`mx-6 mt-6 ${ALERT}`}>
+                          {error}
+                        </p>
+                      )}
+                      {screenFor(view, { shell, busy, setBusy, setView, showAssets, visit: shown.visit })}
+                    </BackupStateContext.Provider>
+                  </OpenTrainingSetProvider>
+                </StudioProvider>
+              </OpenSettingsProvider>
+            </JobsAppShell>
+          </FileDeleteProvider>
+        </ToastProvider>
       </WorkspaceProviders>
     </ImportPreferencesProvider>
   );

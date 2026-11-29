@@ -7,10 +7,10 @@ import {
   type BrowserLatest,
 } from '../components/file-browser-state';
 import type { PagedState } from '../paged-list';
-import { MAX_SELECTION, refreshSelected, selectAll, type FileSelection } from '../selection';
+import { refreshSelected, selectAll, type FileSelection } from '../selection';
 
 // The upkeep of the file browser's selection: the shift anchor is dropped on a filter change, selected files show
-// their latest records, and Ctrl+A selects once the pages up to MAX_SELECTION have settled.
+// their latest records, and Ctrl+A selects once all pages have settled.
 
 /**
  * Keeps the host's selection in step with the displayed list.
@@ -18,7 +18,7 @@ import { MAX_SELECTION, refreshSelected, selectAll, type FileSelection } from '.
  * @param latest the values of the browser's latest render
  * @param filterKey the key of the filters and the scope, without the reload token
  * @param state the displayed list
- * @returns starts Ctrl+A: loads the pages up to MAX_SELECTION, then selects their files
+ * @returns starts Ctrl+A: loads all pages, then selects their files
  */
 export function useBrowserSelection(
   latest: MutableRefObject<BrowserLatest>,
@@ -42,7 +42,7 @@ export function useBrowserSelection(
     onSelectionChange((selection) => withFreshRecords(selection, state));
   }, [state]);
 
-  // Ctrl+A: after the pages up to MAX_SELECTION have settled, the next render selects them.
+  // Ctrl+A: after all pages have settled, the next render selects them.
   const [selectAllRequest, setSelectAllRequest] = useState(0);
   useEffect(() => {
     if (selectAllRequest === 0) return;
@@ -56,7 +56,7 @@ export function useBrowserSelection(
   return () => {
     const { paged } = latest.current;
     for (const page of failedSelectablePages(paged.state)) paged.retry(page);
-    paged.loadThrough(MAX_SELECTION).then(
+    paged.loadThrough(Number.POSITIVE_INFINITY).then(
       () => setSelectAllRequest((count) => count + 1),
       // The list changed or unmounted first; nothing is selected.
       () => {},

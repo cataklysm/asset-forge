@@ -2,7 +2,6 @@ import { LayoutGrid, List, type LucideIcon } from 'lucide-react';
 import { FILE_KIND_OPTIONS, PROPOSALS_BLOCK_ANALYSE_ALL, PROPOSALS_BLOCK_CAPTION_ALL } from '../labels';
 import type { AssetView, FileFilters } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
-import { MAX_SELECTION } from '../selection';
 import { ICON_BUTTON, SELECT } from '../ui';
 import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
 import { CaptionFilter, type CaptionFilterValue } from './CaptionFilter';
@@ -64,9 +63,6 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
   return (
     <FilterBar
       resultCount={total === null ? null : `${total} ${total === 1 ? 'file' : 'files'}`}
-      countTitle={
-        total !== null && total > MAX_SELECTION ? `At most ${MAX_SELECTION} files can be selected` : undefined
-      }
       onClear={props.canClear ? props.onClear : null}
       busy={props.busy}
     >

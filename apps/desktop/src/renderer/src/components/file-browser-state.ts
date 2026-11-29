@@ -2,7 +2,6 @@ import type { FileRecord, FileScope, IpcRequest } from '@assetforge/contracts';
 import type { PagedList } from '../hooks/usePagedList';
 import type { ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import { PAGE_SIZE, slotAt, type PagedState } from '../paged-list';
-import { MAX_SELECTION } from '../selection';
 import type { FileBrowserProps } from './FileBrowser';
 
 // The pure rules of the file browser: which pages it wants, which file the viewer moves to, which list a new file
@@ -157,7 +156,7 @@ export function freshSelected<T extends { id: string }>(selected: ReadonlyMap<st
 }
 
 /**
- * The failed pages among those holding the first `MAX_SELECTION` files of a list: Ctrl+A asks for them again and
+ * The failed pages of a list: Ctrl+A asks for them again and
  * selects nothing while one of them stays failed, so it never selects a partial result.
  *
  * @param state the displayed list
@@ -166,22 +165,21 @@ export function freshSelected<T extends { id: string }>(selected: ReadonlyMap<st
 export function failedSelectablePages<T>(state: PagedState<T>): number[] {
   const pages: number[] = [];
   for (const [page, entry] of state.pages) {
-    if (entry.status === 'failed' && page * PAGE_SIZE < MAX_SELECTION) pages.push(page);
+    if (entry.status === 'failed') pages.push(page);
   }
   return pages;
 }
 
 /**
- * The loaded files among the first `MAX_SELECTION` of a list, for Ctrl+A.
+ * The loaded files of a list, for Ctrl+A.
  *
  * @param state the displayed list; its total must be known
  * @param total the number of files in the list
  * @returns the loaded files in list order
  */
 export function selectableFiles<T>(state: PagedState<T>, total: number): T[] {
-  const end = Math.min(total, MAX_SELECTION);
   const files: T[] = [];
-  for (let index = 0; index < end; index += 1) {
+  for (let index = 0; index < total; index += 1) {
     const slot = slotAt(state, index);
     if (slot.kind === 'loaded') files.push(slot.item);
   }

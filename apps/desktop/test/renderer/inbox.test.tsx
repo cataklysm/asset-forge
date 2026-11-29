@@ -23,6 +23,9 @@ import { NO_FILE_FILTERS, type InboxListState } from '../../src/renderer/src/lis
 import { InboxScreen } from '../../src/renderer/src/screens/InboxScreen';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { TrashProvider } from '../../src/renderer/src/trash-context';
+import { FileDeleteProvider } from '../../src/renderer/src/file-delete-context';
+import type { View } from '../../src/renderer/src/nav';
+import { ToastProvider } from '../../src/renderer/src/toast-context';
 import {
   deferred,
   fakeError,
@@ -87,21 +90,26 @@ interface HarnessProps {
   initial?: InboxListState;
   onState?(s: InboxListState): void;
   onBusyChange?(busy: boolean): void;
+  onNavigate?(view: View): void;
 }
 
 function Harness(props: HarnessProps) {
   const [state, setState] = useState(props.initial ?? INITIAL);
   return (
-    <div className="flex h-[800px] flex-col">
-      <InboxScreen
-        state={state}
-        onStateChange={(next) => {
-          props.onState?.(next);
-          setState(next);
-        }}
-        onBusyChange={props.onBusyChange ?? (() => {})}
-      />
-    </div>
+    <ToastProvider>
+      <FileDeleteProvider onNavigate={props.onNavigate ?? (() => {})}>
+        <div className="flex h-[800px] flex-col">
+          <InboxScreen
+            state={state}
+            onStateChange={(next) => {
+              props.onState?.(next);
+              setState(next);
+            }}
+            onBusyChange={props.onBusyChange ?? (() => {})}
+          />
+        </div>
+      </FileDeleteProvider>
+    </ToastProvider>
   );
 }
 
@@ -1137,18 +1145,21 @@ it.each([
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [f1.id] }]);
 });
 
-it('the tile menu Delete is disabled while the selection Delete runs', async () => {
+it('the selection Delete runs in the background; its toast reports the outcome and opens the inbox', async () => {
   const user = userEvent.setup();
   const { c1, c2, f1 } = files();
   const api = install([c1, c2, f1]);
   const pending = deferred<{ items: { fileId: string; file: null; error: null }[] }>();
   api.set('files:trashMany', () => pending.promise);
-  render(<Harness />);
+  const onNavigate = vi.fn();
+  render(<Harness onNavigate={onNavigate} />);
   await selectRange(user, 'c1.png', 'c2.png');
   const bar = screen.getByText('2 selected').parentElement!;
   await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+  // The selection is free at once and the single actions stay usable.
+  expect(screen.queryByText('2 selected')).toBeNull();
   await user.click(within(tile('f1.png')).getByRole('button', { name: 'File actions' }));
-  expect(screen.getByRole('menuitem', { name: 'Delete' }).getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByRole('menuitem', { name: 'Delete' }).getAttribute('aria-disabled')).toBeNull();
   await user.keyboard('{Escape}');
   await act(async () =>
     pending.resolve({
@@ -1158,8 +1169,10 @@ it('the tile menu Delete is disabled while the selection Delete runs', async () 
       ],
     }),
   );
-  await user.click(within(tile('f1.png')).getByRole('button', { name: 'File actions' }));
-  expect(screen.getByRole('menuitem', { name: 'Delete' }).getAttribute('aria-disabled')).toBeNull();
+  const toast = await screen.findByRole('button', { name: 'Inbox: 2 files deleted' });
+  expect(toast.getAttribute('title')).toBe('Opens Inbox');
+  await user.click(toast);
+  expect(onNavigate).toHaveBeenCalledWith({ name: 'inbox' });
 });
 
 it('the Delete key deletes the selection', async () => {
@@ -1181,14 +1194,13 @@ it('the Delete key deletes the selection', async () => {
   await waitFor(() => expect(callsOf(api, 'trash:summary')).toHaveLength(2));
 });
 
-it('a fully successful delete clears the strip of an earlier partly failed one', async () => {
+it('a partly failed background delete names the failure in its toast', async () => {
   const user = userEvent.setup();
   const { c1, c2 } = files();
   const api = installTrashable([c1, c2]);
-  let locked = true;
   let items = [c1, c2];
   api.set('files:trashMany', (r) => {
-    const failing = locked ? [c2.id] : [];
+    const failing = [c2.id];
     items = items.filter((f) => !r.fileIds.includes(f.id) || failing.includes(f.id));
     api.setFiles(items);
     return {
@@ -1201,15 +1213,11 @@ it('a fully successful delete clears the strip of an earlier partly failed one',
   });
   render(<Harness />);
   await selectRange(user, 'c1.png', 'c2.png');
-  const bar = () => screen.getByText(/selected$/).parentElement!;
-  await user.click(within(bar()).getByRole('button', { name: 'Delete' }));
-  expect(await screen.findByText('1 deleted, 1 failed')).toBeTruthy();
-  await waitFor(() => expect(screen.getByText('1 selected')).toBeTruthy());
-
-  locked = false;
-  await user.click(within(bar()).getByRole('button', { name: 'Delete' }));
-  await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
-  expect(screen.queryByText('1 deleted, 1 failed')).toBeNull();
+  await user.click(within(screen.getByText('2 selected').parentElement!).getByRole('button', { name: 'Delete' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('Inbox: 1 file deleted, 1 failed (The file is locked)');
+  await waitFor(() => expect(screen.queryByText('c1.png')).toBeNull());
+  expect(screen.getByText('c2.png')).toBeTruthy();
 });
 
 it('the inbox count reloads after a delete', async () => {

@@ -6,7 +6,6 @@ import { slotAt } from '../paged-list';
 import {
   clickSelect,
   dropSelected,
-  MAX_SELECTION,
   NO_SELECTION,
   refreshSelected,
   selectAll,
@@ -41,7 +40,7 @@ export interface AssetSelectionController {
   onClickItem(index: number, modifiers: { ctrl: boolean; shift: boolean }): void;
   /** Toggles one item (its checkbox or Space). */
   onToggle(index: number): void;
-  /** Ctrl+A: loads the pages up to MAX_SELECTION, then selects their assets. */
+  /** Ctrl+A: loads all pages, then selects their assets. */
   onSelectAll(): void;
   /** Escape: clears the selection; true when there was one. */
   onClear(): boolean;
@@ -53,7 +52,7 @@ export interface AssetSelectionController {
 
 /**
  * Keeps the gallery's selection and its upkeep: the shift anchor is dropped on a filter change, selected assets show
- * their latest records, and Ctrl+A selects once the pages up to MAX_SELECTION have settled.
+ * their latest records, and Ctrl+A selects once all pages have settled.
  *
  * @param dependencies the kept state, the list and the filter key
  * @returns the selection and its actions
@@ -120,7 +119,7 @@ function commit(latest: { current: AssetSelectionDependencies }, selection: Asse
 }
 
 /**
- * Ctrl+A: asks failed pages again, loads through MAX_SELECTION and then asks for the selection.
+ * Ctrl+A: asks failed pages again, loads all pages and then asks for the selection.
  *
  * @param latest the latest dependencies
  * @param settled called once the pages have settled
@@ -128,7 +127,7 @@ function commit(latest: { current: AssetSelectionDependencies }, selection: Asse
 function startSelectAll(latest: { current: AssetSelectionDependencies }, settled: () => void): void {
   const { paged } = latest.current;
   for (const page of failedSelectablePages(paged.state)) paged.retry(page);
-  paged.loadThrough(MAX_SELECTION).then(settled, () => {
+  paged.loadThrough(Number.POSITIVE_INFINITY).then(settled, () => {
     // The list changed or unmounted first; nothing is selected.
   });
 }

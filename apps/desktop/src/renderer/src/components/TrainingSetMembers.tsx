@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
 import { call, describeError } from '../api';
+import { chunksOf } from '../batch-chunks';
 import { fileMenuItems } from '../file-actions';
 import { useFileDialog } from '../hooks/useFileDialog';
 import { NO_TRAINING_SET_FILES_TEXT, REMOVE_FROM_SET_LABEL, REMOVE_FROM_SET_TITLE } from '../labels/training-sets';
@@ -44,7 +45,7 @@ async function removeSelected(request: RemoveRequest): Promise<void> {
   if (fileIds.length === 0) return;
   onError(null);
   try {
-    await call('trainingSets:removeFiles', { setId, fileIds });
+    for (const chunk of chunksOf(fileIds)) await call('trainingSets:removeFiles', { setId, fileIds: chunk });
     setSelection((current) => dropSelected(current, fileIds));
     setReloadToken((token) => token + 1);
     onChanged();

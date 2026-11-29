@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { AssetDetail, FileRecord, FileRole } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { call, describeError } from '../api';
+import { inChunks } from '../batch-chunks';
 import { fileMenuItems } from '../file-actions';
+import { useFileDelete, useFilesDeleted } from '../file-delete-context';
 import { useStudio } from '../studio-session';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useExclusiveGuard } from '../hooks/useExclusiveGuard';
@@ -127,6 +129,7 @@ export function AssetFilesTab({
   const acting = useExclusiveGuard();
   const actingBusy = acting.busy;
   const trash = useTrash();
+  const fileDelete = useFileDelete();
 
   // The filter follows a rename in the render that raises `reloadToken`, so the browser never
   // loads the list with the old name and reloads it once, where it was.
@@ -193,7 +196,7 @@ export function AssetFilesTab({
   };
 
   async function changeTags(channel: 'files:addTagMany' | 'files:removeTagMany', name: string) {
-    const { items } = await call(channel, { fileIds: eligibleIds, name });
+    const items = await inChunks(eligibleIds, async (fileIds) => (await call(channel, { fileIds, name })).items);
     setSelection((current) => refreshSelected(current, items));
     onFilesChanged();
   }
@@ -219,7 +222,10 @@ export function AssetFilesTab({
       const sent = new Map(eligible.map((file) => [file.id, file.originalName]));
       let items;
       try {
-        ({ items } = await call('files:assignMany', { fileIds: eligibleIds, assetId: asset.id, role: batchRole }));
+        items = await inChunks(
+          eligibleIds,
+          async (fileIds) => (await call('files:assignMany', { fileIds, assetId: asset.id, role: batchRole })).items,
+        );
       } catch (caught) {
         setDialogError(describeError(caught));
         return;
@@ -240,24 +246,20 @@ export function AssetFilesTab({
       onFilesChanged();
     });
 
-  // All selected files, not only the eligible ones: a failed import can be deleted too.
-  const deleteSelected = () =>
-    batch(async () => {
-      const files = [...selection.selected.values()];
-      if (files.length === 0) return;
-      let outcome;
-      try {
-        outcome = await runFileBatch('files:trashMany', files);
-      } catch (caught) {
-        setError(describeError(caught));
-        return;
-      }
-      const { doneIds, failures } = outcome;
-      setSelection((current) => dropSelected(current, doneIds));
-      setResult(batchResult(doneIds.length, 'deleted', failures));
-      onFilesChanged();
-      trash.refresh();
-    });
+  // All selected files, not only the eligible ones (a failed import can be deleted too), in the background; a toast
+  // reports the outcome and leads back to this asset.
+  const deleteSelected = () => {
+    const files = [...selection.selected.values()];
+    if (files.length === 0) return;
+    setSelection((current) =>
+      dropSelected(
+        current,
+        files.map((file) => file.id),
+      ),
+    );
+    fileDelete.start(files, { view: { name: 'asset', id: asset.id }, place: asset.name });
+  };
+  useFilesDeleted(onFilesChanged);
 
   const fileActions = (file: FileRecord) => ({
     onAnalyse: () => analysis.analyseFiles([file]),
@@ -336,13 +338,7 @@ export function AssetFilesTab({
         >
           Detach
         </button>
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={actingBusy}
-          title={DELETE_SELECTION_TITLE}
-          onClick={() => void deleteSelected()}
-        >
+        <button type="button" className={BUTTON} title={DELETE_SELECTION_TITLE} onClick={deleteSelected}>
           {DELETE_LABEL}
         </button>
       </SelectionBar>
@@ -370,7 +366,7 @@ export function AssetFilesTab({
           })
         }
         onDeleteKey={() => {
-          if (selection.selected.size > 0) void deleteSelected();
+          deleteSelected();
         }}
         analysis={{
           onAnalyseAll: (filter) => analysis.start({ kind: 'fileFilter', filter }),

@@ -3,9 +3,6 @@ import type { FileRecord, TagAssignment } from '@assetforge/contracts';
 // The multi-select of a list: click, ctrl and shift selection, refreshing and dropping records, and what a
 // file batch can act on. The rules are generic over the item; `FileSelection` is the file list's.
 
-/** The batch channels take at most this many ids. */
-export const MAX_SELECTION = 1000;
-
 /** Selected items by id, in selection order; `anchor` is the index a shift range starts from. */
 export interface Selection<T extends { id: string }> {
   /** The selected records by id, in selection order. */
@@ -47,7 +44,7 @@ export function clickSelect<T extends { id: string }>(
 }
 
 /**
- * Adds or removes one item and makes it the anchor; nothing is added beyond MAX_SELECTION.
+ * Adds or removes one item and makes it the anchor.
  *
  * @param selection the current selection
  * @param index the toggled index
@@ -63,14 +60,12 @@ export function toggleSelect<T extends { id: string }>(
   if (item === null) return selection;
   const selected = new Map(selection.selected);
   if (selected.has(item.id)) selected.delete(item.id);
-  else if (selected.size < MAX_SELECTION) selected.set(item.id, item);
-  else return { selected: selection.selected, anchor: index };
+  else selected.set(item.id, item);
   return { selected, anchor: index };
 }
 
 /**
- * The loaded items from the anchor to `index`. Collected outward from the anchor, so a capped range keeps the
- * items next to it; ordered by index.
+ * The loaded items from the anchor to `index`, ordered by index.
  *
  * @param anchor the index the range starts from
  * @param index the index it ends at
@@ -80,7 +75,7 @@ export function toggleSelect<T extends { id: string }>(
 function selectRange<T extends { id: string }>(anchor: number, index: number, itemAt: ItemAt<T>): Selection<T> {
   const step = index >= anchor ? 1 : -1;
   const picked: [number, T][] = [];
-  for (let i = anchor; picked.length < MAX_SELECTION; i += step) {
+  for (let i = anchor; ; i += step) {
     const item = itemAt(i);
     if (item !== null) picked.push([i, item]);
     if (i === index) break;
@@ -90,13 +85,13 @@ function selectRange<T extends { id: string }>(anchor: number, index: number, it
 }
 
 /**
- * The first MAX_SELECTION of `items`.
+ * All of `items`.
  *
  * @param items the loaded items
  * @returns them as the selection, without an anchor
  */
 export function selectAll<T extends { id: string }>(items: readonly T[]): Selection<T> {
-  return { selected: new Map(items.slice(0, MAX_SELECTION).map((item) => [item.id, item])), anchor: null };
+  return { selected: new Map(items.map((item) => [item.id, item])), anchor: null };
 }
 
 /**

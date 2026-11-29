@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { FileRoleSchema, type Asset, type FileRecord, type FileRole } from '@assetforge/contracts';
 import { call, describeError } from '../api';
+import { inChunks } from '../batch-chunks';
 import type { ExclusiveGuard } from '../hooks/useExclusiveGuard';
 import { label } from '../labels';
 import { roleOptions } from '../role-options';
@@ -100,7 +101,11 @@ interface AssignDependencies {
 async function sendAssign(request: AssignRequest, dependencies: AssignDependencies): Promise<void> {
   const nameOf = (fileId: string) => dependencies.latest.current.selected.get(fileId)?.originalName ?? fileId;
   try {
-    const { items } = await call('files:assignMany', request);
+    const { fileIds, ...target } = request;
+    const items = await inChunks(
+      fileIds,
+      async (chunk) => (await call('files:assignMany', { ...target, fileIds: chunk })).items,
+    );
     const failures = assignFailures(items, nameOf);
     const moved = items.flatMap((item) => (item.error === null ? [item.fileId] : []));
     dependencies.setResult(
@@ -144,7 +149,7 @@ export function InboxSelection({ selection, tagInputRef, assignGuard, onAssigned
 
   /** Adds or removes a tag on every eligible file. */
   async function changeTags(channel: 'files:addTagMany' | 'files:removeTagMany', name: string) {
-    const { items } = await call(channel, { fileIds: eligibleIds, name });
+    const items = await inChunks(eligibleIds, async (fileIds) => (await call(channel, { fileIds, name })).items);
     onFilesChanged(items);
   }
 

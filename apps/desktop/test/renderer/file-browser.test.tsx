@@ -188,22 +188,21 @@ it('Space toggles the focused file and Esc clears the selection', async () => {
   expect(tabbable).toEqual([itemOf('File 1.png')]);
 });
 
-it('Ctrl+A loads the missing pages and selects at most 1000', async () => {
+it('Ctrl+A loads the missing pages and selects every file', async () => {
   const user = userEvent.setup();
   const onSelection = vi.fn();
   const api = install({ 'files:list': listOf(many(1200)) });
   render(<Harness onSelection={onSelection} />);
   await screen.findByText('File 0.png');
-  const count = screen.getByText('1200 files');
-  expect(count.getAttribute('title')).toBe('At most 1000 files can be selected');
+  expect(screen.getByText('1200 files').getAttribute('title')).toBeNull();
 
   await user.click(itemOf('File 0.png'));
   await user.keyboard('{Control>}a{/Control}');
-  await waitFor(() => expect((onSelection.mock.lastCall![0] as FileSelection).selected.size).toBe(1000));
+  await waitFor(() => expect((onSelection.mock.lastCall![0] as FileSelection).selected.size).toBe(1200));
   const offsets = [...new Set(listRequests(api).map((r) => r.offset))].sort((a, b) => a - b);
-  expect(offsets).toEqual(Array.from({ length: 17 }, (_, i) => i * 60));
+  expect(offsets).toEqual(Array.from({ length: 20 }, (_, i) => i * 60));
   const last = onSelection.mock.lastCall![0] as FileSelection;
-  expect([...last.selected.values()].at(-1)!.originalName).toBe('File 999.png');
+  expect([...last.selected.values()].at(-1)!.originalName).toBe('File 1199.png');
   expect(itemOf('File 3.png').getAttribute('aria-selected')).toBe('true');
 });
 

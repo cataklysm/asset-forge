@@ -14,7 +14,6 @@ import {
 } from '../labels';
 import { hasFilters, NO_FILTERS, type AssetFilters, type AssetView } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
-import { MAX_SELECTION } from '../selection';
 import { ALERT, ICON_BUTTON, SELECT } from '../ui';
 import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
 import { CaptionFilter, type CaptionFilterValue } from './CaptionFilter';
@@ -103,11 +102,6 @@ export function AssetToolbar(props: Props) {
     <div className="flex flex-col gap-3">
       <FilterBar
         resultCount={total === null ? null : `${total} ${noun}${total === 1 ? '' : 's'}`}
-        countTitle={
-          fileView !== undefined && total !== null && total > MAX_SELECTION
-            ? `At most ${MAX_SELECTION} files can be selected`
-            : undefined
-        }
         onClear={hasFilters(filters) ? () => onFilterChange(NO_FILTERS) : null}
         busy={props.busy}
       >

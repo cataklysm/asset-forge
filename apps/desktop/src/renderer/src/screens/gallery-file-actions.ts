@@ -1,9 +1,12 @@
 import type { SetStateAction } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
-import { call, describeError } from '../api';
-import { batchResult, type BatchResult } from '../components/ResultStrip';
+import { call } from '../api';
+import { inChunks } from '../batch-chunks';
+import type { BatchResult } from '../components/ResultStrip';
+import type { FileDelete } from '../file-delete-context';
 import type { ExclusiveGuard } from '../hooks/useExclusiveGuard';
 import { dropSelected, refreshSelected, type FileSelection } from '../selection';
+import { ASSETS_NAV_LABEL } from '../labels/shell';
 import { runFileBatch, throwFirst } from '../trash-actions';
 
 // The actions of the gallery's file view on one file or on the selection: delete and the shared tags.
@@ -22,6 +25,8 @@ export interface GalleryFileActionDependencies {
   setResult(result: BatchResult | null): void;
   /** Shows an error; null hides it. */
   setError(message: string | null): void;
+  /** Deletes a selection in the background. */
+  fileDelete: FileDelete;
 }
 
 /**
@@ -61,35 +66,20 @@ export function trashOne(dependencies: GalleryFileActionDependencies, file: File
 }
 
 /**
- * Sends files to the trash and shows the outcome; a failure of the whole call is shown as an error.
+ * All selected files to the trash, not only the eligible ones, in the background: the selection clears at once and a
+ * toast reports the outcome, leading back to the gallery.
  *
- * @param dependencies the selection, the reload, the trash count and the strips
- * @param files the files
- * @returns settles when done; never rejects
- */
-async function sendAllToTrash(dependencies: GalleryFileActionDependencies, files: FileRecord[]): Promise<void> {
-  try {
-    const { doneIds, failures } = await runFileBatch('files:trashMany', files);
-    dependencies.setResult(batchResult(doneIds.length, 'deleted', failures));
-    trashed(dependencies, doneIds);
-  } catch (caught) {
-    dependencies.setError(describeError(caught));
-  }
-}
-
-/**
- * All selected files to the trash, not only the eligible ones; one batch at a time.
- *
- * @param dependencies the guard, the selection, the reload, the trash count and the strips
+ * @param dependencies the background delete and the selection
  * @param selection the current selection
- * @returns settles when done
  */
-export function trashSelected(dependencies: GalleryFileActionDependencies, selection: FileSelection): Promise<void> {
+export function trashSelected(
+  dependencies: Pick<GalleryFileActionDependencies, 'fileDelete' | 'setSelection'>,
+  selection: FileSelection,
+): void {
   const files = [...selection.selected.values()];
-  if (files.length === 0) return Promise.resolve();
-  return dependencies.acting.run(() => sendAllToTrash(dependencies, files), {
-    onStart: () => dependencies.setError(null),
-  });
+  if (files.length === 0) return;
+  dependencies.setSelection((current) => dropSelected(current, selection.selected.keys()));
+  dependencies.fileDelete.start(files, { view: { name: 'assets' }, place: ASSETS_NAV_LABEL });
 }
 
 /**
@@ -107,7 +97,7 @@ export async function changeSelectedTags(
   channel: 'files:addTagMany' | 'files:removeTagMany',
   name: string,
 ): Promise<void> {
-  const { items } = await call(channel, { fileIds, name });
+  const items = await inChunks(fileIds, async (chunk) => (await call(channel, { fileIds: chunk, name })).items);
   dependencies.setSelection((current) => refreshSelected(current, items));
   dependencies.reload();
 }

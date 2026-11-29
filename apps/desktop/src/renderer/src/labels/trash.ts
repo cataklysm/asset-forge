@@ -44,3 +44,31 @@ export function trashNavLabel(count: number, assets = 0, projects = 0): string {
   const assetPart = assets > 0 ? `, ${assetCount(assets)}` : '';
   return `${TRASH_LABEL}${files}${assetPart}${projects > 0 ? `, ${projectCount(projects)}` : ''}`;
 }
+
+/**
+ * The toast after a background delete: 'Inbox: 12 files deleted', with the failures and a stop appended.
+ *
+ * @param outcome where the delete started, how many files went, how many failed with the first failure's message,
+ * and the error that stopped it (null when it ran to the end)
+ * @returns the toast's text
+ */
+export function backgroundDeleteMessage(outcome: {
+  place: string;
+  deleted: number;
+  failed: number;
+  firstFailure: string | null;
+  stopped: string | null;
+}): string {
+  const parts = [`${outcome.place}: ${fileCount(outcome.deleted)} deleted`];
+  if (outcome.failed > 0) parts.push(`${outcome.failed} failed (${outcome.firstFailure ?? ''})`);
+  if (outcome.stopped !== null) parts.push(`stopped: ${outcome.stopped}`);
+  return parts.join(', ');
+}
+
+/**
+ * The tooltip of that toast.
+ *
+ * @param place where the delete started
+ * @returns 'Opens Inbox'
+ */
+export const backgroundDeleteTitle = (place: string) => `Opens ${place}`;

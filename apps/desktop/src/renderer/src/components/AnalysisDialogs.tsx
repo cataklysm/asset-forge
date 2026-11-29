@@ -1,12 +1,14 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import {
   JOB_ERROR_MESSAGES,
+  MAX_BATCH_IDS,
   type AnalysisTarget,
   type EnqueueAnalysisResult,
   type EnqueueCaptionResult,
   type FileRecord,
 } from '@assetforge/contracts';
 import { analysableFiles, NONE_ANALYSABLE, singleAnalysable } from '../analysis';
+import { BATCH_LIMIT_TITLE } from '../batch-chunks';
 import {
   ANALYSE_ALL_LABEL,
   ANALYSE_ALL_TITLE,
@@ -86,6 +88,12 @@ export function SelectionAnalysisButtons({
   selection: FileSelection;
 }) {
   const none = analysableFiles(selection).length === 0;
+  // The analysis targets take at most MAX_BATCH_IDS files.
+  const refusal = none
+    ? NONE_ANALYSABLE
+    : selection.selected.size > MAX_BATCH_IDS
+      ? BATCH_LIMIT_TITLE
+      : analysis.blocked;
   const single = singleAnalysable(selection);
   const title = selection.selected.size > 1 ? ANALYSE_SELECTION_TITLE : ANALYSE_TITLE;
   const captionTitle = selection.selected.size > 1 ? CAPTION_SELECTION_TITLE : CAPTION_TITLE;
@@ -94,8 +102,8 @@ export function SelectionAnalysisButtons({
       <button
         type="button"
         className={BUTTON}
-        disabled={none || analysis.blocked !== null}
-        title={none ? NONE_ANALYSABLE : (analysis.blocked ?? title)}
+        disabled={refusal !== null}
+        title={refusal ?? title}
         onClick={() => analysis.analyseFiles([...selection.selected.values()])}
       >
         {ANALYSE_LABEL}
@@ -119,8 +127,8 @@ export function SelectionAnalysisButtons({
       <button
         type="button"
         className={BUTTON}
-        disabled={none || analysis.blocked !== null}
-        title={none ? NONE_ANALYSABLE : (analysis.blocked ?? captionTitle)}
+        disabled={refusal !== null}
+        title={refusal ?? captionTitle}
         onClick={() => analysis.captionFiles([...selection.selected.values()])}
       >
         {CAPTION_LABEL}

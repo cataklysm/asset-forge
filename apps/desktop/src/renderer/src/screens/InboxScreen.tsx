@@ -10,7 +10,9 @@ import { AssignFileControl } from '../components/FileRoleControls';
 import { ImportStatus } from '../components/ImportProgressView';
 import { InboxSelection } from '../components/InboxSelection';
 import { Page } from '../components/Page';
-import { batchResult, importFailures, ResultStrip, type BatchResult } from '../components/ResultStrip';
+import { importFailures, ResultStrip, type BatchResult } from '../components/ResultStrip';
+import { useFileDelete, useFilesDeleted } from '../file-delete-context';
+import { INBOX_LABEL } from '../labels/trash';
 import { InboxSelectionBar } from '../components/InboxSelectionBar';
 import { useAddToTrainingSet } from '../use-add-to-training-set';
 import { SiteImportDialog } from '../components/SiteImportDialog';
@@ -78,6 +80,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
   // The batch assign of the Selection column; kept here because the column unmounts when the selection empties.
   const assigning = useExclusiveGuard();
   const trash = useTrash();
+  const fileDelete = useFileDelete();
   const [urlImportOpen, setUrlImportOpen] = useState(false);
   const [siteImportOpen, setSiteImportOpen] = useState(false);
 
@@ -103,6 +106,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
   useKeptScrollOffset(positionRef, state, onStateChange);
 
   const reload = () => setReloadToken((token) => token + 1);
+  useFilesDeleted(reload);
 
   // While the `files:import` call is pending: its progress, and the list fills meanwhile.
   const localImport = useLocalImport({
@@ -160,23 +164,17 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
     });
   }
 
-  /** All selected files to the trash, not only the eligible ones; one batch at a time. */
-  function deleteSelected(): Promise<void> {
+  /** All selected files to the trash in the background, not only the eligible ones; a toast reports the outcome. */
+  function deleteSelected(): void {
     const files = [...selection.selected.values()];
-    if (files.length === 0) return Promise.resolve();
-    return acting.run(
-      async () => {
-        try {
-          const { doneIds, failures } = await runFileBatch('files:trashMany', files);
-          setResult(batchResult(doneIds.length, 'deleted', failures));
-          moved(doneIds);
-          trash.refresh();
-        } catch (caught) {
-          setError(describeError(caught));
-        }
-      },
-      { onStart: () => setError(null) },
+    if (files.length === 0) return;
+    setSelection((current) =>
+      dropSelected(
+        current,
+        files.map((file) => file.id),
+      ),
     );
+    fileDelete.start(files, { view: { name: 'inbox' }, place: INBOX_LABEL });
   }
 
   const importButton = (
@@ -254,7 +252,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
           tagInputRef={tagInputRef}
           busy={acting.busy}
           onClear={() => setSelection(NO_SELECTION)}
-          onDelete={() => void deleteSelected()}
+          onDelete={deleteSelected}
         />
         <FileDropZone destinationName="Inbox" busy={importing} onFiles={(files) => void localImport.drop(files)}>
           <FileBrowser
@@ -283,7 +281,7 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
                 },
               })
             }
-            onDeleteKey={() => void deleteSelected()}
+            onDeleteKey={deleteSelected}
             analysis={{
               onAnalyseAll: (filter) => analysis.start({ kind: 'fileFilter', filter }),
               onCaptionAll: (filter) => analysis.captionStart({ kind: 'fileFilter', filter }),

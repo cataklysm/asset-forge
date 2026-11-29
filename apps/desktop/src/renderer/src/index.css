@@ -119,3 +119,34 @@ progress.loading-spinner:indeterminate {
     opacity: 1;
   }
 }
+
+/* A toast slides in from below and fades out; under reduced motion it only fades. */
+.toast-enter {
+  animation: toast-in 220ms ease-out both;
+}
+.toast-leave {
+  animation: toast-out 180ms ease-in both;
+}
+@keyframes toast-in {
+  from {
+    translate: 0 1.5rem;
+    opacity: 0;
+  }
+}
+@keyframes toast-out {
+  to {
+    translate: 0 0.5rem;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter,
+  .toast-leave {
+    animation-name: toast-fade;
+  }
+  @keyframes toast-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
