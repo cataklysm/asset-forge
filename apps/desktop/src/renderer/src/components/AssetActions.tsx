@@ -5,7 +5,8 @@ import { useTrash } from '../trash-context';
 import { ALERT, BUTTON } from '../ui';
 import { MergeAssetDialog } from './MergeAssetDialog';
 
-// Delete and Merge into… for one asset, shared by the asset header and the gallery's Selection column.
+// Delete and Merge into… for one asset, shared by the asset header and the gallery's Selection column. Both place
+// it in a wrapping flex row, where the failure line takes a row of its own below the buttons.
 
 /** The props of `AssetActions`. */
 interface Props {

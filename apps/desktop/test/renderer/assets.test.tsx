@@ -960,3 +960,23 @@ it('merging the selected asset from the Selection column drops the selection and
   expect(states.at(-1)?.selectedId).toBeNull();
   expect(within(selectionColumn()).queryByText('Oak tree')).toBeNull();
 });
+
+it('a failed delete from the Selection column shows its message on a row of its own and keeps the selection', async () => {
+  const user = userEvent.setup();
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
+  install({
+    'assets:list': listOf([oak]),
+    'assets:trash': () => {
+      throw fakeError('invalid_operation', 'The asset is in the trash');
+    },
+  });
+  render(<Harness />);
+  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(within(selectionColumn()).getByRole('button', { name: 'Delete' }));
+  const alert = await within(selectionColumn()).findByRole('alert');
+  expect(alert.textContent).toBe('The asset is in the trash');
+  // The buttons sit in a wrapping row, so `basis-full` puts the line below them.
+  expect(alert.className).toContain('basis-full');
+  expect(alert.parentElement?.className).toContain('flex-wrap');
+  expect(within(selectionColumn()).getByText('Oak tree')).toBeTruthy();
+});
