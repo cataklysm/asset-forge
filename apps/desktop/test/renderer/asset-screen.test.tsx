@@ -1,4 +1,7 @@
 import { chooseImport, importRoleField, openImportOptions } from './import-flow';
+import { call } from '../../src/renderer/src/api';
+import { AppShell } from '../../src/renderer/src/components/AppShell';
+import { ImportPreferencesProvider } from '../../src/renderer/src/import-preferences';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readySiteCrawl } from './site-crawl-fixtures';
@@ -206,6 +209,46 @@ it('unifies import sources in one popover and returns keyboard focus on Escape',
   expect((screen.getByRole('combobox', { name: 'Role for imported files' }) as HTMLSelectElement).value).toBe(
     'concept',
   );
+});
+
+it('blocks picker and drops while the workspace storage is unavailable', async () => {
+  const asset = assetDetail();
+  const api = install(asset, { 'files:importProgress': () => { throw fakeError('storage_unreachable'); } });
+  Object.assign(window.assetForge, { getDroppedPaths: () => ['C:\\in\\a.png'] });
+  render(<AppShell workspaceName="Test" rootPath="test" section="assets" busy={false} onNavigate={() => {}} onClose={() => {}}><Harness id={asset.id} /></AppShell>);
+  const trigger = await screen.findByRole('button', { name: 'Import' });
+  await act(async () => { await call('files:importProgress', {}).catch(() => {}); });
+  expect((trigger as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.drop(screen.getByRole('region', { name: `Import files to ${asset.name}` }), { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.png')] } });
+  expect(callsOf(api, 'files:import')).toEqual([]);
+  expect(callsOf(api, 'dialog:pickFiles')).toEqual([]);
+});
+
+it('offers to clear active file filters after a successful drop', async () => {
+  const asset = assetDetail();
+  install(asset, { 'files:import': () => [importResultOf('C:\\in\\a.png', { file: fileRecord({ assetId: asset.id }) })] });
+  Object.assign(window.assetForge, { getDroppedPaths: () => ['C:\\in\\a.png'] });
+  const user = userEvent.setup();
+  render(<Harness id={asset.id} />);
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'File type' }), 'video');
+  fireEvent.drop(screen.getByRole('region', { name: `Import files to ${asset.name}` }), { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.png')] } });
+  await user.click(await screen.findByRole('button', { name: 'Show imported files' }));
+  expect((screen.getByRole('combobox', { name: 'File type' }) as HTMLSelectElement).value).toBe('');
+});
+
+it('opens Jobs from a queued URL import outcome', async () => {
+  const asset = assetDetail();
+  install(asset, { 'files:importUrls': () => ({ queued: 1, alreadyImported: 0, alreadyQueued: 0, invalid: [] }) });
+  const onJobs = vi.fn();
+  const user = userEvent.setup();
+  render(<ImportPreferencesProvider onJobs={onJobs}><Harness id={asset.id} /></ImportPreferencesProvider>);
+  await chooseImport(user, 'Import from URLs');
+  const dialog = await screen.findByRole('dialog', { name: 'Import from URLs' });
+  await user.type(within(dialog).getByRole('textbox', { name: 'URLs' }), 'https://a.test/image.png');
+  await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+  await user.click(await within(dialog).findByRole('button', { name: 'Open Jobs' }));
+  expect(onJobs).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('drops a mixed batch into the selected asset and waits for one ZIP choice', async () => {
