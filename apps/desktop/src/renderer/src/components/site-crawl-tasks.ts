@@ -88,6 +88,7 @@ export function useCrawlTask(
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [requestedReview, setRequestedReview] = useState<string | null>(null);
+  const [reviewToken, setReviewToken] = useState(0);
   const deferred = deferImportedReview && isImported(summary?.status) && requestedReview !== crawlId;
   const revision = reviewRevision(summary);
   useEffect(() => {
@@ -116,7 +117,7 @@ export function useCrawlTask(
     return () => {
       current = false;
     };
-  }, [crawlId, revision, refreshToken, deferred]);
+  }, [crawlId, revision, refreshToken, deferred, reviewToken]);
   const presented = useMemo(() => {
     const loaded = task?.crawlId === crawlId ? task : null;
     if (summary === undefined) return loaded;
@@ -125,6 +126,7 @@ export function useCrawlTask(
   }, [task, crawlId, summary]);
   const requestReview = useCallback(() => {
     setRequestedReview(crawlId);
+    setReviewToken((current) => current + 1);
     setLoading(true);
   }, [crawlId]);
   return { task: presented, error, loading, requestReview };

@@ -48,10 +48,11 @@ export async function importExtraction(
   crawlId: string,
   explicit?: SiteImportSelection,
 ): Promise<void> {
-  const task = await call('sites:getCrawl', { crawlId });
   const choices =
     explicit ??
-    (state.selection.current?.crawlId === crawlId ? state.selection.current.value : siteImportSelection(task));
+    (state.selection.current?.crawlId === crawlId
+      ? state.selection.current.value
+      : siteImportSelection(await call('sites:getCrawl', { crawlId })));
   const result = await call('sites:import', { crawlId, ...choices });
   if (state.owner.disposed.current) return;
   state.imported(crawlId, result);

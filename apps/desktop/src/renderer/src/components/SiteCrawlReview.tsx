@@ -67,13 +67,7 @@ export function siteImportSelection(
   selected = eligibleUrls(task, task.target !== null),
   skipExistingNames = task.target !== null,
 ): SiteImportSelection {
-  return {
-    selectedUrls: [...selected],
-    skipExistingNames,
-    includeExistingUrls: task.candidates
-      .filter((candidate) => candidate.alreadyPresent && selected.has(candidate.url))
-      .map((candidate) => candidate.url),
-  };
+  return reviewSelection(task.candidates, selected, skipExistingNames);
 }
 
 /**
