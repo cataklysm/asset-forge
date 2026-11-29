@@ -3,6 +3,8 @@ import type { AssignmentKey, ProjectAssetRepository } from '@assetforge/core';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { assetIdIsLive } from './asset-live.js';
+import { projectIsLive } from './project-live.js';
+import { toProject } from './project-rows.js';
 import { toAsset } from './asset-rows.js';
 import { automaticCovers } from './asset-summaries.js';
 import { qualified } from './qualified.js';
@@ -23,22 +25,6 @@ const toAssignment = (row: typeof projectAsset.$inferSelect): ProjectAssignment 
   notes: row.notes,
   assignedAt: row.assignedAt,
   updatedAt: row.updatedAt,
-});
-
-/**
- * The project of a row.
- *
- * @param row the project row
- * @returns the project
- */
-const toProject = (row: typeof project.$inferSelect) => ({
-  id: row.id,
-  name: row.name,
-  description: row.description,
-  status: row.status,
-  createdAt: row.createdAt,
-  updatedAt: row.updatedAt,
-  deletedAt: row.deletedAt,
 });
 
 /**
@@ -149,7 +135,7 @@ async function listByAsset(database: BetterSQLite3Database, assetId: string): Pr
     .select({ link: projectAsset, project })
     .from(projectAsset)
     .innerJoin(project, eq(project.id, projectAsset.projectId))
-    .where(eq(projectAsset.assetId, assetId))
+    .where(and(eq(projectAsset.assetId, assetId), projectIsLive()))
     .orderBy(sql`lower(${project.name})`, asc(project.id))
     .all()
     .map((row) => ({ ...toAssignment(row.link), project: toProject(row.project) }));

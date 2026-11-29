@@ -166,6 +166,17 @@ describe('the asset filter of the file list', () => {
     await expect(names({ asset: { projectId: PROJECT, status: 'completed' } })).resolves.toEqual([]);
   });
 
+  test('a trashed project matches nothing and its restore brings the files back', async () => {
+    await addFile('blade.png', { assetId: SWORD });
+    await addFile('boss.png', { assetId: SHIELD });
+    await expect(db.projects.trash(PROJECT, TS)).resolves.toBe(true);
+
+    await expect(names({ asset: { projectId: PROJECT } })).resolves.toEqual([]);
+    await expect(names({ asset: {} })).resolves.toEqual(['boss.png', 'blade.png']);
+    await db.projects.restore(PROJECT, TS);
+    await expect(names({ asset: { projectId: PROJECT } })).resolves.toEqual(['blade.png']);
+  });
+
   test('the search follows the gallery rule over the asset', async () => {
     await addFile('blade.png', { assetId: SWORD });
     await addFile('hilt.png', { assetId: SWORD });

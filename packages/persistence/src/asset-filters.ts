@@ -2,6 +2,7 @@ import type { AssetQuery } from '@assetforge/core';
 import { and, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { assetIsLive } from './asset-live.js';
+import { projectIdIsLive } from './project-live.js';
 import { qualified } from './qualified.js';
 import { asset, assetTag, file, fileTag, projectAsset } from './schema.js';
 import { filterTags } from './tag-lookup.js';
@@ -69,7 +70,7 @@ export function assetFilter(
   if (query.status !== undefined) conditions.push(sql`${qualified(asset, asset.status)} = ${query.status}`);
   if (query.projectId !== undefined) {
     conditions.push(
-      sql`exists (select 1 from ${projectAsset} where ${qualified(projectAsset, projectAsset.assetId)} = ${outerAssetId} and ${qualified(projectAsset, projectAsset.projectId)} = ${query.projectId})`,
+      sql`exists (select 1 from ${projectAsset} where ${qualified(projectAsset, projectAsset.assetId)} = ${outerAssetId} and ${qualified(projectAsset, projectAsset.projectId)} = ${query.projectId} and ${projectIdIsLive(qualified(projectAsset, projectAsset.projectId))})`,
     );
   }
   if (query.fileRole !== undefined)
