@@ -55,6 +55,62 @@ function loadedSets(state: PagedState<TrainingSetSummary>): TrainingSetSummary[]
   return sets;
 }
 
+/** The sets of the current query, paged. */
+interface SetPages {
+  total: number | null;
+  sets: TrainingSetSummary[];
+  failed: ReturnType<typeof failedFirstEntry>;
+  retry(page: number): void;
+}
+
+/**
+ * Loads the sets of a query page by page, as many pages as the total needs.
+ *
+ * @param query the debounced query
+ * @returns the loaded sets, the total and the failure of the first page
+ */
+function useTrainingSetPages(query: string): SetPages {
+  const [wanted, setWanted] = useState<readonly number[]>([0]);
+  const paged = usePagedList<TrainingSetSummary>(
+    JSON.stringify([query]),
+    (offset, limit) => call('trainingSets:list', { offset, limit, ...(query !== '' && { query }) }),
+    wanted,
+  );
+  const nextWanted = pagesOf(paged.state.total);
+  if (nextWanted.join(',') !== wanted.join(',')) setWanted(nextWanted);
+  return {
+    total: paged.state.total,
+    sets: loadedSets(paged.state),
+    failed: failedFirstEntry(paged.state),
+    retry: paged.retry,
+  };
+}
+
+/**
+ * The rows of the list; each opens its set.
+ *
+ * @param props the sets and the open callback
+ * @returns the list
+ */
+function TrainingSetRows({ sets, onOpenSet }: { sets: TrainingSetSummary[]; onOpenSet(id: string): void }) {
+  return (
+    <ul aria-label={TRAINING_SETS_LIST_LABEL} className="min-h-0 flex-1 overflow-y-auto text-sm">
+      {sets.map((set) => (
+        <li key={set.id}>
+          <button
+            type="button"
+            className={`flex w-full items-center justify-between gap-4 border-b px-2 py-3 text-left ${BORDER} ${ITEM_HOVER}`}
+            onClick={() => onOpenSet(set.id)}
+          >
+            <span className="min-w-0 truncate font-medium text-text">{set.name}</span>
+            <span className={`shrink-0 tabular-nums ${MUTED}`}>{memberCount(set.memberCount)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * The list of training sets with a search field and New.
  *
@@ -65,29 +121,15 @@ function TrainingSetList({ onOpenSet }: { onOpenSet(id: string): void }) {
   const [queryText, setQueryText] = useState('');
   const [creating, setCreating] = useState(false);
   const query = useDebouncedValue(queryText.trim(), SEARCH_DEBOUNCE_MS);
-  const [wanted, setWanted] = useState<readonly number[]>([0]);
-  const paged = usePagedList<TrainingSetSummary>(
-    JSON.stringify([query]),
-    (offset, limit) => call('trainingSets:list', { offset, limit, ...(query !== '' && { query }) }),
-    wanted,
+  const { total, sets, failed, retry } = useTrainingSetPages(query);
+  const newButton = (
+    <button type="button" className={BUTTON} onClick={() => setCreating(true)}>
+      <Plus size={16} aria-hidden />
+      {NEW_TRAINING_SET_LABEL}
+    </button>
   );
-  const total = paged.state.total;
-  const nextWanted = pagesOf(total);
-  if (nextWanted.join(',') !== wanted.join(',')) setWanted(nextWanted);
-  const failed = failedFirstEntry(paged.state);
-  const sets = loadedSets(paged.state);
-
   return (
-    <Page
-      title={TRAINING_SETS_LABEL}
-      count={total}
-      actions={
-        <button type="button" className={BUTTON} onClick={() => setCreating(true)}>
-          <Plus size={16} aria-hidden />
-          {NEW_TRAINING_SET_LABEL}
-        </button>
-      }
-    >
+    <Page title={TRAINING_SETS_LABEL} count={total} actions={newButton}>
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="w-80">
           <SearchField
@@ -97,24 +139,11 @@ function TrainingSetList({ onOpenSet }: { onOpenSet(id: string): void }) {
             onChange={setQueryText}
           />
         </div>
-        {failed !== null && <ListRetry failed={failed} onRetry={paged.retry} />}
+        {failed !== null && <ListRetry failed={failed} onRetry={retry} />}
         {failed === null && total === 0 && (
           <p className={MUTED}>{query === '' ? NO_TRAINING_SETS_TEXT : NO_MATCHING_TRAINING_SETS_TEXT}</p>
         )}
-        <ul aria-label={TRAINING_SETS_LIST_LABEL} className="min-h-0 flex-1 overflow-y-auto text-sm">
-          {sets.map((set) => (
-            <li key={set.id}>
-              <button
-                type="button"
-                className={`flex w-full items-center justify-between gap-4 border-b px-2 py-3 text-left ${BORDER} ${ITEM_HOVER}`}
-                onClick={() => onOpenSet(set.id)}
-              >
-                <span className="min-w-0 truncate font-medium text-text">{set.name}</span>
-                <span className={`shrink-0 tabular-nums ${MUTED}`}>{memberCount(set.memberCount)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <TrainingSetRows sets={sets} onOpenSet={onOpenSet} />
       </div>
       <NewTrainingSetDialog
         open={creating}
