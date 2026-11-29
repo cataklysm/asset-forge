@@ -13,6 +13,7 @@ import {
   purgeProject,
   removeAssignment,
   restoreProject,
+  trashAsset,
   trashedProjectCount,
   trashProject,
   updateAssignment,
@@ -94,6 +95,18 @@ describe('trash, restore and purge', () => {
     const page = await listTrashedProjects(session, { offset: 0, limit: 1 });
     expect(page.total).toBe(2);
     expect(page.items).toHaveLength(1);
+  });
+
+  it('counts only the live assets of a trashed project', async () => {
+    const { session, project, motel } = await openSession();
+    await trashProject(session, project.id);
+    await expect(listTrashedProjects(session, { offset: 0, limit: 10 })).resolves.toMatchObject({
+      items: [{ id: project.id, assetCount: 2 }],
+    });
+    await trashAsset(session, IDLE_CONTROL, motel.id);
+    await expect(listTrashedProjects(session, { offset: 0, limit: 10 })).resolves.toMatchObject({
+      items: [{ id: project.id, assetCount: 1 }],
+    });
   });
 });
 

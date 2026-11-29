@@ -1410,6 +1410,7 @@ class InMemoryProjects implements ProjectRepository {
     private readonly links: AssignmentRows,
     private readonly files: InMemoryFiles,
     private readonly tags: InMemoryTags,
+    private readonly assetIsLive: (assetId: string) => boolean,
   ) {}
 
   async insert(project: Project): Promise<void> {
@@ -1468,7 +1469,7 @@ class InMemoryProjects implements ProjectRepository {
       name: p.name,
       status: p.status,
       deletedAt: p.deletedAt!,
-      assetCount: this.memberIds(p.id).length,
+      assetCount: this.liveMemberIds(p.id).length,
     }));
     return { items, total: all.length };
   }
@@ -1479,6 +1480,11 @@ class InMemoryProjects implements ProjectRepository {
 
   async countTrashed(): Promise<number> {
     return this.trashedRows().length;
+  }
+
+  /** The members that are not in the asset trash, the only ones the trash list counts. */
+  private liveMemberIds(projectId: string): string[] {
+    return this.memberIds(projectId).filter((assetId) => this.assetIsLive(assetId));
   }
 
   private memberIds(projectId: string): string[] {
@@ -2010,7 +2016,12 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly fileMoves = new InMemoryFileMoves(this.files);
   readonly assetTypes = new InMemoryAssetTypes();
   private readonly links = new AssignmentRows();
-  readonly projects = new InMemoryProjects(this.links, this.files, this.tags);
+  readonly projects = new InMemoryProjects(
+    this.links,
+    this.files,
+    this.tags,
+    (assetId) => !this.assets.isTrashed(assetId),
+  );
   readonly workflowTemplates = new InMemoryWorkflowTemplates();
   readonly assetWorkflows = new InMemoryAssetWorkflows(this.workflowTemplates);
   readonly assets = new InMemoryAssets(

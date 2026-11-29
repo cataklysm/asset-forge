@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { addAsset, assign, closeFixture, countWhere, openFixture, uuid, type Fixture } from './asset-trash-fixtures.js';
+import {
+  addAsset,
+  assign,
+  closeFixture,
+  countWhere,
+  openFixture,
+  TS,
+  uuid,
+  type Fixture,
+} from './asset-trash-fixtures.js';
 
 // The project trash in the repository: the mark, restore with untouched assignments, purge, the trash list, every
 // reader's live rule and the merge of two members of a trashed project.
@@ -40,7 +49,16 @@ describe('trash and restore', () => {
     await fixture.db.projects.trash(P1, T1);
     const restored = await fixture.db.projects.restore(P1, T2);
     expect(restored).toMatchObject({ id: P1, deletedAt: null, updatedAt: T2 });
-    await expect(fixture.db.projectAssets.get({ projectId: P1, assetId: A1 })).resolves.toEqual(before);
+    const after = await fixture.db.projectAssets.get({ projectId: P1, assetId: A1 });
+    expect(after).toEqual(before);
+    expect(after).toMatchObject({
+      priority: 'high',
+      intendedUse: 'x',
+      approvalStatus: 'pending',
+      notes: 'note one',
+      assignedAt: TS,
+      updatedAt: TS,
+    });
     await expect(fixture.db.projects.restore(P1, T3)).resolves.toBeNull();
     await expect(fixture.db.projects.restore(uuid(999), T3)).resolves.toBeNull();
   });

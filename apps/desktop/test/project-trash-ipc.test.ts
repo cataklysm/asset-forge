@@ -118,6 +118,29 @@ describe('project trash IPC', () => {
     expect((await ok('projects:listTrashed', { offset: 0, limit: 10 })).total).toBe(0);
   });
 
+  it('refuses assignment changes on a trashed project and leaves it out of the asset', async () => {
+    const project = await openWithProject();
+    const types = await ok('assetTypes:list', {});
+    const asset = await ok('assets:create', { name: 'Pump', typeId: types[0].id });
+    const key = { projectId: project.id, assetId: asset.id };
+    await ok('assignments:assign', key);
+    expect(await ok('assignments:listByAsset', { assetId: asset.id })).toHaveLength(1);
+
+    await ok('projects:trash', { projectId: project.id });
+    const refused = { code: 'invalid_operation', message: IN_TRASH };
+    expect(await failure('assignments:assign', key)).toEqual(refused);
+    expect(await failure('assignments:update', { ...key, patch: { notes: 'x' } })).toEqual(refused);
+    expect(await failure('assignments:remove', key)).toEqual(refused);
+    expect(await failure('assignments:listByProject', { projectId: project.id, offset: 0, limit: 10 })).toEqual(
+      refused,
+    );
+    expect(await ok('assets:get', { id: asset.id })).toMatchObject({ id: asset.id });
+    expect(await ok('assignments:listByAsset', { assetId: asset.id })).toEqual([]);
+
+    await ok('projects:restore', { projectId: project.id });
+    expect(await ok('assignments:listByAsset', { assetId: asset.id })).toHaveLength(1);
+  });
+
   it('purges a trashed project and counts it in trash:empty', async () => {
     const project = await openWithProject();
     const other = await ok('projects:create', { name: 'Demo' });

@@ -181,9 +181,8 @@ export function purgeFiles(
 
 /**
  * Purges every file in the trash in chunks, then every asset in the trash with its files, then every project in
- * the trash. A file whose row is
- * already gone when its turn comes (another purge won the race) counts as neither purged nor failed: it left the
- * trash as asked. Files and assets count alike.
+ * the trash. A file whose row is already gone when its turn comes (another purge won the race) counts as neither
+ * purged nor failed: it left the trash as asked. Files, assets and projects count alike.
  *
  * @param session the open workspace
  * @param control the job control that stops running jobs of the files
