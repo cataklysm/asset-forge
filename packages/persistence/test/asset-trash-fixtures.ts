@@ -230,6 +230,7 @@ export async function assign(fixture: Fixture, projectId: string, assetId: strin
       status: 'active',
       createdAt: TS,
       updatedAt: TS,
+      deletedAt: null,
     });
   }
   await fixture.db.projectAssets.insert({

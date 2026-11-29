@@ -55,7 +55,7 @@ export function createAssetRepository(database: BetterSQLite3Database): AssetRep
     listTrashed: (page) => listTrashedAssets(database, page),
     listTrashedIds: () => listTrashedAssetIds(database),
     countTrashed: () => countTrashedAssets(database),
-    findByName: (name, limit) => findAssetsByName(database, name, limit),
+    findByName: (name, limit, excludeId) => findAssetsByName(database, name, limit, excludeId),
     merge: (input) => mergeAssets(database, input),
   };
 }

@@ -1,6 +1,6 @@
 import type { Asset, TrashedAssetList } from '@assetforge/contracts';
 import type { AssetRepository } from '@assetforge/core';
-import { and, asc, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { outerAssetId } from './asset-filters.js';
 import { toAsset } from './asset-rows.js';
@@ -257,12 +257,14 @@ export async function listTrashedAssetIds(database: BetterSQLite3Database): Prom
  * @param database the workspace database
  * @param name the typed name
  * @param limit the most matches to answer
+ * @param excludeId an asset to leave out, the one being renamed
  * @returns the matches, by name then id
  */
 export async function findAssetsByName(
   database: BetterSQLite3Database,
   name: string,
   limit: number,
+  excludeId?: string,
 ): Promise<{ id: string; name: string }[]> {
   const trimmed = name.trim();
   if (trimmed === '') return [];
@@ -271,7 +273,13 @@ export async function findAssetsByName(
       .select({ id: asset.id, name: asset.name })
       .from(asset)
       // Folded like the search, so umlauts and accents match too; a scan, which a hint can afford.
-      .where(and(sql`af_fold(${asset.name}) = af_fold(${trimmed})`, isNull(asset.deletedAt)))
+      .where(
+        and(
+          sql`af_fold(${asset.name}) = af_fold(${trimmed})`,
+          isNull(asset.deletedAt),
+          excludeId === undefined ? undefined : ne(asset.id, excludeId),
+        ),
+      )
       .orderBy(sql`lower(${asset.name})`, asc(asset.id))
       .limit(limit)
       .all()

@@ -19,6 +19,7 @@ import type {
   AssetSource,
   AssetType,
   TrashedAssetList,
+  TrashedProjectList,
   FileKind,
   FileList,
   FileOrigin,
@@ -1430,6 +1431,30 @@ class InMemoryProjects implements ProjectRepository {
     return next;
   }
 
+  async trash(): Promise<boolean> {
+    throw new InvalidOperationError('Not implemented');
+  }
+
+  async restore(): Promise<Project | null> {
+    throw new InvalidOperationError('Not implemented');
+  }
+
+  async purge(): Promise<'purged' | 'missing' | 'not_trashed'> {
+    throw new InvalidOperationError('Not implemented');
+  }
+
+  async listTrashed(): Promise<TrashedProjectList> {
+    throw new InvalidOperationError('Not implemented');
+  }
+
+  async listTrashedIds(): Promise<string[]> {
+    throw new InvalidOperationError('Not implemented');
+  }
+
+  async countTrashed(): Promise<number> {
+    throw new InvalidOperationError('Not implemented');
+  }
+
   private memberIds(projectId: string): string[] {
     return [...this.links.values()].filter((l) => l.projectId === projectId).map((l) => l.assetId);
   }
@@ -1586,10 +1611,10 @@ class InMemoryAssets implements AssetRepository {
     return [...this.rows.values()].filter((a) => a.deletedAt !== null).length;
   }
 
-  async findByName(name: string, limit: number): Promise<{ id: string; name: string }[]> {
+  async findByName(name: string, limit: number, excludeId?: string): Promise<{ id: string; name: string }[]> {
     const wanted = foldSearchWord(name.trim());
     return [...this.rows.values()]
-      .filter((a) => a.deletedAt === null && foldSearchWord(a.name) === wanted)
+      .filter((a) => a.deletedAt === null && a.id !== excludeId && foldSearchWord(a.name) === wanted)
       .sort(byNameThenId)
       .slice(0, limit)
       .map((a) => ({ id: a.id, name: a.name }));

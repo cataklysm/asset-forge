@@ -93,7 +93,7 @@ export async function purgeAsset(
 ): Promise<AssetPurgeResult> {
   await requireTrashedAsset(session, assetId);
   const { purged, failed } = await purgeTrashedAsset(session, control, assetId, onFailure);
-  return { purged, failed };
+  return { purged, failed, cancelled: false };
 }
 
 /**
@@ -125,10 +125,15 @@ export function trashedAssetCount(session: WorkspaceSession): Promise<number> {
  *
  * @param session the open workspace
  * @param name the typed name; surrounding white space is ignored
+ * @param excludeId an asset to leave out, such as the one being renamed
  * @returns at most `ASSET_NAME_MATCH_LIMIT` matches; none for an empty name
  */
-export async function findAssetsByName(session: WorkspaceSession, name: string): Promise<AssetNameMatches> {
+export async function findAssetsByName(
+  session: WorkspaceSession,
+  name: string,
+  excludeId?: string,
+): Promise<AssetNameMatches> {
   const trimmed = name.trim();
   if (trimmed === '') return { matches: [] };
-  return { matches: await session.database.assets.findByName(trimmed, ASSET_NAME_MATCH_LIMIT) };
+  return { matches: await session.database.assets.findByName(trimmed, ASSET_NAME_MATCH_LIMIT, excludeId) };
 }

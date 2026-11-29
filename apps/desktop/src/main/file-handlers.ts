@@ -147,13 +147,15 @@ export async function touchingJobs<T>(jobs: Pick<JobHost, 'changed' | 'wake'>, r
 }
 
 /**
- * The numbers of files and of assets in the trash.
+ * The numbers of files, of assets and of projects in the trash.
  *
  * @param session the open workspace
  * @returns both counts
  */
-async function readTrashSummary(session: WorkspaceSession): Promise<{ count: number; assetCount: number }> {
-  return { count: await trashCount(session), assetCount: await trashedAssetCount(session) };
+async function readTrashSummary(
+  session: WorkspaceSession,
+): Promise<{ count: number; assetCount: number; projectCount: number }> {
+  return { count: await trashCount(session), assetCount: await trashedAssetCount(session), projectCount: 0 };
 }
 
 /**

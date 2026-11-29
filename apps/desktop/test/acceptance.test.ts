@@ -686,7 +686,7 @@ describe('file trash acceptance', () => {
       const listed = await call('assets:list', page);
       expect(listed.items).toMatchObject([{ id: asset.id, fileCount: 1, coverFileId: kept!.id }]);
       expect(await call('tags:suggest', { prefix: 'bra', limit: 10 })).toEqual([]);
-      expect(await call('trash:summary', {})).toEqual({ count: 1, assetCount: 0 });
+      expect(await call('trash:summary', {})).toEqual({ count: 1, assetCount: 0, projectCount: 0 });
       expect((await call('files:list', { ...page, scope: { kind: 'inbox' } })).items).toEqual([]);
     } finally {
       await first.close();
@@ -696,7 +696,7 @@ describe('file trash acceptance', () => {
     try {
       const call = handlersFor(second);
       await call('workspace:open', { rootPath: workspaceRoot });
-      expect(await call('trash:summary', {})).toEqual({ count: 1, assetCount: 0 });
+      expect(await call('trash:summary', {})).toEqual({ count: 1, assetCount: 0, projectCount: 0 });
       const trash = await call('files:list', { ...page, scope: { kind: 'trash' } });
       expect(trash.items).toMatchObject([{ id: ids.doomedId, trashedAssetId: ids.assetId, trashedAssetName: 'Pump' }]);
       expect(existsSync(join(workspaceRoot, trash.items[0]!.relativePath))).toBe(true);
@@ -724,7 +724,7 @@ describe('file trash acceptance', () => {
       expect(await call('tags:suggest', { prefix: 'bra', limit: 10 })).toEqual([
         { name: 'brass', displayName: 'brass' },
       ]);
-      expect(await call('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+      expect(await call('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
 
       const again = await call('files:trashMany', { fileIds: [ids.doomedId] });
       const trashPath = again.items[0]!.file!.relativePath;
@@ -736,7 +736,7 @@ describe('file trash acceptance', () => {
       expect((await call('files:list', { ...page, scope: { kind: 'all' } })).items.map((f) => f.id)).toEqual([
         ids.keptId,
       ]);
-      expect(await call('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+      expect(await call('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
       expect(await call('tags:suggest', { prefix: 'bra', limit: 10 })).toEqual([]);
     } finally {
       await second.close();
@@ -776,7 +776,7 @@ describe('file trash acceptance', () => {
       expect(await readFile(join(workspaceRoot, survivor.path), 'utf8')).toBe('content of two.png');
       const trashDir = await readdir(join(workspaceRoot, '.assetforge', 'trash'));
       expect(trashDir).toEqual([survivor.path.split('/').pop()]);
-      expect(await call('trash:summary', {})).toEqual({ count: 1, assetCount: 0 });
+      expect(await call('trash:summary', {})).toEqual({ count: 1, assetCount: 0, projectCount: 0 });
       const trash = await call('files:list', { ...page, scope: { kind: 'trash' } });
       expect(trash.items.map((f) => f.id)).toEqual([survivor.id]);
     } finally {

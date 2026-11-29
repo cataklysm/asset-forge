@@ -76,6 +76,7 @@ const pageQuery = (transaction: ListTransaction, query: ProjectQuery, where: SQL
       status: project.status,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
+      deletedAt: project.deletedAt,
       assetCount: sql<number>`(select count(*) from ${projectAsset} where ${memberProjectId} = ${projectId} and ${assetIdIsLive(memberAssetId)})`,
       // `file` is reached through `file_asset_id_kind_idx` for each member; the unary `+` keeps
       // SQLite from picking the less selective `file_asset_id_status_idx` instead.

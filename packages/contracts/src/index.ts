@@ -2,6 +2,8 @@ export * from './workspace';
 export * from './backup';
 export * from './files';
 export * from './asset-trash';
+export * from './asset-operation';
+export * from './project-trash';
 export * from './ipc';
 export * from './errors';
 export * from './library';

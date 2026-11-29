@@ -197,7 +197,7 @@ describe('asset trash and merge acceptance', () => {
     expect(Object.fromEntries(counts)).toEqual({ 'Only rock': 0, Both: 1 });
     expect((await h.ok('analysis:preview', preview)).analysable).toBe(1);
     expect((await h.ok('relations:list', { assetId: stone })).map((relation) => relation.other.id)).toEqual([]);
-    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 1 });
+    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 1, projectCount: 0 });
     expect((await h.ok('assets:listTrashed', page)).items).toEqual([
       expect.objectContaining({ id: rock, fileCount: 2, coverFileId: reference }),
     ]);
@@ -207,7 +207,7 @@ describe('asset trash and merge acceptance', () => {
     await reopen();
     expect(await snapshotOf(h, rock)).toEqual(before);
     expect((await h.ok('assets:list', { ...page, query: 'rock' })).items.map((item) => item.id)).toEqual([rock]);
-    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
 
     // Merge: the target unites what the source had, the binaries move into the target's directory.
     const targetBefore = await snapshotOf(h, stone);
@@ -215,6 +215,7 @@ describe('asset trash and merge acceptance', () => {
       merged: true,
       moved: 2,
       failed: 0,
+      cancelled: false,
     });
     await reopen();
     expect(await h.call('assets:get', { id: rock })).toMatchObject({ ok: false, error: { code: 'not_found' } });
@@ -258,7 +259,7 @@ describe('asset trash and merge acceptance', () => {
     // Purge: the target and everything it owns are gone, rows and binaries.
     await h.ok('assets:trash', { assetId: stone });
     await reopen();
-    expect(await h.ok('assets:purge', { assetId: stone })).toEqual({ purged: true, failed: 0 });
+    expect(await h.ok('assets:purge', { assetId: stone })).toEqual({ purged: true, failed: 0, cancelled: false });
     await reopen();
     for (const table of ['asset_tag', 'asset_source', 'project_asset', 'asset_workflow', 'asset_search_map', 'file']) {
       expect(rawRows(h, workspaceId, `select * from ${table} where asset_id = ?`, stone)).toEqual([]);
@@ -273,7 +274,7 @@ describe('asset trash and merge acceptance', () => {
     const trashEntries = existsSync(trashDirectory) ? readdirSync(trashDirectory) : [];
     expect(trashEntries.filter((entry) => purgedFiles.some((fileId) => entry.startsWith(fileId)))).toEqual([]);
     expect(existsSync(join(root, 'assets', stone))).toBe(false);
-    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
   });
 
   it('logs a file a merge could not move by id and error only, keeps the source and continues on the next run', async () => {
@@ -298,6 +299,7 @@ describe('asset trash and merge acceptance', () => {
       merged: false,
       moved: 1,
       failed: 1,
+      cancelled: false,
     });
     // Neither the cause's message nor the path reaches the log.
     expect(h.logs).toEqual([
@@ -309,6 +311,7 @@ describe('asset trash and merge acceptance', () => {
       merged: true,
       moved: 1,
       failed: 0,
+      cancelled: false,
     });
   });
 
@@ -318,10 +321,10 @@ describe('asset trash and merge acceptance', () => {
     const empty = await createAsset('Empty');
     await h.ok('assets:trash', { assetId: rock });
     await h.ok('assets:trash', { assetId: empty });
-    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 2 });
+    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 2, projectCount: 0 });
     expect(await h.ok('trash:empty', {})).toEqual({ purged: 3, failed: 0 });
     await reopen();
-    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+    expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
     expect(rawRows(h, workspaceId, 'select id from asset where id in (?, ?)', rock, empty)).toEqual([]);
     expect(existsSync(join(root, 'assets', rock))).toBe(false);
   });

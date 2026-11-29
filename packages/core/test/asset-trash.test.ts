@@ -329,7 +329,7 @@ describe('purgeAsset', () => {
     await attach(t, asset.id, 'c.png');
     await trashAsset(t.session, t.control, asset.id);
 
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0, cancelled: false });
 
     expect(t.db.files.records.size).toBe(0);
     expect([...t.storage.files.keys()].filter((path) => path.startsWith('assets/'))).toEqual([]);
@@ -345,7 +345,7 @@ describe('purgeAsset', () => {
     const job = (await t.db.jobs.claimNext({ resourceClass: 'remote_api', types: [IMAGE_GENERATE_JOB], now: now(t) }))!;
     await trashAsset(t.session, t.control, asset.id);
 
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 1 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 1, cancelled: false });
 
     await t.db.jobs.finish(running, {
       status: 'failed',
@@ -353,7 +353,7 @@ describe('purgeAsset', () => {
       now: now(t),
       settled: () => t.handler.settled!(job, { status: 'failed', errorCode: 'internal_error' }),
     });
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0, cancelled: false });
   });
 
   it('keeps the asset in the trash while the storage cannot be reached', async () => {
@@ -363,7 +363,7 @@ describe('purgeAsset', () => {
     await trashAsset(t.session, t.control, asset.id);
     t.storage.reachable = false;
 
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 2 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 2, cancelled: false });
 
     expect((await listTrashedAssets(t.session, { offset: 0, limit: 10 })).items.map((a) => a.id)).toEqual([asset.id]);
   });
@@ -382,11 +382,11 @@ describe('purgeAsset', () => {
       return purge(id);
     };
 
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 0, cancelled: false });
     expect(calls).toBe(2);
 
     t.db.assets.purge = purge;
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0, cancelled: false });
     expect(t.db.files.records.size).toBe(0);
 
     const second = await newAsset(t, 'Valve');
@@ -399,7 +399,7 @@ describe('purgeAsset', () => {
       }
       return purge(id);
     };
-    expect(await purgeAsset(t.session, t.control, second.id)).toEqual({ purged: true, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, second.id)).toEqual({ purged: true, failed: 0, cancelled: false });
     expect(once).toBe(2);
   });
 
@@ -419,7 +419,7 @@ describe('purgeAsset', () => {
     expect(t.db.fileMoves.rows.has(file.id)).toBe(true);
     await trashAsset(t.session, t.control, asset.id);
 
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0, cancelled: false });
 
     const kept = t.db.files.records.get(file.id)!;
     expect(kept).toMatchObject({ assetId: other.id, deletedAt: null });
@@ -454,7 +454,7 @@ describe('a file trashed on its own before its asset', () => {
     const t = await setup();
     const { asset, file } = await trashedBoth(t);
 
-    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0, cancelled: false });
 
     const left = (await t.db.files.get(file.id))!;
     expect(left.deletedAt).not.toBeNull();

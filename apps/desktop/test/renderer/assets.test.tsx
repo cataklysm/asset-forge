@@ -66,6 +66,7 @@ function assignment(assetId: string, projectName: string): AssetAssignment {
       status: project.status,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
+      deletedAt: null,
     },
   };
 }
@@ -947,7 +948,7 @@ it('merging the selected asset from the Selection column drops the selection and
   const states: AssetListState[] = [];
   install({
     'assets:list': listOf([oak, pine]),
-    'assets:merge': () => ({ merged: true, moved: 2, failed: 0 }),
+    'assets:merge': () => ({ merged: true, moved: 2, failed: 0, cancelled: false }),
   });
   render(<Harness onOpen={onOpen} onState={(next) => states.push(next)} />);
   await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));

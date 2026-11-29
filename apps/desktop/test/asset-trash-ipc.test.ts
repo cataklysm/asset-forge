@@ -132,17 +132,17 @@ describe('asset trash IPC with the asset repository', () => {
 
   it('answers the counts of files and assets in the trash', async () => {
     await openWorkspace();
-    expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
+    expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
     const asset = await newAsset('Pump');
     await ok('assets:trash', { assetId: asset.id });
-    expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 1 });
+    expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 1, projectCount: 0 });
   });
 
   it('purges a trashed asset', async () => {
     await openWorkspace();
     const asset = await newAsset('Pump');
     await ok('assets:trash', { assetId: asset.id });
-    expect(await ok('assets:purge', { assetId: asset.id })).toEqual({ purged: true, failed: 0 });
+    expect(await ok('assets:purge', { assetId: asset.id })).toEqual({ purged: true, failed: 0, cancelled: false });
     expect(await errorCode('assets:restore', { assetId: asset.id })).toBe('not_found');
   });
 
@@ -155,6 +155,7 @@ describe('asset trash IPC with the asset repository', () => {
       merged: true,
       moved: 0,
       failed: 0,
+      cancelled: false,
     });
     expect(await ok('assets:findByName', { name: 'pump' })).toEqual({ matches: [{ id: target.id, name: 'pump' }] });
   });

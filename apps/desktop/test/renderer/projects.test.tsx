@@ -561,6 +561,7 @@ it('New project creates a project with a description and opens it', async () => 
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   const api = install({ 'projects:list': listOf([]), 'projects:create': () => created });
   render(<Harness onOpen={onOpen} />);
@@ -636,6 +637,7 @@ it('the member table shows the cover of each member asset', async () => {
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   const cover = nextId();
   const members = [{ ...member(project.id, 'Covered'), coverFileId: cover }, member(project.id, 'Bare')];
@@ -663,6 +665,7 @@ it('the project screen keeps the member pager and member editing', async () => {
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   const members = Array.from({ length: 120 }, (_, i) => member(project.id, `Member ${i}`));
   const api = installFakeApi({
@@ -767,6 +770,7 @@ function projectWithMembers(count: number) {
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   const members = Array.from({ length: count }, (_, i) => member(project.id, `Member ${i}`));
   const api = installFakeApi({
@@ -852,7 +856,15 @@ it('the shell keeps the member page of the project left last, and starts another
     'projects:list': listOf([forest!, desert!]),
     'projects:get': ({ id }) => {
       const found = [forest!, desert!].find((entry) => entry.id === id)!;
-      return { id, name: found.name, description: '', status: 'active', createdAt: NOW, updatedAt: NOW };
+      return {
+        id,
+        name: found.name,
+        description: '',
+        status: 'active',
+        createdAt: NOW,
+        updatedAt: NOW,
+        deletedAt: null,
+      };
     },
     'assignments:listByProject': ({ projectId, limit, offset }) =>
       pageOf(members.get(projectId)!.slice(offset, offset + limit), 120),

@@ -14,7 +14,7 @@ function setup(handlers: Handlers = {}) {
   const onClose = vi.fn();
   const api = installFakeApi({
     'assets:list': () => pageOf([TARGET]),
-    'assets:merge': () => ({ merged: true, moved: 3, failed: 0 }),
+    'assets:merge': () => ({ merged: true, moved: 3, failed: 0, cancelled: false }),
     ...handlers,
   });
   render(<MergeAssetDialog sourceId={SOURCE} sourceName="Oak" fileCount={3} onMerged={onMerged} onClose={onClose} />);
@@ -59,7 +59,7 @@ it('confirming merges and hands the target to onMerged', async () => {
 
 it('a partial result names the files left behind and stays open', async () => {
   const user = userEvent.setup();
-  const { onMerged } = setup({ 'assets:merge': () => ({ merged: false, moved: 1, failed: 2 }) });
+  const { onMerged } = setup({ 'assets:merge': () => ({ merged: false, moved: 1, failed: 2, cancelled: false }) });
   await pick(user);
   await user.click(mergeButton());
   expect(await screen.findByText('2 files could not be moved')).toBeTruthy();
@@ -69,7 +69,7 @@ it('a partial result names the files left behind and stays open', async () => {
 
 it('a merge left unfinished without a failed file asks to run it again', async () => {
   const user = userEvent.setup();
-  const { onMerged } = setup({ 'assets:merge': () => ({ merged: false, moved: 3, failed: 0 }) });
+  const { onMerged } = setup({ 'assets:merge': () => ({ merged: false, moved: 3, failed: 0, cancelled: false }) });
   await pick(user);
   await user.click(mergeButton());
   expect(await screen.findByText('Not finished. Run it again')).toBeTruthy();
@@ -79,12 +79,12 @@ it('a merge left unfinished without a failed file asks to run it again', async (
 
 it('both buttons are busy while the merge runs', async () => {
   const user = userEvent.setup();
-  const gate = deferred<{ merged: boolean; moved: number; failed: number }>();
+  const gate = deferred<{ merged: boolean; moved: number; failed: number; cancelled: boolean }>();
   setup({ 'assets:merge': () => gate.promise });
   await pick(user);
   await user.click(mergeButton());
   expect(mergeButton().disabled).toBe(true);
   const cancel = within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
   expect(cancel.disabled).toBe(true);
-  gate.resolve({ merged: true, moved: 3, failed: 0 });
+  gate.resolve({ merged: true, moved: 3, failed: 0, cancelled: false });
 });

@@ -72,6 +72,7 @@ async function seed(): Promise<void> {
     status: 'active',
     createdAt: T0,
     updatedAt: T0,
+    deletedAt: null,
   });
   for (const assetId of [TRASHED, LIVE]) await assign(assetId);
   trashedFiles = [await addFile('iron.png', TRASHED, 'b'), await addFile('hilt.png', TRASHED, 'c')];

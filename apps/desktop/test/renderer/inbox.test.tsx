@@ -1146,7 +1146,7 @@ it('the tile menu Delete is disabled while the selection Delete runs', async () 
 it('the Delete key deletes the selection', async () => {
   const user = userEvent.setup();
   const { c1, c2, f1 } = files();
-  const api = installTrashable([c1, c2, f1], { 'trash:summary': () => ({ count: 0, assetCount: 0 }) });
+  const api = installTrashable([c1, c2, f1], { 'trash:summary': () => ({ count: 0, assetCount: 0, projectCount: 0 }) });
   render(
     <TrashProvider>
       <Harness />

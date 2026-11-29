@@ -51,6 +51,7 @@ beforeEach(async () => {
     status: 'active',
     createdAt: TS,
     updatedAt: TS,
+    deletedAt: null,
   });
   await db.projectAssets.insert({
     projectId: PROJECT,

@@ -15,6 +15,7 @@ import { createBackupHandlers, type BackupWiring } from './backup-handlers.js';
 import { createCaptionHandlers } from './caption-handlers.js';
 import type { DescribeController } from './describe-controller.js';
 import { createAssetTrashHandlers } from './asset-trash-handlers.js';
+import { createProjectTrashHandlers } from './project-trash-handlers.js';
 import { createFileHandlers } from './file-handlers.js';
 import { createGenerationHandlers } from './generation-handlers.js';
 import type { Dialogs, HostActions } from './host-actions.js';
@@ -110,6 +111,7 @@ export function createWorkspaceHandlers(
     ...createGenerationHandlers(manager, jobs, services.imageProviders),
     ...createPromptHandlers(manager),
     ...createAssetTrashHandlers(manager, jobs),
+    ...createProjectTrashHandlers(manager),
     'dialog:pickDirectory': () => dialogs.pickDirectory(),
     'dialog:pickFiles': () => dialogs.pickFiles(),
     // App-level provider entries and analysis prompts: not behind the workspace guard.

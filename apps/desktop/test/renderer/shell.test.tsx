@@ -189,7 +189,7 @@ function workspaceShell(summary: () => JobSummary, onResume: () => void = () => 
     },
     'jobs:waitingByProvider': () => [],
     'assets:list': () => ({ items: [], total: 0 }),
-    'trash:summary': () => ({ count: 0, assetCount: 0 }),
+    'trash:summary': () => ({ count: 0, assetCount: 0, projectCount: 0 }),
     'assetTypes:list': () => [],
     'projects:list': () => ({ items: [], total: 0 }),
     ...handlers,
@@ -955,7 +955,7 @@ it('navigating to Trash renders the trash screen', async () => {
     () => IDLE,
     () => {},
     {
-      'trash:summary': () => ({ count: 1, assetCount: 0 }),
+      'trash:summary': () => ({ count: 1, assetCount: 0, projectCount: 0 }),
       'files:list': () => pageOf([trashedRecord({ originalName: 'gone.png' })]),
       'tags:suggest': () => [],
     },
@@ -1004,7 +1004,7 @@ it('deleting a file in the inbox raises the count in the navigation', async () =
     () => IDLE,
     () => {},
     {
-      'trash:summary': () => ({ count, assetCount: 0 }),
+      'trash:summary': () => ({ count, assetCount: 0, projectCount: 0 }),
       'files:list': () => pageOf(inbox),
       'tags:suggest': () => [],
       'files:trashMany': ({ fileIds }) => {

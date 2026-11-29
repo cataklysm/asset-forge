@@ -1,4 +1,4 @@
-import { assetCount, fileCount } from './counts';
+import { assetCount, fileCount, projectCount } from './counts';
 
 // The texts of the asset trash, the asset merge and the same-name hint.
 
@@ -80,11 +80,17 @@ export const PURGE_ASSET_TITLE = 'Removes the asset and its files from disk; ask
  *
  * @param files the number of files in the trash
  * @param assets the number of assets in the trash
- * @returns 'Delete 3 files and 2 assets permanently?', or one noun when the other count is zero
+ * @param projects the number of projects in the trash
+ * @returns 'Delete 3 files, 2 assets and 1 project permanently?', only the nouns whose count is above zero
  */
-export function emptyTrashTitle(files: number, assets: number): string {
-  const parts = [files > 0 || assets === 0 ? fileCount(files) : null, assets > 0 ? assetCount(assets) : null];
-  return `Delete ${parts.filter((part) => part !== null).join(' and ')} permanently?`;
+export function emptyTrashTitle(files: number, assets: number, projects = 0): string {
+  const parts = [
+    files > 0 || (assets === 0 && projects === 0) ? fileCount(files) : null,
+    assets > 0 ? assetCount(assets) : null,
+    projects > 0 ? projectCount(projects) : null,
+  ].filter((part) => part !== null);
+  const last = parts.pop();
+  return `Delete ${(parts.length === 0 ? [last] : [parts.join(', '), last]).join(' and ')} permanently?`;
 }
 
 /**

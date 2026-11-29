@@ -23,6 +23,7 @@ export async function createProject(
     status: 'active',
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
   };
   await session.database.projects.insert(project);
   return project;

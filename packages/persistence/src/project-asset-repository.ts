@@ -38,6 +38,7 @@ const toProject = (row: typeof project.$inferSelect) => ({
   status: row.status,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
+  deletedAt: row.deletedAt,
 });
 
 /**

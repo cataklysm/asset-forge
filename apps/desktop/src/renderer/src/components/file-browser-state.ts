@@ -80,6 +80,7 @@ export function addsTo(scope: FileScope, assetId: string | null, acrossAssets: b
       // The file view lists files of assets only: a file in the inbox can never match.
       return !acrossAssets || assetId !== null;
     case 'trash':
+    case 'trashedAsset':
       return false;
   }
 }

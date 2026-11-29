@@ -1,5 +1,6 @@
 import type { Project, ProjectList } from '@assetforge/contracts';
 import type { ProjectQuery, ProjectRepository } from '@assetforge/core';
+import { InvalidOperationError } from '@assetforge/core';
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { projectPage } from './project-list.js';
@@ -18,6 +19,7 @@ const toProject = (row: typeof project.$inferSelect): Project => ({
   status: row.status,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
+  deletedAt: row.deletedAt,
 });
 
 /**
@@ -32,7 +34,22 @@ export function createProjectRepository(database: BetterSQLite3Database): Projec
     get: (id) => getProject(database, id),
     update: (id, patch) => updateProject(database, id, patch),
     list: (query) => listProjects(database, query),
+    trash: notImplemented,
+    restore: notImplemented,
+    purge: notImplemented,
+    listTrashed: notImplemented,
+    listTrashedIds: notImplemented,
+    countTrashed: notImplemented,
   };
+}
+
+/**
+ * A port method that a later task implements.
+ *
+ * @returns never; it always rejects
+ */
+async function notImplemented(): Promise<never> {
+  throw new InvalidOperationError('Not implemented');
 }
 
 /**
@@ -52,6 +69,7 @@ async function insertProject(database: BetterSQLite3Database, newProject: Projec
       status: newProject.status,
       createdAt: newProject.createdAt,
       updatedAt: newProject.updatedAt,
+      deletedAt: newProject.deletedAt,
     })
     .run();
 }

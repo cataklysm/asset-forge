@@ -54,6 +54,7 @@ describe('mergeAssets', () => {
       merged: true,
       moved: 3,
       failed: 0,
+      cancelled: false,
     });
 
     const files = [...t.db.files.records.values()];
@@ -72,6 +73,7 @@ describe('mergeAssets', () => {
       merged: false,
       moved: 2,
       failed: 1,
+      cancelled: false,
     });
     expect(await t.db.files.listIdsOfAsset(source.id)).toHaveLength(1);
     expect((await getAssetDetail(t.session, source.id)).tags.map((tag) => tag.name)).toEqual(['metal']);
@@ -80,6 +82,7 @@ describe('mergeAssets', () => {
       merged: true,
       moved: 1,
       failed: 0,
+      cancelled: false,
     });
   });
 
@@ -96,7 +99,7 @@ describe('mergeAssets', () => {
       reports.push([fileId, error]),
     );
 
-    expect(result).toEqual({ merged: false, moved: 0, failed: 3 });
+    expect(result).toEqual({ merged: false, moved: 0, failed: 3, cancelled: false });
     const ids = await t.db.files.listIdsOfAsset(source.id);
     expect(reports.map(([fileId]) => fileId).sort()).toEqual([...ids].sort());
     expect(reports.every(([, error]) => error === failing)).toBe(true);
@@ -117,6 +120,7 @@ describe('mergeAssets', () => {
       merged: true,
       moved: 4,
       failed: 0,
+      cancelled: false,
     });
     expect(calls).toBe(2);
     expect(t.db.files.records.get(late.id)!.assetId).toBe(target.id);
@@ -138,6 +142,7 @@ describe('mergeAssets', () => {
       merged: false,
       moved: 4,
       failed: 0,
+      cancelled: false,
     });
     expect(calls).toBe(2);
   });
@@ -151,6 +156,6 @@ describe('mergeAssets', () => {
       throw new Error('broken log');
     });
 
-    expect(result).toEqual({ merged: false, moved: 2, failed: 1 });
+    expect(result).toEqual({ merged: false, moved: 2, failed: 1, cancelled: false });
   });
 });

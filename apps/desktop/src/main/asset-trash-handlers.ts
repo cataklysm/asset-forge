@@ -7,6 +7,7 @@ import {
   trashAsset,
   type WorkspaceManager,
   errorLogLine,
+  InvalidOperationError,
   writeLine,
 } from '@assetforge/core';
 import { logPurgeFailure, touchingJobs } from './file-handlers.js';
@@ -20,7 +21,15 @@ import { mainLog } from './main-log.js';
 /** The channels of the asset trash, the asset merge and the same-name lookup. */
 export type AssetTrashHandlers = Pick<
   IpcHandlers,
-  'assets:trash' | 'assets:restore' | 'assets:purge' | 'assets:listTrashed' | 'assets:merge' | 'assets:findByName'
+  | 'assets:trash'
+  | 'assets:trashMany'
+  | 'assets:restore'
+  | 'assets:purge'
+  | 'assets:listTrashed'
+  | 'assets:merge'
+  | 'assets:findByName'
+  | 'assets:operationProgress'
+  | 'assets:cancelOperation'
 >;
 
 /**
@@ -40,6 +49,11 @@ export function createAssetTrashHandlers(
       touchingJobs(jobs, () => manager.exclusive((session) => trashAsset(session, jobs, request.assetId))).then(
         () => null,
       ),
+    // Answered by the asset lane; until then the batch refuses.
+    'assets:trashMany': () => Promise.reject(new InvalidOperationError('Not implemented')),
+    // No progress tracker yet: nothing runs and nothing can be cancelled.
+    'assets:operationProgress': async () => null,
+    'assets:cancelOperation': async () => ({ cancelling: false }),
     'assets:restore': (request) => manager.exclusive((session) => restoreAsset(session, request.assetId)),
     'assets:purge': (request) =>
       touchingJobs(jobs, () =>
@@ -48,7 +62,8 @@ export function createAssetTrashHandlers(
     'assets:listTrashed': (request) => manager.exclusive((session) => listTrashedAssets(session, request)),
     'assets:merge': (request) =>
       touchingJobs(jobs, () => manager.exclusive((session) => mergeAssets(session, request, logMergeFailure))),
-    'assets:findByName': (request) => manager.exclusive((session) => findAssetsByName(session, request.name)),
+    'assets:findByName': (request) =>
+      manager.exclusive((session) => findAssetsByName(session, request.name, request.excludeId)),
   };
 }
 

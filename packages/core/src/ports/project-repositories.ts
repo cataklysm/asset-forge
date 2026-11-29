@@ -5,6 +5,7 @@ import type {
   ProjectList,
   ProjectMemberList,
   ProjectStatus,
+  TrashedProjectList,
 } from '@assetforge/contracts';
 import type { Page } from './page.js';
 
@@ -43,6 +44,48 @@ export interface ProjectRepository {
    * @returns the page and the total
    */
   list(filter: ProjectQuery): Promise<ProjectList>;
+  /**
+   * Moves a live project to the trash. Its assignments stay.
+   *
+   * @param id the project
+   * @param deletedAt when it was trashed
+   * @returns false for an unknown or an already trashed project
+   */
+  trash(id: string, deletedAt: string): Promise<boolean>;
+  /**
+   * Takes a trashed project out of the trash.
+   *
+   * @param id the project
+   * @param updatedAt the new update time
+   * @returns the restored project; null for an unknown or a live project
+   */
+  restore(id: string, updatedAt: string): Promise<Project | null>;
+  /**
+   * Deletes a trashed project with its assignments in one transaction.
+   *
+   * @param id the project
+   * @returns `purged`, `missing` for an unknown id or `not_trashed` for a live project
+   */
+  purge(id: string): Promise<'purged' | 'missing' | 'not_trashed'>;
+  /**
+   * One page of the trashed projects.
+   *
+   * @param page the page
+   * @returns the page by deletion time, newest first, then id, and the total
+   */
+  listTrashed(page: Page): Promise<TrashedProjectList>;
+  /**
+   * The ids of every trashed project.
+   *
+   * @returns the ids, newest deletion first
+   */
+  listTrashedIds(): Promise<string[]>;
+  /**
+   * The number of trashed projects.
+   *
+   * @returns the count
+   */
+  countTrashed(): Promise<number>;
 }
 
 /** What a project list asks for: the filters and the page. */

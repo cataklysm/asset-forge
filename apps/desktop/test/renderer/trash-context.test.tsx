@@ -26,7 +26,7 @@ const countText = () => screen.getByRole('status', { name: 'Count' }).textConten
 const summaryCalls = (api: ReturnType<typeof installFakeApi>) => api.calls.filter((c) => c.channel === 'trash:summary');
 
 it('loads the count on mount', async () => {
-  const api = installFakeApi({ 'trash:summary': () => ({ count: 4, assetCount: 0 }) });
+  const api = installFakeApi({ 'trash:summary': () => ({ count: 4, assetCount: 0, projectCount: 0 }) });
   render(
     <TrashProvider>
       <Probe />
@@ -40,7 +40,7 @@ it('loads the count on mount', async () => {
 it('refresh loads again', async () => {
   const user = userEvent.setup();
   let count = 1;
-  const api = installFakeApi({ 'trash:summary': () => ({ count, assetCount: 0 }) });
+  const api = installFakeApi({ 'trash:summary': () => ({ count, assetCount: 0, projectCount: 0 }) });
   render(
     <TrashProvider>
       <Probe />
@@ -60,7 +60,7 @@ it('a refresh during a request loads once more afterwards', async () => {
   const api = installFakeApi({
     'trash:summary': () => {
       count += 1;
-      return count === 1 ? first.promise : { count: 7, assetCount: 0 };
+      return count === 1 ? first.promise : { count: 7, assetCount: 0, projectCount: 0 };
     },
   });
   render(
@@ -71,7 +71,7 @@ it('a refresh during a request loads once more afterwards', async () => {
   await user.click(screen.getByRole('button', { name: 'Refresh' }));
   await user.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(summaryCalls(api)).toHaveLength(1);
-  await act(async () => first.resolve({ count: 3, assetCount: 0 }));
+  await act(async () => first.resolve({ count: 3, assetCount: 0, projectCount: 0 }));
   await waitFor(() => expect(countText()).toBe('7'));
   expect(summaryCalls(api)).toHaveLength(2);
 });
@@ -82,7 +82,7 @@ it('a failing request keeps the last count', async () => {
   const api = installFakeApi({
     'trash:summary': () => {
       if (fail) throw fakeError('workspace_not_found');
-      return { count: 5, assetCount: 0 };
+      return { count: 5, assetCount: 0, projectCount: 0 };
     },
   });
   render(
@@ -105,7 +105,7 @@ it('a failing first request is tried again a few times', async () => {
       'trash:summary': () => {
         attempts += 1;
         if (attempts <= 2) throw fakeError('internal_error');
-        return { count: 6, assetCount: 0 };
+        return { count: 6, assetCount: 0, projectCount: 0 };
       },
     });
     render(
@@ -173,7 +173,7 @@ it('a request failing after unmount arms no retry', async () => {
 
 it('useTrash outside a provider is inert', async () => {
   const user = userEvent.setup();
-  const api = installFakeApi({ 'trash:summary': () => ({ count: 9, assetCount: 0 }) });
+  const api = installFakeApi({ 'trash:summary': () => ({ count: 9, assetCount: 0, projectCount: 0 }) });
   render(<Probe />);
   await user.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(countText()).toBe('none');

@@ -38,7 +38,7 @@ export async function mergeAssets(
   await requireAsset(session, sourceId);
   await requireAsset(session, targetId);
 
-  const result: AssetMergeResult = { merged: false, moved: 0, failed: 0 };
+  const result: AssetMergeResult = { merged: false, moved: 0, failed: 0, cancelled: false };
   for (let pass = 0; pass < MERGE_PASSES; pass++) {
     await moveFilesOfSource(session, request, result, onFailure);
     if (result.failed > 0) return result;

@@ -66,7 +66,15 @@ function assetDetail(p: Partial<AssetDetail> = {}): AssetDetail {
 }
 
 function project(name: string) {
-  return { id: nextId(), name, description: '', status: 'active' as const, createdAt: NOW, updatedAt: NOW };
+  return {
+    id: nextId(),
+    name,
+    description: '',
+    status: 'active' as const,
+    createdAt: NOW,
+    updatedAt: NOW,
+    deletedAt: null,
+  };
 }
 
 function assignment(assetId: string, name: string): AssetAssignment {

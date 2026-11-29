@@ -102,6 +102,7 @@ export const FileScopeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('inbox') }),
   z.object({ kind: z.literal('asset'), assetId: IdSchema }),
   z.object({ kind: z.literal('trash') }),
+  z.object({ kind: z.literal('trashedAsset'), assetId: IdSchema }),
 ]);
 /** Which files a list covers. */
 export type FileScope = z.infer<typeof FileScopeSchema>;
@@ -147,8 +148,8 @@ export const EmptyTrashResultSchema = z.object({
 /** The answer of `trash:empty`. */
 export type EmptyTrashResult = z.infer<typeof EmptyTrashResultSchema>;
 
-/** The number of files and of assets in the trash. */
-export const TrashSummarySchema = z.object({ count: CountSchema, assetCount: CountSchema });
+/** The number of files, of assets and of projects in the trash. */
+export const TrashSummarySchema = z.object({ count: CountSchema, assetCount: CountSchema, projectCount: CountSchema });
 /** The answer of `trash:summary`. */
 export type TrashSummary = z.infer<typeof TrashSummarySchema>;
 

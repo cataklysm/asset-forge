@@ -50,6 +50,9 @@ function scopeMatches(scope: FileScope) {
       return and(eq(file.assetId, scope.assetId), live());
     case 'trash':
       return trashed();
+    case 'trashedAsset':
+      // Listed by a later task; until then the scope matches nothing.
+      return sql`0 = 1`;
   }
 }
 

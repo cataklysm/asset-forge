@@ -22,7 +22,7 @@ function install(initial: ReturnType<typeof trashedAsset>[], handlers: FakeHandl
     },
     'assets:purge': (r: { assetId: string }) => {
       items = items.filter((a) => a.id !== r.assetId);
-      return { purged: true, failed: 0 };
+      return { purged: true, failed: 0, cancelled: false };
     },
     ...handlers,
   });
@@ -84,7 +84,9 @@ it('Delete permanently asks first and then calls assets:purge', async () => {
 
 it('a purge that is not complete shows how many files could not be deleted', async () => {
   const user = userEvent.setup();
-  install([trashedAsset({ name: 'Old oak' })], { 'assets:purge': () => ({ purged: false, failed: 2 }) });
+  install([trashedAsset({ name: 'Old oak' })], {
+    'assets:purge': () => ({ purged: false, failed: 2, cancelled: false }),
+  });
   render(<TrashedAssets reloadToken={0} onChanged={() => {}} />);
   await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete permanently' }));
@@ -94,7 +96,9 @@ it('a purge that is not complete shows how many files could not be deleted', asy
 
 it('a purge left unfinished without a failed file asks to run it again', async () => {
   const user = userEvent.setup();
-  install([trashedAsset({ name: 'Old oak' })], { 'assets:purge': () => ({ purged: false, failed: 0 }) });
+  install([trashedAsset({ name: 'Old oak' })], {
+    'assets:purge': () => ({ purged: false, failed: 0, cancelled: false }),
+  });
   render(<TrashedAssets reloadToken={0} onChanged={() => {}} />);
   await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete permanently' }));
