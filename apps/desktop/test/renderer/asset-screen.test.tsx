@@ -237,6 +237,7 @@ it('blocks picker and drops while the workspace storage is unavailable', async (
     await call('files:importProgress', {}).catch(() => {});
   });
   expect((trigger as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Import…' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.drop(screen.getByRole('region', { name: `Import files to ${asset.name}` }), {
     dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.png')] },
   });
