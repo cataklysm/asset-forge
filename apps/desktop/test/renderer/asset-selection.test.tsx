@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { AssetSummary, AssetType, IpcRequest } from '@assetforge/contracts';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { NO_GALLERY_FILES } from '../../src/renderer/src/gallery-file-view';
 import { NO_FILTERS, type AssetListState } from '../../src/renderer/src/list-state';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
@@ -358,6 +358,79 @@ it('a press that never becomes a click does not mute the next keyboard focus', a
   fireEvent.mouseUp(document.body);
   itemOf('Asset 2').focus();
   await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
+});
+
+it('a press ended by the window losing focus does not mute the next keyboard focus', async () => {
+  install({ 'assets:list': listOf(many(3)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  fireEvent.mouseDown(itemOf('Asset 0'));
+  fireEvent.blur(window);
+  itemOf('Asset 2').focus();
+  await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
+});
+
+it('a key pressed after a press that never ended does not mute the next keyboard focus', async () => {
+  install({ 'assets:list': listOf(many(3)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  fireEvent.mouseDown(itemOf('Asset 0'));
+  fireEvent.keyDown(itemOf('Asset 0'), { key: 'ArrowRight' });
+  itemOf('Asset 2').focus();
+  await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
+});
+
+it('a pointer focus still selects nothing while the press is under way', async () => {
+  install({ 'assets:list': listOf(many(3)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  fireEvent.mouseDown(itemOf('Asset 0'));
+  itemOf('Asset 2').focus();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(isSelected('Asset 2')).toBe(false);
+  fireEvent.mouseUp(document.body);
+});
+
+it('presses do not pile up listeners', async () => {
+  install({ 'assets:list': listOf(many(3)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  const added = vi.spyOn(document, 'addEventListener');
+  const removed = vi.spyOn(document, 'removeEventListener');
+  const windowAdded = vi.spyOn(window, 'addEventListener');
+  const windowRemoved = vi.spyOn(window, 'removeEventListener');
+  const own = (spy: { mock: { calls: unknown[][] } }, type: string) =>
+    spy.mock.calls.filter((call) => call[0] === type).length;
+  fireEvent.mouseDown(itemOf('Asset 0'));
+  fireEvent.mouseDown(itemOf('Asset 1'));
+  fireEvent.blur(window);
+  fireEvent.mouseDown(itemOf('Asset 1'));
+  fireEvent.keyDown(document.body, { key: 'a' });
+  for (const type of ['mouseup', 'keydown']) expect(own(removed, type)).toBe(own(added, type));
+  expect(own(windowRemoved, 'blur')).toBe(own(windowAdded, 'blur'));
+  vi.restoreAllMocks();
+});
+
+it('the Delete key does nothing when it comes from inside the item, such as an open menu', async () => {
+  const api = install({ 'assets:list': listOf(many(2)), 'assets:trashMany': TRASH_OK });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  const item = itemOf('Asset 0');
+  item.focus();
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const entry = document.createElement('button');
+  menu.append(entry);
+  item.append(menu);
+  entry.focus();
+  fireEvent.keyDown(entry, { key: 'Delete' });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(trashed(api)).toEqual([]);
+  menu.remove();
 });
 
 it('selected records are refreshed against reloaded pages', async () => {
