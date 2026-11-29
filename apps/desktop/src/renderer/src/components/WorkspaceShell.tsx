@@ -19,6 +19,7 @@ import { ExtractionsScreen } from '../screens/ExtractionsScreen';
 import { ProjectScreen } from '../screens/ProjectScreen';
 import { ProjectsScreen } from '../screens/ProjectsScreen';
 import { PromptsScreen } from '../screens/PromptsScreen';
+import { TrainingSetsScreen } from '../screens/TrainingSetsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { TrashScreen } from '../screens/TrashScreen';
 import type { TagRename } from '../tag-rename';
@@ -332,6 +333,13 @@ function screenFor(
     case 'prompts':
       // A prompt opened again after the screen moved to another one starts afresh on it.
       return <PromptsScreen key={`${view.id ?? ''}:${visit}`} busy={busy} initialId={view.id ?? null} />;
+    case 'trainingSets':
+      return (
+        <TrainingSetsScreen
+          setId={view.id}
+          onOpenSet={(id) => setView(id === null ? { name: 'trainingSets' } : { name: 'trainingSets', id })}
+        />
+      );
     case 'jobs':
       return <JobsScreen />;
     case 'extractions':

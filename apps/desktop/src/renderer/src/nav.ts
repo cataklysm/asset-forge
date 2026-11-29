@@ -5,6 +5,7 @@ export type View =
   | { name: 'projects'; projectGone?: true }
   | { name: 'project'; id: string }
   | { name: 'prompts'; id?: string }
+  | { name: 'trainingSets'; id?: string }
   | { name: 'inbox' }
   | { name: 'trash' }
   | { name: 'jobs' }
