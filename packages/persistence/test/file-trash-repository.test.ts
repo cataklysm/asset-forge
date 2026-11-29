@@ -30,6 +30,7 @@ const asset = (id: string, name: string): Asset => ({
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
 });
 
 beforeEach(async () => {

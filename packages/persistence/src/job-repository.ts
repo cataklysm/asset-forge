@@ -33,6 +33,7 @@ import {
 } from './job-rows.js';
 import { qualified } from './qualified.js';
 import { file, job } from './schema.js';
+import { notImplemented } from './not-implemented.js';
 
 /** A handle that can read and insert: the database or a transaction on it. */
 type JobWriter = Pick<BetterSQLite3Database, 'select' | 'insert'>;
@@ -114,6 +115,7 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     counts: () => counts(database),
     list: (filter) => listJobs(database, filter),
     waitingByLane: (types) => waitingByLane(database, types),
+    waitingDownloadsOfAsset: notImplemented,
     latestPayloadOfLane: (types, lane) => latestPayloadOfLane(database, types, lane),
     countActiveInLane: (types, lane) => countActiveInLane(database, types, lane),
     rerouteWaiting: (input) => rerouteWaiting(database, input),

@@ -44,6 +44,7 @@ export async function createAsset(
     status: 'draft',
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
   };
   if (type.defaultWorkflowTemplateId === null) await session.database.assets.insert(asset);
   else await session.database.assets.insertWithWorkflow(asset, await newWorkflowOf(session, asset));

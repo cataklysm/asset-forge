@@ -28,6 +28,7 @@ const asset = (n: number, name: string): Asset => ({
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
 });
 
 const TEMPLATE = uuid(50);

@@ -7,6 +7,7 @@ import type {
   AssetSource,
   AssetStatus,
   AssetType,
+  TrashedAssetList,
   FileKind,
   FileRole,
   RelationKind,
@@ -138,6 +139,70 @@ export interface AssetRepository {
    * @returns whether the asset was written; false for an unknown asset or a file that cannot be the cover
    */
   setCover(assetId: string, fileId: string | null, updatedAt: string): Promise<boolean>;
+  /**
+   * Moves a live asset to the trash: sets `deleted_at` and deletes its search rows in one transaction.
+   *
+   * @param id the asset
+   * @param deletedAt the time of the deletion
+   * @returns false, writing nothing, for an unknown or an already trashed asset
+   */
+  trash(id: string, deletedAt: string): Promise<boolean>;
+  /**
+   * Takes a trashed asset out of the trash: clears `deleted_at`, sets updated_at and writes the search row.
+   *
+   * @param id the asset
+   * @param updatedAt the asset's new updated_at
+   * @returns the asset; null for an unknown or not trashed asset
+   */
+  restore(id: string, updatedAt: string): Promise<Asset | null>;
+  /**
+   * Deletes a trashed asset with its tag links, sources, relations, assignments, workflow and search rows in one
+   * transaction.
+   *
+   * @param id the asset
+   * @returns 'purged', or why nothing was written: no such asset, not in the trash, a file still attached, or an
+   *   open file move that targets the asset
+   */
+  purge(id: string): Promise<'purged' | 'missing' | 'not_trashed' | 'has_files' | 'open_move'>;
+  /**
+   * One page of the trashed assets, newest deletion first.
+   *
+   * @param page the offset and the limit
+   * @returns the page and the total
+   */
+  listTrashed(page: { offset: number; limit: number }): Promise<TrashedAssetList>;
+  /**
+   * The ids of every trashed asset.
+   *
+   * @returns the ids
+   */
+  listTrashedIds(): Promise<string[]>;
+  /**
+   * The number of trashed assets.
+   *
+   * @returns the count
+   */
+  countTrashed(): Promise<number>;
+  /**
+   * Live assets whose name equals the given one regardless of case.
+   *
+   * @param name the typed name
+   * @param limit the most matches to answer
+   * @returns the matches, by name then id
+   */
+  findByName(name: string, limit: number): Promise<{ id: string; name: string }[]>;
+  /**
+   * Moves what the source asset owns into the target and deletes the source in one transaction.
+   *
+   * @param input the source, the target and the time
+   * @returns 'merged', or why nothing was written: an asset is missing or not live, a file is still attached to the
+   *   source, or an open file move targets it
+   */
+  merge(input: {
+    sourceId: string;
+    targetId: string;
+    now: string;
+  }): Promise<'merged' | 'missing' | 'has_files' | 'open_move'>;
 }
 
 /** What identifies a relation: both ends and its kind. */

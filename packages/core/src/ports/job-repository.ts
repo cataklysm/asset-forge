@@ -161,6 +161,13 @@ export interface JobRepository {
     ids?: readonly string[];
   }): Promise<{ items: JobView[]; total: number }>;
   /**
+   * The `file.download` jobs in `queued` or `retry_wait` whose payload targets the asset.
+   *
+   * @param assetId the asset
+   * @returns the jobs
+   */
+  waitingDownloadsOfAsset(assetId: string): Promise<Job[]>;
+  /**
    * Jobs of these types in `queued` or `retry_wait`, counted per lane, in one query; lanes without such a job are
    * left out. Each lane carries the payload `latestPayloadOfLane` answers for it.
    *

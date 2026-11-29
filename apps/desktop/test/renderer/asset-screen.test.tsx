@@ -56,6 +56,7 @@ function assetDetail(p: Partial<AssetDetail> = {}): AssetDetail {
     status: 'draft',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
     coverFileId: null,
     coverIsChosen: false,
     tags: [],
@@ -92,6 +93,7 @@ function relation(assetId: string, otherName: string): AssetRelationView {
     status: 'draft' as const,
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   return { fromAssetId: assetId, toAssetId: other.id, kind: 'uses', createdAt: NOW, direction: 'outgoing', other };
 }
@@ -784,6 +786,7 @@ it('relations tab: remove with tooltip and add through the asset picker without 
     status: 'draft' as const,
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
   };
   const onOpenAsset = vi.fn();
   const api = install(asset, {

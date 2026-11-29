@@ -113,6 +113,8 @@ export const AssetSchema = z.object({
   status: AssetStatusSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
+  /** When the asset went to the trash; null for a live asset. */
+  deletedAt: timestamp.nullable(),
 });
 /** An asset. */
 export type Asset = z.infer<typeof AssetSchema>;

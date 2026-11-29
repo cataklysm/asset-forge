@@ -64,6 +64,7 @@ describe('FileRecordSchema', () => {
       storageId: uuid,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       originalName: 'a.png',
       relativePath: 'files/a.png',
@@ -108,6 +109,7 @@ describe('FileRecordSchema', () => {
       storageId: uuid,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       originalName: 'a.png',
       relativePath: '.assetforge/trash/a.png',
@@ -154,6 +156,7 @@ describe('caption fields', () => {
     storageId: uuid,
     assetId: null,
     assetName: null,
+    assetTrashed: false,
     role: null,
     originalName: 'a.png',
     relativePath: 'files/a.png',
@@ -316,6 +319,7 @@ describe('assignment and relation views', () => {
     status: 'draft',
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
   };
   const project = {
     id: uuid,
@@ -476,6 +480,7 @@ describe('workflows', () => {
       status: 'draft',
       createdAt: now,
       updatedAt: now,
+      deletedAt: null,
       projectCount: 0,
       fileCount: 0,
       coverFileId: null,
@@ -496,6 +501,7 @@ describe('workflows', () => {
       status: 'draft',
       createdAt: now,
       updatedAt: now,
+      deletedAt: null,
       projectCount: 0,
       fileCount: 0,
       workflowProgress: null,
@@ -523,6 +529,7 @@ describe('asset cover', () => {
     status: 'draft',
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
   };
   const summary = { ...asset, projectCount: 0, fileCount: 1, workflowProgress: null, tags: [], coverTags: [] };
 
@@ -774,8 +781,8 @@ describe('trash channels', () => {
     expect(ipcContract['trash:empty'].response.safeParse({ purged: -1, failed: 0 }).success).toBe(false);
     expect(ipcContract['trash:empty'].response.safeParse({ purged: 1.5, failed: 0 }).success).toBe(false);
     expect(ipcContract['trash:summary'].request.safeParse({}).success).toBe(true);
-    expect(ipcContract['trash:summary'].response.safeParse({ count: 0 }).success).toBe(true);
-    expect(ipcContract['trash:summary'].response.safeParse({ count: -1 }).success).toBe(false);
+    expect(ipcContract['trash:summary'].response.safeParse({ count: 0, assetCount: 0 }).success).toBe(true);
+    expect(ipcContract['trash:summary'].response.safeParse({ count: -1, assetCount: 0 }).success).toBe(false);
   });
 });
 
@@ -893,5 +900,31 @@ describe('generation studio', () => {
       ipcContract['generations:recentPrompts'].response.safeParse({ prompts: Array.from({ length: 21 }, () => 'a') })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('asset trash channels', () => {
+  it('assets:trash, restore and purge take an asset id', () => {
+    for (const channel of ['assets:trash', 'assets:restore', 'assets:purge'] as const) {
+      expect(ipcContract[channel].request.safeParse({ assetId: uuid }).success).toBe(true);
+      expect(ipcContract[channel].request.safeParse({ assetId: 'x' }).success).toBe(false);
+    }
+  });
+
+  it('assets:merge needs two ids and assets:findByName at most 200 characters', () => {
+    expect(ipcContract['assets:merge'].request.safeParse({ sourceId: uuid, targetId: uuid }).success).toBe(true);
+    expect(ipcContract['assets:merge'].request.safeParse({ sourceId: uuid }).success).toBe(false);
+    expect(ipcContract['assets:findByName'].request.safeParse({ name: 'a'.repeat(200) }).success).toBe(true);
+    expect(ipcContract['assets:findByName'].request.safeParse({ name: 'a'.repeat(201) }).success).toBe(false);
+  });
+
+  it('the answers carry counts, and a name lookup holds at most five matches', () => {
+    expect(ipcContract['assets:purge'].response.safeParse({ purged: true, failed: 0 }).success).toBe(true);
+    expect(ipcContract['assets:merge'].response.safeParse({ merged: true, moved: 2, failed: 0 }).success).toBe(true);
+    const match = { id: uuid, name: 'Oak' };
+    expect(ipcContract['assets:findByName'].response.safeParse({ matches: Array(5).fill(match) }).success).toBe(true);
+    expect(ipcContract['assets:findByName'].response.safeParse({ matches: Array(6).fill(match) }).success).toBe(false);
+    const trashed = { id: uuid, name: 'Oak', typeId: uuid, deletedAt: now, fileCount: 1, coverFileId: null };
+    expect(ipcContract['assets:listTrashed'].response.safeParse({ items: [trashed], total: 1 }).success).toBe(true);
   });
 });

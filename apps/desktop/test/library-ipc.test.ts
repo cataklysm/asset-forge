@@ -796,9 +796,9 @@ describe('library IPC', () => {
     it('trash:summary counts', async () => {
       await openWorkspace();
       const ids = await filesIn(['a.png', 'b.png', 'c.png']);
-      expect(await ok('trash:summary', {})).toEqual({ count: 0 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
       await ok('files:trashMany', { fileIds: ids.slice(0, 2) });
-      expect(await ok('trash:summary', {})).toEqual({ count: 2 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 2, assetCount: 0 });
     });
 
     it('trash:empty returns purged and failed', async () => {
@@ -818,9 +818,9 @@ describe('library IPC', () => {
         warn.mockRestore();
       }
       expect(exclusive).toHaveBeenCalled();
-      expect(await ok('trash:summary', {})).toEqual({ count: 1 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 1, assetCount: 0 });
       expect(await ok('trash:empty', {})).toEqual({ purged: 1, failed: 0 });
-      expect(await ok('trash:summary', {})).toEqual({ count: 0 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
     });
 
     it('files:addTag, files:assign and files:unassign answer invalid_operation for a trashed file', async () => {

@@ -57,6 +57,7 @@ beforeEach(async () => {
     status: 'draft',
     createdAt: T0,
     updatedAt: T0,
+    deletedAt: null,
   });
   await addFile(FILE_ID);
   await db.files.setPlacement(FILE_ID, {

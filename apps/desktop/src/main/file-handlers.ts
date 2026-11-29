@@ -110,7 +110,7 @@ export function createFileHandlers(dependencies: FileHandlerDependencies): FileH
     'files:purgeMany': (request) => touchingJobs(jobs, () => purgeMany(dependencies, request)),
     'trash:empty': () =>
       touchingJobs(jobs, () => manager.exclusive((session) => emptyTrash(session, jobs, logPurgeFailure))),
-    'trash:summary': async () => ({ count: await manager.read((session) => trashCount(session)) }),
+    'trash:summary': async () => ({ count: await manager.read((session) => trashCount(session)), assetCount: 0 }),
 
     'files:addTag': (request) => manager.exclusive((session) => addFileTag(session, request)),
     'files:removeTag': (request) => manager.exclusive((session) => removeFileTag(session, request)),

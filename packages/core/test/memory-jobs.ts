@@ -392,6 +392,10 @@ export class InMemoryJobRepository implements JobRepository {
     return { items, total: matching.length };
   }
 
+  async waitingDownloadsOfAsset(_assetId: string): Promise<Job[]> {
+    throw new Error('not implemented');
+  }
+
   async waitingByLane(
     types: readonly string[],
   ): Promise<{ lane: string | null; waiting: number; latestPayload: unknown }[]> {

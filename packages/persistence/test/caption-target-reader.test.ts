@@ -68,7 +68,16 @@ async function addFile(file: {
 }
 
 const addAsset = (id: string, name: string) =>
-  db.assets.insert({ id, name, typeId: TYPE_ID, description: '', status: 'draft', createdAt: T0, updatedAt: T0 });
+  db.assets.insert({
+    id,
+    name,
+    typeId: TYPE_ID,
+    description: '',
+    status: 'draft',
+    createdAt: T0,
+    updatedAt: T0,
+    deletedAt: null,
+  });
 
 /** Queues one job of the type for the file; answers its id. */
 async function queueJob(type: string, fileId: string): Promise<string> {

@@ -28,6 +28,7 @@ export async function setup() {
       storageId: session.storageId,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       originalName: `${id}.png`,
       relativePath: `inbox/${id}.png`,

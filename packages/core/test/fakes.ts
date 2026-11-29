@@ -12,6 +12,7 @@ import type {
   AssetRelationView,
   AssetSource,
   AssetType,
+  TrashedAssetList,
   FileKind,
   FileList,
   FileOrigin,
@@ -558,6 +559,7 @@ class InMemoryFiles implements FileRepository {
       trashedRole: rec.role,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       deletedAt: r.deletedAt,
       relativePath: r.relativePath,
@@ -602,6 +604,7 @@ class InMemoryFiles implements FileRepository {
       storageId: r.storageId,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       originalName: r.originalName,
       relativePath: r.relativePath,
@@ -738,6 +741,10 @@ class InMemoryFiles implements FileRepository {
       .filter((r) => words.every((w) => matchesWord(r, w)))
       .sort(order);
     return { items: sorted.slice(q.offset, q.offset + q.limit).map((r) => this.withTags(r)), total: sorted.length };
+  }
+
+  async listIdsOfAsset(_assetId: string): Promise<string[]> {
+    throw new Error('not implemented');
   }
 
   async purge(id: string, _purgedAt: string): Promise<boolean> {
@@ -1469,6 +1476,42 @@ class InMemoryAssets implements AssetRepository {
       tags: await this.tags.listForAsset(assetId),
       sources: await this.sources.listByAsset(assetId),
     };
+  }
+
+  async trash(_id: string, _deletedAt: string): Promise<boolean> {
+    throw new Error('not implemented');
+  }
+
+  async restore(_id: string, _updatedAt: string): Promise<Asset | null> {
+    throw new Error('not implemented');
+  }
+
+  async purge(_id: string): Promise<'purged' | 'missing' | 'not_trashed' | 'has_files' | 'open_move'> {
+    throw new Error('not implemented');
+  }
+
+  async listTrashed(_page: { offset: number; limit: number }): Promise<TrashedAssetList> {
+    throw new Error('not implemented');
+  }
+
+  async listTrashedIds(): Promise<string[]> {
+    throw new Error('not implemented');
+  }
+
+  async countTrashed(): Promise<number> {
+    throw new Error('not implemented');
+  }
+
+  async findByName(_name: string, _limit: number): Promise<{ id: string; name: string }[]> {
+    throw new Error('not implemented');
+  }
+
+  async merge(_input: {
+    sourceId: string;
+    targetId: string;
+    now: string;
+  }): Promise<'merged' | 'missing' | 'has_files' | 'open_move'> {
+    throw new Error('not implemented');
   }
 
   /** Like the guarded UPDATE: a chosen file must be a complete, live file with a thumbnail of this asset. */
