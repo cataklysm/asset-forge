@@ -1,9 +1,8 @@
-import type { Project } from '@assetforge/contracts';
+import { TRASHED_PROJECT_MESSAGE, type Project } from '@assetforge/contracts';
 import { InvalidOperationError, NotFoundError } from './errors.js';
 import type { WorkspaceSession } from './session.js';
 
-/** The refusal of every change to a project in the trash. */
-export const TRASHED_PROJECT_MESSAGE = 'The project is in the trash';
+export { TRASHED_PROJECT_MESSAGE };
 
 /**
  * A live project; the one check every use case on a project starts with.

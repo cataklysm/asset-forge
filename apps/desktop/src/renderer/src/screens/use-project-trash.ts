@@ -16,6 +16,8 @@ interface Input {
   onStateChange(next: ProjectListState): void;
   /** Reloads the count of all projects. */
   reloadAll(): void;
+  /** Called when the project turned out to be gone already (trashed or deleted elsewhere). */
+  onGone(): void;
 }
 
 /** What the details column needs for Delete. */
@@ -54,9 +56,18 @@ export function useProjectTrash(input: Input): ProjectTrash {
     call('projects:trash', { projectId })
       .then(
         () => finish(projectId),
-        (failure: unknown) => (isGoneError(failure) ? finish(projectId) : setError(describeError(failure))),
+        (failure: unknown) => (isGoneError(failure) ? finishGone(projectId) : setError(describeError(failure))),
       )
       .finally(() => setBusy(false));
+  }
+
+  /**
+   * Leaves a project that was gone before this delete, and says so.
+   * @param projectId - The project that left the list.
+   */
+  function finishGone(projectId: string) {
+    latest.current.onGone();
+    finish(projectId);
   }
 
   /**

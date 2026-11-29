@@ -149,7 +149,7 @@ assets alike. `trash:summary` answers `{ count, assetCount }`; the navigation en
 ### Listing
 
 `assets:listTrashed { offset, limit }` → `{ items, total }` with `{ id, name, typeId, deletedAt, fileCount,
-coverFileId }`, newest deletion first. `coverFileId` is the chosen or automatic cover; the media protocol serves
+coverFileId }`, newest deletion first. `assets:getTrashed { assetId }` answers one such item (`not_found` for an unknown or live asset). `coverFileId` is the chosen or automatic cover; the media protocol serves
 its thumbnail.
 
 ### Merging

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AssetBatchResultSchema, AssetIdsSchema } from './asset-operation';
-import { AssetPurgeResultSchema, TrashedAssetListSchema } from './asset-trash';
+import { AssetPurgeResultSchema, TrashedAssetListSchema, TrashedAssetSchema } from './asset-trash';
 import { EmptyTrashResultSchema, FileBatchResultSchema, FileIdsSchema, TrashSummarySchema } from './files';
 import { AssetSchema, ProjectSchema } from './library';
 import { type ChannelContracts, EmptyRequestSchema, IdSchema } from './ipc-shared';
@@ -48,6 +48,11 @@ export const trashChannels = {
   'assets:listTrashed': {
     request: PageRequestSchema,
     response: TrashedAssetListSchema,
+  },
+  /** One asset that is in the trash; `not_found` for an unknown asset or one that is not in the trash. */
+  'assets:getTrashed': {
+    request: z.object({ assetId: IdSchema }),
+    response: TrashedAssetSchema,
   },
   /** Moves a project to the trash; its assignments stay. */
   'projects:trash': {

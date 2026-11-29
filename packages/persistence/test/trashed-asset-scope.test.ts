@@ -83,6 +83,27 @@ describe('the file scope trashedAsset', () => {
   });
 });
 
+describe('the scope and the file count agree', () => {
+  test('a pending and a failed file are not listed and the total equals fileCount', async () => {
+    const complete = await addFile(fixture, 'a.png', { assetId: ROCK, role: 'reference' });
+    const pending = await addFile(fixture, 'p.png', undefined, false);
+    const failed = await addFile(fixture, 'f.png', undefined, false);
+    fixture.handle.prepare("update file set asset_id = ?, role = 'reference' where id = ?").run(ROCK, pending);
+    fixture.handle
+      .prepare("update file set asset_id = ?, role = 'reference', status = 'failed' where id = ?")
+      .run(ROCK, failed);
+    await fixture.db.assets.trash(ROCK, DELETED);
+
+    const result = await listed(ROCK);
+    const asset = (await fixture.db.assets.listTrashed({ offset: 0, limit: 10 })).items.find(
+      (item) => item.id === ROCK,
+    );
+
+    expect(result.ids).toEqual([complete]);
+    expect(result.total).toBe(asset?.fileCount);
+  });
+});
+
 describe('TrashedAsset.fileCount', () => {
   test('counts complete files outside the file trash only', async () => {
     await addFile(fixture, 'a.png', { assetId: ROCK, role: 'reference' });

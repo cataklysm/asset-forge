@@ -6,7 +6,7 @@ import { NO_FILE_FILTERS } from '../../src/renderer/src/list-state';
 import { TrashScreen, type TrashListState } from '../../src/renderer/src/screens/TrashScreen';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { TrashProvider } from '../../src/renderer/src/trash-context';
-import { installFakeApi, type FakeHandlers } from './fake-api';
+import { fakeError, installFakeApi, type FakeHandlers } from './fake-api';
 import { fileRecord, pageOf, trashedAsset } from './fixtures';
 
 /** The screen with its tabs. */
@@ -34,6 +34,10 @@ function install(handlers: FakeHandlers = {}) {
         ? pageOf([fileRecord({ originalName: 'bark.png', assetId: ASSET.id, assetTrashed: true })], 1)
         : pageOf([], 0),
     'assets:listTrashed': () => pageOf(present ? [ASSET] : [], present ? 1 : 0),
+    'assets:getTrashed': () => {
+      if (!present) throw fakeError('not_found', 'The asset is not in the trash');
+      return ASSET;
+    },
     'assets:restore': () => {
       present = false;
       return {} as never;
@@ -116,6 +120,42 @@ it('Restore in the view restores the asset and returns to the tab', async () => 
   expect(await screen.findByText('No assets in the trash')).toBeTruthy();
 });
 
+it('a failed Restore of an asset that is gone meanwhile leaves the view', async () => {
+  const user = userEvent.setup();
+  let present = true;
+  install({
+    'assets:restore': () => {
+      present = false;
+      throw fakeError('invalid_operation', 'The asset is not in the trash');
+    },
+    'assets:listTrashed': () => pageOf(present ? [ASSET] : [], present ? 1 : 0),
+    'assets:getTrashed': () => {
+      if (!present) throw fakeError('not_found', 'The asset is not in the trash');
+      return ASSET;
+    },
+  });
+  render(<Screen />);
+  await openView(user);
+  await user.click(await screen.findByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull());
+});
+
+it('a failed Restore of an asset that is still trashed keeps the view and shows the error', async () => {
+  const user = userEvent.setup();
+  const api = install({
+    'assets:restore': () => {
+      throw fakeError('internal_error', 'It broke');
+    },
+  });
+  render(<Screen />);
+  await openView(user);
+  const reads = callsOf(api, 'assets:getTrashed').length;
+  await user.click(await screen.findByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(callsOf(api, 'assets:getTrashed').length).toBeGreaterThan(reads));
+  expect(await screen.findByText('It broke')).toBeTruthy();
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy();
+});
+
 it('Delete permanently in the view asks first, purges and returns to the tab', async () => {
   const user = userEvent.setup();
   const api = install();
@@ -172,6 +212,7 @@ it('a cancelled purge keeps the view, reads the asset and the files again and sh
       return { purged: false, failed: 0, cancelled: true };
     },
     'assets:listTrashed': () => pageOf([{ ...ASSET, fileCount, name: 'Old oak' }], 1),
+    'assets:getTrashed': () => ({ ...ASSET, fileCount, name: 'Old oak' }),
     'files:list': (request: { scope: { kind: string } }) =>
       request.scope.kind === 'trashedAsset' && fileCount === 0
         ? pageOf([], 0)
@@ -197,6 +238,10 @@ it('leaves the view when the asset is no longer in the trash after a purge that 
       return { purged: false, failed: 1, cancelled: false };
     },
     'assets:listTrashed': () => pageOf(present ? [ASSET] : [], present ? 1 : 0),
+    'assets:getTrashed': () => {
+      if (!present) throw fakeError('not_found', 'The asset is not in the trash');
+      return ASSET;
+    },
   });
   render(<Screen />);
   await openView(user);

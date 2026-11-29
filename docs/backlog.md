@@ -379,14 +379,7 @@ Deferred by design:
 
 Known gaps:
 
-- `isGoneError` in `trash-request.ts` treats every `invalid_operation` as gone, so a future other refusal of `projects:trash` would look like a success.
-- A failed restore in `TrashedAssetView` does not re-check whether the asset is still in the trash.
-- A mouse released outside the window leaves the pointer flag of the gallery selection set until the next click.
-- The scope `trashedAsset` has no status filter, while `TrashedAsset.fileCount` counts complete files only, so the two numbers differ when pending or failed files carry the asset.
-- A `ProjectScreen` or details view of a project that was trashed elsewhere leaves without an error; nothing tells the user why.
-- Delete-with-menu-open in the gallery has no own test (the key handler only acts when the event target is the item itself).
 - No test covers select-all in the gallery while a page is pending (the retrigger cannot be forced reliably in jsdom); the file lists have the same gap.
-- `findTrashedAsset` pages through `assets:listTrashed` because there is no get-by-id channel.
 
 Not covered by any automated check; the owner checks these by hand:
 

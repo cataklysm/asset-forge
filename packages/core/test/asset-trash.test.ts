@@ -21,6 +21,7 @@ import {
   getWorkflow,
   InvalidOperationError,
   isAnalysable,
+  getTrashedAsset,
   listTrashedAssets,
   mergeAssets,
   NotFoundError,
@@ -397,6 +398,20 @@ describe('purgeAsset', () => {
     expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 2, cancelled: false });
 
     expect((await listTrashedAssets(t.session, { offset: 0, limit: 10 })).items.map((a) => a.id)).toEqual([asset.id]);
+  });
+
+  it('reads one trashed asset, and answers not_found for a live or unknown one', async () => {
+    const t = await setup();
+    const { asset } = await withAsset(t);
+    await expect(getTrashedAsset(t.session, asset.id)).rejects.toMatchObject({
+      code: 'not_found',
+      message: 'The asset is not in the trash',
+    });
+    await trashAsset(t.session, t.control, asset.id);
+    await expect(getTrashedAsset(t.session, asset.id)).resolves.toMatchObject({ id: asset.id, name: asset.name });
+    await expect(getTrashedAsset(t.session, '00000000-0000-4000-8000-000000000999')).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
   it('purges a file placed during the purge in one more pass, and gives up after that pass', async () => {

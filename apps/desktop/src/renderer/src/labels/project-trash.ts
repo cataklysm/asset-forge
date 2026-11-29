@@ -3,6 +3,9 @@
 /** Moves the project to the trash. */
 export const DELETE_PROJECT_TITLE = 'Move to the trash';
 
+/** Shown on the projects list when a project turned out to be in the trash or deleted. */
+export const PROJECT_GONE_NOTICE = 'This project was moved to the trash or deleted';
+
 /** The tab of the Trash screen with the trashed projects. */
 export const TRASH_PROJECTS_TAB_LABEL = 'Projects';
 /** Shown when no project is in the trash. */

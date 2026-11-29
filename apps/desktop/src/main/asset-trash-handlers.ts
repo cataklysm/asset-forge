@@ -1,6 +1,7 @@
 import {
   createAssetOperationTracker,
   findAssetsByName,
+  getTrashedAsset,
   listTrashedAssets,
   mergeAssets,
   purgeAsset,
@@ -31,6 +32,7 @@ export type AssetTrashHandlers = Pick<
   | 'assets:restore'
   | 'assets:purge'
   | 'assets:listTrashed'
+  | 'assets:getTrashed'
   | 'assets:merge'
   | 'assets:findByName'
   | 'assets:operationProgress'
@@ -74,6 +76,7 @@ export function createAssetTrashHandlers(
         ),
       ),
     'assets:listTrashed': (request) => manager.exclusive((session) => listTrashedAssets(session, request)),
+    'assets:getTrashed': (request) => manager.exclusive((session) => getTrashedAsset(session, request.assetId)),
     'assets:merge': (request) =>
       touchingJobs(jobs, () =>
         manager.exclusive((session) =>

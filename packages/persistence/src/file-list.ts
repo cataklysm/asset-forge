@@ -35,7 +35,8 @@ export const trashed = () => sql`unlikely(${qualified(file, file.deletedAt)} is 
 
 /**
  * The scope condition. A trashed file has no asset (the repositories keep that invariant), so the trash scope never
- * lists a file of a trashed asset; every other scope carries the live rule, which also hides those files.
+ * lists a file of a trashed asset; every other scope carries the live rule, which also hides those files. The
+ * `trashedAsset` scope lists complete files only, so its total equals `TrashedAsset.fileCount`.
  *
  * @param scope the scope
  * @returns the condition
@@ -53,6 +54,7 @@ function scopeMatches(scope: FileScope) {
     case 'trashedAsset':
       return and(
         eq(file.assetId, scope.assetId),
+        eq(file.status, 'complete'),
         isNull(file.deletedAt),
         sql`${qualified(file, file.assetId)} in ${trashedAssetIds()}`,
       );

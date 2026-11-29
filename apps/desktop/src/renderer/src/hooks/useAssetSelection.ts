@@ -82,6 +82,51 @@ function primaryOf(selection: AssetSelectionValue, preferred: string | null): st
   return preferred !== null && selection.selected.has(preferred) ? preferred : ids[ids.length - 1]!;
 }
 
+/** The flag that tells a focus caused by a pointer from a keyboard focus. */
+interface PointerFlag {
+  /** A pointer went down: the flag is set until the press ends, the window loses focus or a key is pressed. */
+  press(): void;
+  /** Clears the flag and removes the listeners of the press. */
+  release(): void;
+  /** Whether a press is under way. */
+  pressed(): boolean;
+}
+
+/**
+ * The pointer flag with its listeners. A press that never becomes a click (released outside the window or dragged
+ * off the tile) must not mute the next keyboard focus, so the mouse release, the window losing focus and any key
+ * end it. One press adds one set of listeners, and whichever event comes first removes all of them.
+ *
+ * @returns the flag; its functions are stable
+ */
+function usePointerFlag(): PointerFlag {
+  const stop = useRef<(() => void) | null>(null);
+  const flag = useRef<PointerFlag | null>(null);
+  if (flag.current === null) {
+    const release = () => {
+      stop.current?.();
+      stop.current = null;
+    };
+    flag.current = {
+      release,
+      pressed: () => stop.current !== null,
+      press: () => {
+        release();
+        document.addEventListener('mouseup', release);
+        document.addEventListener('keydown', release, true);
+        window.addEventListener('blur', release);
+        stop.current = () => {
+          document.removeEventListener('mouseup', release);
+          document.removeEventListener('keydown', release, true);
+          window.removeEventListener('blur', release);
+        };
+      },
+    };
+  }
+  useEffect(() => flag.current?.release, []);
+  return flag.current;
+}
+
 /**
  * Keeps the gallery's selection and its upkeep: the shift anchor is dropped on a filter change, selected assets show
  * their latest records, and Ctrl+A selects once the pages up to MAX_SELECTION have settled.
@@ -92,7 +137,7 @@ function primaryOf(selection: AssetSelectionValue, preferred: string | null): st
 export function useAssetSelection(dependencies: AssetSelectionDependencies): AssetSelectionController {
   const latest = useRef(dependencies);
   latest.current = dependencies;
-  const pointer = useRef(false);
+  const pointer = usePointerFlag();
   const [selectAllRequest, setSelectAllRequest] = useState(0);
   const shown = shownSelection(dependencies.state.selection, dependencies.selectedAsset);
 
@@ -101,7 +146,7 @@ export function useAssetSelection(dependencies: AssetSelectionDependencies): Ass
   return {
     selection: shown,
     onClickItem: (index, asset, modifiers) => {
-      pointer.current = false;
+      pointer.release();
       const next = clickSelect(currentOf(latest), index, itemAtOf(latest), modifiers);
       commit(latest, next, asset.id);
     },
@@ -110,20 +155,10 @@ export function useAssetSelection(dependencies: AssetSelectionDependencies): Ass
       if (asset !== null) commit(latest, toggleSelect(currentOf(latest), index, itemAtOf(latest)), asset.id);
     },
     onFocusItem: (index, asset) => {
-      if (pointer.current) return;
+      if (pointer.pressed()) return;
       focusItem(latest, index, asset);
     },
-    onPointerDown: () => {
-      pointer.current = true;
-      // A press that never becomes a click (dragged off the tile) must not mute the next keyboard focus.
-      document.addEventListener(
-        'mouseup',
-        () => {
-          pointer.current = false;
-        },
-        { once: true },
-      );
-    },
+    onPointerDown: pointer.press,
     onSelectAll: () => startSelectAll(latest, () => setSelectAllRequest((count) => count + 1)),
     onClear: () => {
       if (currentOf(latest).selected.size === 0) return false;
