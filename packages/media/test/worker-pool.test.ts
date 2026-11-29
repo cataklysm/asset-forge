@@ -36,7 +36,9 @@ describe('createWorkerPool', () => {
     const dir = await mkdtemp(join(tmpdir(), 'assetforge-fingerprint-pool-'));
     dirs.push(dir);
     const source = join(dir, 'image.png');
-    await sharp({ create: { width: 120, height: 90, channels: 3, background: '#d8a' } }).png().toFile(source);
+    await sharp({ create: { width: 120, height: 90, channels: 3, background: '#d8a' } })
+      .png()
+      .toFile(source);
     const created = pool({ workerUrl: TEST_WORKER_URL, size: 1, timeoutMs: 5000 });
     const fingerprint = (created as WorkerPool & { fingerprint?: (path: string) => Promise<unknown> }).fingerprint;
     expect(typeof fingerprint).toBe('function');

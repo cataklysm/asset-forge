@@ -27,6 +27,7 @@ export * from './generations';
 export * from './prompt-template';
 export * from './prompts';
 export * from './training-sets';
+export * from './duplicates';
 export type { TrainingSetChannel } from './ipc-training-sets';
 export * from './url-import';
 export * from './site-import';

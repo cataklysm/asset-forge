@@ -1,6 +1,6 @@
 // worker_threads entry: answers each WorkerRequest from the parent port with a WorkerResponse.
 import { parentPort } from 'node:worker_threads';
-import { generatePreview, measureImage, modelJpeg } from './generate.js';
+import { fingerprintImage, generatePreview, measureImage, modelJpeg } from './generate.js';
 import type { ImageSize, PreviewResult, WorkerJob, WorkerReady, WorkerRequest, WorkerResponse } from './messages.js';
 
 const port = parentPort;
@@ -12,9 +12,10 @@ if (!port) throw new Error('preview-worker must run in a worker thread');
  * @param work the work the parent asked for
  * @returns the answer; never rejects
  */
-function answerOf(work: WorkerJob): Promise<PreviewResult | ImageSize | Uint8Array | null> {
+function answerOf(work: WorkerJob): Promise<WorkerResponse['result']> {
   if (work.kind === 'measure') return measureImage(work.sourcePath);
   if (work.kind === 'jpeg') return modelJpeg(work.sourcePath);
+  if (work.kind === 'fingerprint') return fingerprintImage(work.sourcePath);
   return generatePreview(work.job);
 }
 

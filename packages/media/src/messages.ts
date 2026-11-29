@@ -31,7 +31,7 @@ export type PreviewResult = 'ok' | 'none';
 
 /** What a worker is asked to do: render a preview, measure an image or make a JPEG for a vision model. */
 export type WorkerJob =
-  { kind: 'render'; job: PreviewJob } | { kind: 'measure'; sourcePath: string } | { kind: 'jpeg'; sourcePath: string };
+  { kind: 'render'; job: PreviewJob } | { kind: 'measure' | 'jpeg' | 'fingerprint'; sourcePath: string };
 
 /** One message to a worker. */
 export interface WorkerRequest {
@@ -52,5 +52,5 @@ export interface WorkerResponse {
   /** The id of the request answered. */
   id: number;
   /** The answer. */
-  result: PreviewResult | ImageSize | Uint8Array | null;
+  result: PreviewResult | ImageSize | ImageFingerprint | Uint8Array | null;
 }
