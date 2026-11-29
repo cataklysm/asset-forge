@@ -2,8 +2,10 @@ import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type SetStateAction } from 'react';
 import type { AssetSummary } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
-import { call } from '../api';
+import { call, describeError } from '../api';
+import { trashAssets } from '../asset-batch';
 import { useAnalysisDialogs } from '../components/AnalysisDialogs';
+import { AssetBatchBar } from '../components/AssetBatchBar';
 import { AssetGrid, type AssetViewProps } from '../components/AssetGrid';
 import { AssetSelection } from '../components/AssetSelection';
 import { AssetTable } from '../components/AssetTable';
@@ -11,8 +13,10 @@ import { AssetToolbar } from '../components/AssetToolbar';
 import { NewAssetDialog } from '../components/NewAssetDialog';
 import { Page } from '../components/Page';
 import { ListRetry } from '../components/PageFailure';
+import { batchResult, ResultStrip, type BatchResult } from '../components/ResultStrip';
 import { pagesForRows } from '../gallery';
 import { assetListFilters, isFileView, type GalleryFilesState } from '../gallery-file-view';
+import { useAssetSelection } from '../hooks/useAssetSelection';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLoad } from '../hooks/useLoad';
 import { usePagedList } from '../hooks/usePagedList';
@@ -29,7 +33,9 @@ import {
 } from '../list-state';
 import { findLoaded, PAGE_SIZE } from '../paged-list';
 import { failedFirstEntry } from '../paged-view';
+import { ASSETS_DELETED_VERB } from '../labels/asset-selection';
 import { useRenamed, useTags } from '../tags-context';
+import { useTrash } from '../trash-context';
 import { BUTTON, MUTED } from '../ui';
 import { GalleryFiles, type FileViewAnalysisHandlers } from './GalleryFiles';
 import { applyFilterChange, fileViewFiltersOf, galleryTarget } from './gallery-filter-change';
@@ -195,6 +201,19 @@ export function AssetsScreen(props: Props) {
   const selectedAsset =
     loadedSelection?.item ?? (lastSelected.current?.id === state.selectedId ? lastSelected.current : null);
 
+  const picks = useAssetSelection({
+    state,
+    onStateChange,
+    paged,
+    filterKey: listKey(assetFilters, ''),
+    selectedAsset,
+  });
+  const trash = useTrash();
+  const [result, setResult] = useState<BatchResult | null>(null);
+  const deleting = useRef(false);
+  const [deletingNow, setDeletingNow] = useState(false);
+  const several = picks.selection.selected.size > 1;
+
   const typeItems = types.data ?? [];
   const typeName = (id: string) => typeItems.find((type) => type.id === id)?.name ?? '–';
 
@@ -230,16 +249,10 @@ export function AssetsScreen(props: Props) {
     [viewKey],
   );
 
-  /** Selects an asset for the Selection column. */
-  function select(_index: number, asset: AssetSummary) {
-    lastSelected.current = asset;
-    if (state.selectedId !== asset.id) onStateChange({ ...state, selectedId: asset.id });
-  }
-
   /** The selected asset went to the trash: the selection is dropped and the list reads again. */
   function afterTrashed() {
     lastSelected.current = null;
-    onStateChange({ ...state, selectedId: null });
+    picks.clear();
     paged.refresh();
   }
 
@@ -250,8 +263,45 @@ export function AssetsScreen(props: Props) {
    */
   function afterMerged(targetId: string) {
     lastSelected.current = null;
-    onStateChange({ ...state, selectedId: null });
+    picks.clear();
     onOpen(targetId);
+  }
+
+  /**
+   * Moves assets to the trash without asking: the trashed ones leave the selection, the list and the trash count
+   * read again, and failures are listed in the strip. One batch at a time.
+   *
+   * @param assets the assets to trash
+   */
+  async function deleteAssets(assets: readonly AssetSummary[]) {
+    if (deleting.current) return;
+    deleting.current = true;
+    setDeletingNow(true);
+    setResult(null);
+    try {
+      const outcome = await trashAssets(assets);
+      if (lastSelected.current !== null && outcome.doneIds.includes(lastSelected.current.id))
+        lastSelected.current = null;
+      picks.drop(outcome.doneIds);
+      setResult(batchResult(outcome.doneIds.length, ASSETS_DELETED_VERB, outcome.failures));
+      trash.refresh();
+      paged.refresh();
+    } catch (caught) {
+      setResult({ title: describeError(caught), failures: [] });
+    } finally {
+      deleting.current = false;
+      setDeletingNow(false);
+    }
+  }
+
+  /**
+   * The Delete key on an asset: the selection when the asset is in it, else the asset alone.
+   *
+   * @param asset the focused asset
+   */
+  function deleteKey(asset: AssetSummary) {
+    const selected = picks.selection.selected;
+    void deleteAssets(selected.has(asset.id) ? [...selected.values()] : [asset]);
   }
 
   /** Opens an asset; the shell keeps where the gallery was. */
@@ -281,8 +331,14 @@ export function AssetsScreen(props: Props) {
           total,
           restore: restore.current,
           typeName,
-          selectedId: state.selectedId,
-          onSelect: select,
+          selection: picks.selection,
+          onClickItem: picks.onClickItem,
+          onToggle: picks.onToggle,
+          onFocusItem: picks.onFocusItem,
+          onPointerDown: picks.onPointerDown,
+          onSelectAll: picks.onSelectAll,
+          onClear: picks.onClear,
+          onDeleteKey: deleteKey,
           onOpen: openAsset,
           onRows,
           onRetry: paged.retry,
@@ -329,7 +385,7 @@ export function AssetsScreen(props: Props) {
       }
       toolbar={toolbar}
       detail={
-        fileView ? undefined : (
+        fileView || several ? undefined : (
           <AssetSelection
             asset={selectedAsset}
             typeName={typeName}
@@ -356,6 +412,15 @@ export function AssetsScreen(props: Props) {
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
+          <AssetBatchBar
+            assets={[...picks.selection.selected.values()]}
+            busy={deletingNow}
+            onDelete={(assets) => void deleteAssets(assets)}
+            onClear={picks.clear}
+          />
+          {result !== null && (
+            <ResultStrip title={result.title} failures={result.failures} onDismiss={() => setResult(null)} />
+          )}
           {failedPage !== null ? (
             <ListRetry failed={failedPage} onRetry={paged.retry} />
           ) : total === null ? (

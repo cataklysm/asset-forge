@@ -2022,5 +2022,7 @@ it('renaming: the stored name asks nothing and shows no hint', async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
   });
   expect(screen.queryByText('An asset with this name already exists')).toBeNull();
-  expect(callsOf(api, 'assets:findByName').every((request) => request.name !== 'Oak tree')).toBe(true);
+  expect(callsOf(api, 'assets:findByName').every((request) => (request as { name: string }).name !== 'Oak tree')).toBe(
+    true,
+  );
 });

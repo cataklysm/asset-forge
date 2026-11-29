@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import type { AssetSummary } from '@assetforge/contracts';
 import { columnsForWidth, rowCount, rowItems } from '../gallery';
 import {
@@ -10,6 +10,7 @@ import {
   type VisibleRows,
 } from '../hooks/useVirtualRows';
 import { label, RETRY_LABEL } from '../labels';
+import type { Selection } from '../selection';
 import { retryIndex, slotAt, type PagedState } from '../paged-list';
 import { formatProgress } from '../progress';
 import { BUTTON, FOCUS, ITEM_HOVER, MUTED, TILE_TITLE } from '../ui';
@@ -31,10 +32,22 @@ export interface AssetViewProps {
   restore: ViewRestore;
   /** The name of an asset type. */
   typeName(id: string): string;
-  /** The selected asset; null for none. */
-  selectedId: string | null;
-  /** Selects an asset. */
-  onSelect(index: number, asset: AssetSummary): void;
+  /** The selected assets. */
+  selection: Selection<AssetSummary>;
+  /** A click on an asset, with the held modifier keys. */
+  onClickItem(index: number, asset: AssetSummary, modifiers: { ctrl: boolean; shift: boolean }): void;
+  /** Toggles one asset (Space). */
+  onToggle(index: number): void;
+  /** Focus reached an asset. */
+  onFocusItem(index: number, asset: AssetSummary): void;
+  /** A pointer went down on an asset. */
+  onPointerDown(): void;
+  /** Selects every asset (Ctrl+A). */
+  onSelectAll(): void;
+  /** Clears the selection (Escape); true when there was one. */
+  onClear(): boolean;
+  /** The Delete key on an asset. */
+  onDeleteKey(asset: AssetSummary): void;
   /** Opens an asset's screen. */
   onOpen(index: number, asset: AssetSummary, scrollOffset: number): void;
   /** Receives the rendered rows. */
@@ -60,41 +73,104 @@ export function matchedNames(asset: AssetSummary, where: 'asset' | 'files'): Rea
 }
 
 /**
- * Pointer and keyboard handling of one item of an asset view: a click selects, a double click
- * or Enter opens, focus selects (so arrow keys move focus and selection together).
+ * Pointer and keyboard handling of one item of an asset view: a click selects (with ctrl or shift it extends), a
+ * double click or Enter opens, Space toggles, Ctrl+A selects all, Escape clears, Delete trashes, focus selects while at
+ * most one asset is selected (so arrow keys move focus and selection together).
  *
- * @param props the select and open actions
+ * @param props the selection and open actions
  * @param rows the view's rows
  * @param index the item's index
  * @param asset the item; null while it is not loaded
  * @returns the item's handlers
  */
-export function itemHandlers(
-  props: Pick<AssetViewProps, 'onSelect' | 'onOpen'>,
-  rows: VirtualRows,
-  index: number,
-  asset: AssetSummary | null,
-) {
+export function itemHandlers(props: AssetViewProps, rows: VirtualRows, index: number, asset: AssetSummary | null) {
   return {
-    onClick: () => {
-      if (asset) props.onSelect(index, asset);
+    onMouseDown: () => props.onPointerDown(),
+    onClick: (event: MouseEvent) => {
+      if (asset) props.onClickItem(index, asset, { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey });
     },
     onDoubleClick: () => {
       if (asset) props.onOpen(index, asset, rows.scrollOffset());
     },
-    onKeyDown: (event: KeyboardEvent) => {
-      if (event.key === 'Enter' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-        event.preventDefault();
-        if (asset) props.onOpen(index, asset, rows.scrollOffset());
-        return;
-      }
-      rows.onItemKeyDown(index, event);
-    },
+    onKeyDown: (event: KeyboardEvent) => onItemKey(event, props, rows, index, asset),
     onFocus: () => {
       rows.onItemFocus(index);
-      if (asset) props.onSelect(index, asset);
+      if (asset) props.onFocusItem(index, asset);
     },
   };
+}
+
+/**
+ * Whether a key event carries no modifier.
+ *
+ * @param event the key event
+ * @returns true for a plain key
+ */
+function plainKey(event: KeyboardEvent): boolean {
+  return !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+
+/**
+ * The keys of an asset item; the rest moves the focus.
+ *
+ * @param event the key event
+ * @param props the view's props
+ * @param rows the row windowing
+ * @param index the item's index
+ * @param asset the item; null while it is not loaded
+ */
+function onItemKey(
+  event: KeyboardEvent,
+  props: AssetViewProps,
+  rows: VirtualRows,
+  index: number,
+  asset: AssetSummary | null,
+): void {
+  if (event.target === event.currentTarget && ownKey(event, props, index, asset, rows)) {
+    event.preventDefault();
+    return;
+  }
+  rows.onItemKeyDown(index, event);
+}
+
+/**
+ * The keys that select, open or delete.
+ *
+ * @param event the key event
+ * @param props the view's props
+ * @param index the item's index
+ * @param asset the item; null while it is not loaded
+ * @param rows the row windowing
+ * @returns true when the key was used
+ */
+function ownKey(
+  event: KeyboardEvent,
+  props: AssetViewProps,
+  index: number,
+  asset: AssetSummary | null,
+  rows: VirtualRows,
+): boolean {
+  if (event.key === 'Enter' && plainKey(event)) {
+    if (asset) props.onOpen(index, asset, rows.scrollOffset());
+    return true;
+  }
+  if (event.key === ' ' && plainKey(event)) {
+    if (asset) props.onToggle(index);
+    return true;
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
+    props.onSelectAll();
+    return true;
+  }
+  if (event.key === 'Escape' && plainKey(event)) {
+    if (props.onClear()) event.stopPropagation();
+    return false;
+  }
+  if (event.key === 'Delete' && plainKey(event) && !event.repeat && asset) {
+    props.onDeleteKey(asset);
+    return true;
+  }
+  return false;
 }
 
 /** The tile width in pixels. */
@@ -194,7 +270,7 @@ function GridRows(props: GridRowsProps) {
  * @returns the cell
  */
 function gridCell(props: GridRowsProps, rows: VirtualRows, index: number) {
-  const { paged, typeName, selectedId, onRetry } = props;
+  const { paged, typeName, selection, onRetry } = props;
   const slot = slotAt(paged, index);
   if (slot.kind === 'failed' && index === retryIndex(slot.page, rows.firstVisibleIndex)) {
     return (
@@ -223,7 +299,7 @@ function gridCell(props: GridRowsProps, rows: VirtualRows, index: number) {
     );
   }
   const asset = slot.kind === 'loaded' ? slot.item : null;
-  const selected = asset !== null && asset.id === selectedId;
+  const selected = asset !== null && selection.selected.has(asset.id);
   return (
     <div
       key={index}

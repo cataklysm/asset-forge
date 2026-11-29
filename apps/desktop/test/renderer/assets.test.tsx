@@ -14,6 +14,7 @@ import { ProviderSettingsProvider } from '../../src/renderer/src/provider-contex
 import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts-context';
 import { NO_GALLERY_FILES } from '../../src/renderer/src/gallery-file-view';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
+import { NO_SELECTION } from '../../src/renderer/src/selection';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { deferred, fakeError, fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
 import { assetSummary, nextId, pageOf, projectSummary, tagOf } from './fixtures';
@@ -32,7 +33,13 @@ const TYPE: AssetType = {
   defaultWorkflowTemplateId: null,
 };
 
-const INITIAL: AssetListState = { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null };
+const INITIAL: AssetListState = {
+  filters: NO_FILTERS,
+  scrollOffset: 0,
+  openedIndex: null,
+  selectedId: null,
+  selection: NO_SELECTION,
+};
 
 type ListRequest = IpcRequest<'assets:list'>;
 
@@ -440,6 +447,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
     scrollOffset: 4400,
     openedIndex: null,
     selectedId: items[2]!.id,
+    selection: { selected: new Map([[items[2]!.id, items[2]!]]), anchor: 2 },
   });
 
   api.calls.length = 0;

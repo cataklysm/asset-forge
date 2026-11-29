@@ -160,8 +160,8 @@ export function replacementOf(state: PagedState<FileRecord>, last: TrackedFile):
  * @param state the displayed list
  * @returns the fresh records, in page order
  */
-export function freshSelected(selected: ReadonlyMap<string, FileRecord>, state: PagedState<FileRecord>): FileRecord[] {
-  const fresh: FileRecord[] = [];
+export function freshSelected<T extends { id: string }>(selected: ReadonlyMap<string, T>, state: PagedState<T>): T[] {
+  const fresh: T[] = [];
   for (const entry of state.pages.values()) {
     if (entry.status !== 'loaded') continue;
     for (const file of entry.items) {
@@ -179,7 +179,7 @@ export function freshSelected(selected: ReadonlyMap<string, FileRecord>, state: 
  * @param state the displayed list
  * @returns the failed page numbers
  */
-export function failedSelectablePages(state: PagedState<FileRecord>): number[] {
+export function failedSelectablePages<T>(state: PagedState<T>): number[] {
   const pages: number[] = [];
   for (const [page, entry] of state.pages) {
     if (entry.status === 'failed' && page * PAGE_SIZE < MAX_SELECTION) pages.push(page);
@@ -194,9 +194,9 @@ export function failedSelectablePages(state: PagedState<FileRecord>): number[] {
  * @param total the number of files in the list
  * @returns the loaded files in list order
  */
-export function selectableFiles(state: PagedState<FileRecord>, total: number): FileRecord[] {
+export function selectableFiles<T>(state: PagedState<T>, total: number): T[] {
   const end = Math.min(total, MAX_SELECTION);
-  const files: FileRecord[] = [];
+  const files: T[] = [];
   for (let index = 0; index < end; index += 1) {
     const slot = slotAt(state, index);
     if (slot.kind === 'loaded') files.push(slot.item);
