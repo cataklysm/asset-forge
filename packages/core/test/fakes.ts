@@ -528,7 +528,13 @@ class ProposalRows extends Map<string, Proposal> {}
 class InMemoryFiles implements FileRepository {
   async completeOriginalNames(assetId: string): Promise<string[]> {
     return [...this.records.values()]
-      .filter((file) => file.assetId === assetId && file.status === 'complete' && file.deletedAt === null)
+      .filter(
+        (file) =>
+          file.assetId === assetId &&
+          file.status === 'complete' &&
+          file.deletedAt === null &&
+          !this.inTrashedAsset(file),
+      )
       .map((file) => file.originalName);
   }
   /** Stored without tags; every method that returns a record attaches the current file tags and `hasProposal`. */

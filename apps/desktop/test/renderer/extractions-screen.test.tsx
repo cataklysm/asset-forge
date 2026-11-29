@@ -270,8 +270,14 @@ it('updates download progress and completion without repeatedly hydrating the se
   await user.click(card(saved));
   await screen.findByText('Import in progress');
   saved.downloads = { ...saved.downloads, queued: 4500, succeeded: 500 };
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 650)); });
-  expect(screen.getAllByRole('progressbar', { name: 'Download progress' }).every((bar) => bar.getAttribute('aria-valuenow') === '500')).toBe(true);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 650));
+  });
+  expect(
+    screen
+      .getAllByRole('progressbar', { name: 'Download progress' })
+      .every((bar) => bar.getAttribute('aria-valuenow') === '500'),
+  ).toBe(true);
   saved.status = 'completed';
   saved.downloads = { ...saved.downloads, queued: 0, succeeded: 5000 };
   await screen.findByText('Import complete');

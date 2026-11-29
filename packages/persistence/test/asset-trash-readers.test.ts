@@ -211,6 +211,11 @@ async function download(payload: unknown, status: 'queued' | 'retry_wait' | 'run
 }
 
 describe('the readers hide a trashed asset and its files', () => {
+  test('the extraction filename projection also hides files belonging to a trashed asset', async () => {
+    expect(await db.files.completeOriginalNames(TRASHED)).toEqual([]);
+    expect(await db.files.completeOriginalNames(LIVE)).toEqual(['wood.png']);
+  });
+
   test('the gallery leaves the asset out, plain, searched and filtered by kind', async () => {
     const ids = async (query: object) =>
       (await db.assets.list({ offset: 0, limit: 50, ...query })).items.map((item) => item.id);
