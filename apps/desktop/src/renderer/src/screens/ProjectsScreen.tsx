@@ -25,7 +25,7 @@ import {
   SEARCH_PROJECTS_LABEL,
 } from '../labels';
 import { hasFilters, NO_PROJECT_FILTERS, type AssetFilters, type ProjectFilters } from '../list-state';
-import { failedFirstEntry } from '../paged-view';
+import { failedFirstEntry, isListBusy } from '../paged-view';
 import { ALERT, BUTTON, MUTED, SELECT } from '../ui';
 import { NewProjectDialog } from './NewProjectDialog';
 import { useProjectTrash } from './use-project-trash';
@@ -79,6 +79,7 @@ export function ProjectsScreen(props: Props) {
         <ProjectsToolbar
           filters={filters}
           total={total}
+          busy={isListBusy(paged)}
           allError={all.error}
           notice={projectGone ? PROJECT_GONE_NOTICE : null}
           setFilter={setFilter}
@@ -103,7 +104,7 @@ export function ProjectsScreen(props: Props) {
         />
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
+      <div className="flex min-h-0 flex-1 flex-col">
         <ProjectListBody
           failedPage={failedFirstEntry(paged.state)}
           total={total}
@@ -147,6 +148,8 @@ function NewProjectAction({ onOpen }: Pick<Props, 'onOpen'>) {
 interface ToolbarProps {
   filters: ProjectFilters;
   total: number | null;
+  /** The list loads in the background while the shown projects stay. */
+  busy: boolean;
   /** The message of the failed count of all projects. */
   allError: string | null;
   /** A fixed notice above the list, or null. */
@@ -157,13 +160,14 @@ interface ToolbarProps {
 /**
  * The search, status and tag filters with the result count and Clear filters.
  *
- * @param props the filters, the total, the count error and the filter setter
+ * @param props the filters, the total, the loading state, the count error and the filter setter
  * @returns the toolbar
  */
-function ProjectsToolbar({ filters, total, allError, notice, setFilter }: ToolbarProps) {
+function ProjectsToolbar({ filters, total, busy, allError, notice, setFilter }: ToolbarProps) {
   return (
     <div className="flex flex-col gap-3">
       <FilterBar
+        busy={busy}
         resultCount={total === null ? null : projectCount(total)}
         onClear={hasFilters(filters) ? () => setFilter(NO_PROJECT_FILTERS) : null}
       >
@@ -250,7 +254,7 @@ function ProjectListBody({ failedPage, total, tableProps, filtered, viewKey, onR
   if (failedPage !== null) return <ListRetry failed={failedPage} onRetry={onRetry} />;
   if (total === null) {
     return (
-      <div className="flex flex-col gap-2" aria-busy="true">
+      <div className="flex flex-col gap-2" aria-hidden="true">
         {Array.from({ length: SKELETON_ROWS }, (_, index) => (
           <div key={index} data-skeleton="" className="h-10 animate-pulse rounded-control bg-raised" />
         ))}

@@ -29,3 +29,93 @@
 body {
   @apply bg-bg text-text font-sans text-[15px];
 }
+
+/*
+ * The loading spinner: an indeterminate native <progress> drawn as a ring. It fades in after a short
+ * delay, so an answer that comes quickly never flashes it.
+ */
+@property --arc-start {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --arc-end {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+progress.loading-spinner:indeterminate::-webkit-progress-bar,
+progress.loading-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  /* --spinner-size and --spinner-thickness are set by the component; these are the defaults. */
+  --spinner-color: var(--color-accent);
+  --spinner-track: var(--color-line);
+  --_spin-duration: 1.5s;
+  --_dash: progress-dash 3s ease-in-out infinite;
+
+  flex: none;
+  inline-size: var(--spinner-size, 16px);
+  block-size: var(--spinner-size, 16px);
+  border-radius: 50%;
+  appearance: none;
+  vertical-align: middle;
+  background: conic-gradient(from var(--_from), var(--spinner-color) calc(var(--_to) - var(--_from)), transparent 0)
+    var(--spinner-track);
+  background-clip: border-area;
+  background-origin: border-box;
+  border: var(--spinner-thickness, 2px) solid transparent;
+  animation:
+    progress-spin var(--_spin-duration) linear infinite,
+    var(--_dash),
+    spinner-appear 150ms ease-out 300ms both;
+
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --spinner-track: Canvas;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* Slower rather than stopped, so it still shows that something is under way. */
+    --_spin-duration: 6s;
+    --_dash: none;
+    --arc-end: 158deg;
+  }
+}
+
+@keyframes progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 3deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 358deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 363deg;
+  }
+}
+
+@keyframes spinner-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

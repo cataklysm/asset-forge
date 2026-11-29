@@ -20,6 +20,7 @@ import { useAssetSelection } from '../hooks/useAssetSelection';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLoad } from '../hooks/useLoad';
 import { usePagedList } from '../hooks/usePagedList';
+import { useReloadInPlace } from '../hooks/useReloadInPlace';
 import type { ViewPosition, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import {
   hasFilters,
@@ -32,7 +33,7 @@ import {
   type AssetView,
 } from '../list-state';
 import { findLoaded, PAGE_SIZE } from '../paged-list';
-import { failedFirstEntry } from '../paged-view';
+import { failedFirstEntry, isListBusy } from '../paged-view';
 import { useRenamed, useTags } from '../tags-context';
 import { BUTTON, MUTED } from '../ui';
 import { GalleryFiles, type FileViewAnalysisHandlers } from './GalleryFiles';
@@ -123,10 +124,11 @@ export function AssetsScreen(props: Props) {
   // With a file kind chosen the gallery lists files; the asset list ignores the kind and stays loaded for `Any`.
   const fileView = isFileView(filters);
   const [fileTotal, setFileTotal] = useState<number | null>(null);
+  const [fileBusy, setFileBusy] = useState(false);
   const assetFilters = assetListFilters(effective);
-  // A tag rename changes what the assets carry and what matches: the list reloads.
+  // A tag rename changes what the assets carry and what matches: the list is read again in place.
   const { renameToken } = useTags();
-  const key = listKey(assetFilters, String(renameToken));
+  const key = listKey(assetFilters, '');
 
   // Where the next mounted view starts; read once by each view when it mounts.
   const restore = useRef<ViewRestore>({
@@ -135,7 +137,6 @@ export function AssetsScreen(props: Props) {
     focus: state.openedIndex !== null,
   });
   const position = useRef<{ viewKey: string; get(): ViewPosition } | null>(null);
-  const lastToken = useRef(renameToken);
   const [rows, setRows] = useState<ViewRows | null>(null);
 
   const fetchPage = useCallback(
@@ -156,13 +157,8 @@ export function AssetsScreen(props: Props) {
   const viewKey = `${paged.state.key}|${view}`;
   /** The mounted view's position, when it is the displayed one. */
   const currentPosition = () => (position.current?.viewKey === viewKey ? position.current.get() : null);
-  // The view reloaded after a rename starts where the displayed one is now; in the file view it is not mounted and
-  // keeps where it was left.
-  if (lastToken.current !== renameToken) {
-    lastToken.current = renameToken;
-    const current = currentPosition();
-    if (!fileView) restore.current = { scrollOffset: current?.scrollOffset ?? 0, index: null, focus: false };
-  }
+  // Hidden in the file view, the refresh waits until the asset list is shown again.
+  useReloadInPlace(renameToken, paged.refresh);
   const nextWanted = wantedPages(total, rows, viewKey, bootPage);
   if (nextWanted.join(',') !== wanted.join(',')) setWanted(nextWanted);
 
@@ -305,6 +301,7 @@ export function AssetsScreen(props: Props) {
       view={fileView ? files.view : view}
       onSwitchView={fileView ? (next) => onFilesChange((current) => ({ ...current, view: next })) : switchView}
       total={fileView ? fileTotal : total}
+      busy={fileView ? fileBusy : isListBusy(paged)}
       {...(fileView ? { fileView: fileViewFiltersOf(filters, setFilter) } : {})}
       errors={errors}
       started={started}
@@ -356,11 +353,12 @@ export function AssetsScreen(props: Props) {
           onFilesChange={onFilesChange}
           onOpen={onOpen}
           onTotal={setFileTotal}
+          onBusy={setFileBusy}
           analysis={analysis}
           analysisHandlers={fileViewAnalysis}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col" aria-busy={paged.pending || undefined}>
+        <div className="flex min-h-0 flex-1 flex-col">
           <AssetBatchBar
             assets={[...picks.selection.selected.values()]}
             busy={remove.deleting || busy}
@@ -377,7 +375,7 @@ export function AssetsScreen(props: Props) {
           {failedPage !== null ? (
             <ListRetry failed={failedPage} onRetry={paged.retry} />
           ) : total === null ? (
-            <div className="flex flex-wrap gap-4" aria-busy="true">
+            <div className="flex flex-wrap gap-4" aria-hidden="true">
               {Array.from({ length: SKELETON_TILES }, (_, i) => (
                 <div key={i} data-skeleton="" className="h-[320px] w-[240px] animate-pulse rounded-tile bg-raised" />
               ))}

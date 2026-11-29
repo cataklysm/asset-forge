@@ -14,8 +14,6 @@ const SKELETON_TILES = 6;
 
 /** What the list part of the browser shows. */
 export interface FileListBodyProps {
-  /** A page load is under way. */
-  pending: boolean;
   /** A failed page while the total is unknown, with its failure text; null when none failed. */
   failedPage: { page: number; message: string | null } | null;
   /** The number of files in the list; null while unknown. */
@@ -43,11 +41,11 @@ export interface FileListBodyProps {
 export function FileListBody(props: FileListBodyProps) {
   const { failedPage, total, viewProps, filtered, emptyText } = props;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" aria-busy={props.pending || undefined}>
+    <div className="flex min-h-0 flex-1 flex-col">
       {failedPage !== null ? (
         <ListRetry failed={failedPage} onRetry={props.onRetry} />
       ) : total === null ? (
-        <div className="flex flex-wrap gap-4" aria-busy="true">
+        <div className="flex flex-wrap gap-4" aria-hidden="true">
           {Array.from({ length: SKELETON_TILES }, (_, i) => (
             <div
               key={i}

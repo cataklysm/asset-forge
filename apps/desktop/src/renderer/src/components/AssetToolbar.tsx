@@ -78,6 +78,8 @@ interface SearchRowProps {
 interface Props extends SearchRowProps {
   /** The number of matching assets, or of matching files in the file view; null until known. */
   total: number | null;
+  /** The shown list loads in the background. */
+  busy: boolean;
   /** The file view's own filters; absent while the gallery lists assets. */
   fileView?: FileViewFilters;
   /** The load failures of the types and projects. */
@@ -107,6 +109,7 @@ export function AssetToolbar(props: Props) {
             : undefined
         }
         onClear={hasFilters(filters) ? () => onFilterChange(NO_FILTERS) : null}
+        busy={props.busy}
       >
         <SearchRow {...props} blocks={blocksOf(props.analysisBlocked, fileView)} fileView={fileView !== undefined} />
         <FileRow filters={filters} onFilterChange={onFilterChange} fileView={fileView} />

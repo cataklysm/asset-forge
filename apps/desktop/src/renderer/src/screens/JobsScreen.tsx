@@ -15,6 +15,7 @@ import { ListRetry } from '../components/PageFailure';
 import { Page } from '../components/Page';
 import { useLiveFiles } from '../hooks/useLiveFiles';
 import { usePagedList } from '../hooks/usePagedList';
+import { useReloadInPlace } from '../hooks/useReloadInPlace';
 import type { ViewHandle, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import { followJobFile, namedFileIds } from '../job-file-link';
 import { useChanges, useJobs } from '../jobs-context';
@@ -39,7 +40,7 @@ import {
 import { useProviders } from '../provider-context';
 import { useStudio } from '../studio-session';
 import { loadedIds, type PagedState } from '../paged-list';
-import { failedFirstEntry, focusedIndex, wantedPages, type ShownRows } from '../paged-view';
+import { failedFirstEntry, isListBusy, wantedPages, type ShownRows } from '../paged-view';
 import { ALERT, BUTTON, MUTED, SELECT } from '../ui';
 
 /** The statuses of the status filter. */
@@ -176,15 +177,14 @@ export function JobsScreen() {
   const entries = providers.list?.providers ?? [];
   const [providerId, setChosenProvider] = useProviderFilter(entries);
   const [moving, setMoving] = useState(false);
-  // Bumped after every action of this screen; it reloads the list. Background changes follow the
-  // change feed in place instead.
+  // Bumped after every action of this screen; it reads the shown list again in place. Background changes follow the
+  // change feed in place as well.
   const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
-  const key = JSON.stringify([status, providerId, reloadToken]);
+  const key = JSON.stringify([status, providerId]);
 
-  const containerRef = useRef<HTMLDivElement>(null);
   // Where the next mounted table starts; read once by each table when it mounts.
   const restore = useRef<ViewRestore>(TOP);
   const position = useRef<ViewHandle | null>(null);
@@ -205,24 +205,17 @@ export function JobsScreen() {
   const [wanted, setWanted] = useState<readonly number[]>([0]);
   const paged = usePagedList<JobView>(key, fetchPage, wanted);
   const total = paged.state.total;
-  // Keyed by the displayed list: while a reload is pending, the old table stays where it was.
+  // Keyed by the displayed list: while other filters load, the old table stays where it was. A reload after an
+  // action refreshes in place, so the table keeps its position and focus.
   const viewKey = paged.state.key;
+  useReloadInPlace(reloadToken, paged.refresh);
 
   const latest = useRef<LatestList>({ paged, key, listRequest });
   latest.current = { paged, key, listRequest };
   useChanges((changes) => applyChanges(latest, changes));
   const studio = useStudio();
-  // Read again for every displayed list, so a reload after an action also reads the files again.
-  const liveFiles = useLiveFiles(namedFileIds(paged.state), viewKey);
-
-  // A reload keeps the position and the focused row: the table remounts with the new list.
-  const lastReload = useRef(reloadToken);
-  if (lastReload.current !== reloadToken) {
-    lastReload.current = reloadToken;
-    const current = position.current?.viewKey === viewKey ? position.current.get() : null;
-    const focused = focusedIndex(containerRef.current);
-    restore.current = { scrollOffset: current?.scrollOffset ?? 0, index: focused, focus: focused !== null };
-  }
+  // Read again for every displayed list and after every action, so a reload also reads the files again.
+  const liveFiles = useLiveFiles(namedFileIds(paged.state), `${viewKey}|${reloadToken}`);
 
   const nextWanted = wantedPages(total, rows, viewKey);
   if (nextWanted.join(',') !== wanted.join(',')) setWanted(nextWanted);
@@ -269,6 +262,7 @@ export function JobsScreen() {
   const toolbar = (
     <JobsToolbar
       total={total}
+      busy={isListBusy(paged)}
       status={status}
       providerId={providerId}
       entries={entries}
@@ -299,7 +293,7 @@ export function JobsScreen() {
       actions={actions}
       toolbar={toolbar}
     >
-      <div ref={containerRef} className="flex min-h-0 flex-1 flex-col gap-3" aria-busy={paged.pending || undefined}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
         {error !== null && (
           <p role="alert" className={ALERT}>
             {error}
@@ -334,7 +328,7 @@ function jobsBody(state: PagedState<JobView>, table: Omit<JobTableProps, 'total'
   if (failedPage !== null) return <ListRetry failed={failedPage} onRetry={table.onRetry} />;
   if (total === null) {
     return (
-      <div className="flex flex-col gap-2" aria-busy="true">
+      <div className="flex flex-col gap-2" aria-hidden="true">
         {Array.from({ length: SKELETON_ROWS }, (_, i) => (
           <div key={i} data-skeleton="" className="h-10 animate-pulse rounded-control bg-raised" />
         ))}
@@ -493,6 +487,8 @@ function workspaceTotal(summary: JobSummary): number {
 interface JobsToolbarProps {
   /** The number of jobs the filters match; null while unknown. */
   total: number | null;
+  /** The list loads in the background while the shown jobs stay. */
+  busy: boolean;
   status: JobStatus | '';
   providerId: string;
   entries: readonly ProviderEntry[];
@@ -503,12 +499,12 @@ interface JobsToolbarProps {
 /**
  * The filters: status and provider, and the number of jobs they match.
  *
- * @param props the matched count, the filter values, the entries and the callbacks
+ * @param props the matched count, the loading state, the filter values, the entries and the callbacks
  * @returns the filter bar
  */
-function JobsToolbar({ total, status, providerId, entries, onStatus, onProvider }: JobsToolbarProps) {
+function JobsToolbar({ total, busy, status, providerId, entries, onStatus, onProvider }: JobsToolbarProps) {
   return (
-    <FilterBar resultCount={total === null ? null : jobCount(total)} onClear={null}>
+    <FilterBar resultCount={total === null ? null : jobCount(total)} onClear={null} busy={busy}>
       <select
         className={SELECT}
         aria-label={JOBS_STATUS_LABEL}

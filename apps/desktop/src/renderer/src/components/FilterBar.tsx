@@ -1,6 +1,7 @@
 import { Children, type ReactNode } from 'react';
 import { CLEAR_FILTERS_LABEL } from '../labels';
 import { BUTTON } from '../ui';
+import { Spinner } from './Spinner';
 
 /** The props of `FilterBar`. */
 interface Props {
@@ -12,18 +13,21 @@ interface Props {
   onClear: (() => void) | null;
   /** The tooltip of the count. */
   countTitle?: string;
+  /** The list is loading in the background; a spinner then shows before the count. Absent reserves no space. */
+  busy?: boolean;
 }
 
 /**
  * Filter rows of a list screen: 40 high, 12 apart, the result count right-aligned.
  *
- * @param props the rows, the count, its tooltip and the clear callback
+ * @param props the rows, the count, its tooltip, the clear callback and the loading state
  * @returns the filter rows
  */
-export function FilterBar({ children, resultCount, onClear, countTitle }: Props) {
+export function FilterBar({ children, resultCount, onClear, countTitle, busy }: Props) {
   const rows = Children.toArray(children);
   const trailing = (
     <div className="ml-auto flex items-center gap-3">
+      {busy !== undefined && <Spinner busy={busy} />}
       {resultCount !== null && (
         <span className="text-sm tabular-nums text-muted" title={countTitle} aria-live="polite">
           {resultCount}

@@ -2,6 +2,8 @@
 
 /** The line shown while something loads. */
 export const LOADING_LABEL = 'Loading…';
+/** The accessible name of the loading spinner. */
+export const SPINNER_LABEL = 'Loading';
 /** The tooltip of the navigation (and of the dialogs' Settings) while an import runs. */
 export const BUSY_TITLE = 'Import in progress';
 

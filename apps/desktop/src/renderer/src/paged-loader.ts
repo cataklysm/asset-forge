@@ -101,6 +101,11 @@ export class PagedLoader<T> {
     return this.displayed.key !== this.state.key;
   }
 
+  /** True while a refresh runs or waits to run on a shown list: the displayed pages are being read again. */
+  get refreshing(): boolean {
+    return this.inRound || (this.refreshQueued && this.active);
+  }
+
   /**
    * Starts a new epoch when `key` differs and requests its page 0; returns whether it did.
    * Never notifies: `displayed` does not change, and the caller reads `pending` itself.
@@ -172,13 +177,17 @@ export class PagedLoader<T> {
    */
   refresh(): void {
     if (!this.canRefresh()) {
+      const announce = !this.refreshing;
       this.refreshQueued = true;
+      if (announce) this.notifyActive();
       return;
     }
+    const announce = !this.inRound;
     this.refreshQueued = false;
     this.round += 1;
     this.inRound = true;
     this.roundOutstanding = 0;
+    if (announce) this.notifyActive();
     const wanted = new Set(this.candidates());
     if (wanted.size === 0) {
       wanted.add(0);
@@ -329,7 +338,12 @@ export class PagedLoader<T> {
   private endRoundIfSettled(): void {
     if (!this.inRound || this.roundOutstanding > 0 || this.refetch.size > 0) return;
     this.endRound();
-    this.runQueuedRefresh();
+    if (!this.runQueuedRefresh()) this.notifyActive();
+  }
+
+  /** Tells the view that `refreshing` changed; nothing while inactive. */
+  private notifyActive(): void {
+    if (this.active) this.options.onChange();
   }
 
   /** Leaves the refresh round. */

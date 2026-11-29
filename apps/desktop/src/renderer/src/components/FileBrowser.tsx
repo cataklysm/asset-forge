@@ -15,10 +15,11 @@ import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValu
 import { useFileListChanges } from '../hooks/useFileListChanges';
 import { useViewerSync, useViewerTracking } from '../hooks/useFileViewer';
 import { usePagedList } from '../hooks/usePagedList';
+import { useReloadInPlace } from '../hooks/useReloadInPlace';
 import type { ViewHandle, ViewPosition, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import { hasFilters, listKey, NO_FILE_FILTERS, toFileQuery, type AssetView, type FileFilters } from '../list-state';
 import { PAGE_SIZE, slotAt, type Slot } from '../paged-list';
-import { failedFirstEntry } from '../paged-view';
+import { failedFirstEntry, isListBusy } from '../paged-view';
 import type { FileSelection, ItemAt } from '../selection';
 import { useRestoreRules } from './file-browser-restore';
 import { nextRows, TOP, viewerPages, type BrowserLatest, type KeyedRows } from './file-browser-state';
@@ -53,8 +54,9 @@ export interface FileBrowserProps {
   /** Receives a changed selection, or a function of the current one (a state setter takes both). */
   onSelectionChange(change: SetStateAction<FileSelection>): void;
   /**
-   * Part of the list key; bump after a mutation to refetch. The position is kept. Background changes
-   * (jobs) never go through it: the list follows the change feed in place.
+   * Bump after a mutation to read the shown pages again in place: the list stays mounted with its position, focus
+   * and records until the answers arrive. Background changes (jobs) never go through it: the list follows the
+   * change feed in place.
    */
   reloadToken: number;
   /** Shows the "Cover" badge on this file. */
@@ -71,6 +73,8 @@ export interface FileBrowserProps {
   emptyAction?: ReactNode;
   /** Receives the number of listed files; null while unknown. */
   onTotal?(total: number | null): void;
+  /** Receives whether the list loads in the background, for a host that shows the filters in its own bar. */
+  onBusy?(busy: boolean): void;
   /**
    * The proposal filter and "Analyse all" in the toolbar. `onAnalyseAll` receives the filter the
    * list shows; `blocked` disables it with that tooltip (e.g. the provider is not configured).
@@ -147,7 +151,7 @@ export function FileBrowser(props: FileBrowserProps) {
   const { proposals: _proposals, caption: _caption, ...shared } = effective;
   const scopeText = JSON.stringify([scope, withProposals, caption, assetFilter]);
   const filterKey = listKey(shared, scopeText);
-  const key = listKey(shared, JSON.stringify([scopeText, reloadToken]));
+  const key = filterKey;
   const filtered = hasFilters(shared) || withProposals || caption !== '';
   // The target of "Analyse all" and "Caption all": the shown filter without the list-only proposal filters.
   const target = () => ({ ...toFileQuery(scope, effective), ...captionTargetFilter(caption) });
@@ -178,16 +182,9 @@ export function FileBrowser(props: FileBrowserProps) {
   // Keyed by the displayed list: while a new key loads, the old view stays mounted where it was.
   const viewKey = `${paged.state.key}|${view}`;
 
-  // Other filters start at the top, another view at the first item shown, a reload where it was.
-  useRestoreRules({
-    restore,
-    position,
-    container: containerRef,
-    filterKey,
-    listKey: paged.state.key,
-    view,
-    reloadToken,
-  });
+  // Other filters start at the top, another view at the first item shown.
+  useRestoreRules({ restore, position, filterKey, listKey: paged.state.key, view, reloadToken });
+  useReloadInPlace(reloadToken, paged.refresh);
 
   const viewedId = props.viewer?.fileId ?? null;
   const tracking = useViewerTracking(paged.state, viewedId);
@@ -217,6 +214,11 @@ export function FileBrowser(props: FileBrowserProps) {
   useEffect(() => {
     latest.current.props.onTotal?.(total);
   }, [total]);
+
+  const busy = isListBusy(paged);
+  useEffect(() => {
+    latest.current.props.onBusy?.(busy);
+  }, [busy]);
 
   const selectAllLater = useBrowserSelection(latest, filterKey, paged.state);
 
@@ -278,6 +280,7 @@ export function FileBrowser(props: FileBrowserProps) {
         {across === undefined && (
           <FileBrowserToolbar
             total={total}
+            busy={busy}
             filters={filters}
             showRoleFilter={showRoleFilter}
             view={view}
@@ -303,7 +306,6 @@ export function FileBrowser(props: FileBrowserProps) {
           />
         )}
         <FileListBody
-          pending={paged.pending}
           failedPage={failedPage}
           total={total}
           viewProps={viewProps}

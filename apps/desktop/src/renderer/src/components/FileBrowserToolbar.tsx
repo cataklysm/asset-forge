@@ -25,6 +25,8 @@ const VIEWS = [
 export interface FileBrowserToolbarProps {
   /** The number of files in the list; null while unknown. */
   total: number | null;
+  /** The list loads in the background while the shown files stay. */
+  busy: boolean;
   filters: FileFilters;
   showRoleFilter: boolean;
   view: AssetView;
@@ -66,6 +68,7 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
         total !== null && total > MAX_SELECTION ? `At most ${MAX_SELECTION} files can be selected` : undefined
       }
       onClear={props.canClear ? props.onClear : null}
+      busy={props.busy}
     >
       <>
         <SearchField

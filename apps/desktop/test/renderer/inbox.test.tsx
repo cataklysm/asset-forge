@@ -1429,7 +1429,9 @@ it('a running import shows its progress, reloads the list while done changes and
     await waitFor(() =>
       expect(callsOf(api, 'files:list')).toContainEqual({ limit: 60, offset: 60, scope: { kind: 'inbox' } }),
     );
-    await waitFor(() => expect(screen.getByRole('listbox', { name: 'Files' })).not.toBe(grid));
+    // Refreshed in place: the same view stays mounted where it was.
+    await waitFor(() => expect(screen.getByText('File 100.png')).toBeTruthy());
+    expect(screen.getByRole('listbox', { name: 'Files' })).toBe(grid);
     const list = within(screen.getByRole('listbox', { name: 'Files' }));
     expect(list.queryByText('File 0.png')).toBeNull();
     expect(list.getByText('File 100.png')).toBeTruthy();

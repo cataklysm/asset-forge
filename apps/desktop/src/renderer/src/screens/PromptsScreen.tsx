@@ -12,6 +12,7 @@ import { SearchField } from '../components/SearchField';
 import { TagFilter } from '../components/TagFilter';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { usePagedList } from '../hooks/usePagedList';
+import { useReloadInPlace } from '../hooks/useReloadInPlace';
 import type { ViewPosition, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import {
   DISCARD_LABEL,
@@ -26,7 +27,7 @@ import {
   UNSAVED_PROMPT_TITLE,
 } from '../labels';
 import { useLeaveGuard } from '../leave-guard';
-import { failedFirstEntry, wantedPages, type ShownRows } from '../paged-view';
+import { failedFirstEntry, isListBusy, wantedPages, type ShownRows } from '../paged-view';
 import { renameInFilters } from '../list-state';
 import type { TagLabels } from '../tag-rename';
 import { useRenamed, useTags } from '../tags-context';
@@ -88,18 +89,17 @@ interface PromptPagesInput {
 }
 
 /**
- * The paged prompt list with its position: a rename keeps the displayed position, a new filter
- * starts where `restore` was set (see `setFilter` in {@link PromptsScreen}). A save, tag change or
- * delete reloads in place through `paged.refresh`, which keeps the rows shown when the read fails.
+ * The paged prompt list with its position: a new filter starts where `restore` was set (see
+ * `setFilter` in {@link PromptsScreen}). A rename, save, tag change or delete reloads in place
+ * through `paged.refresh`, which keeps the rows shown when the read fails.
  *
  * @param input the filter and the rename counter
  * @returns the paged list, the start and position refs and the row callback
  */
 function usePromptPages({ query, tagNames, renameToken }: PromptPagesInput) {
-  const key = JSON.stringify([query, tagNames, renameToken]);
+  const key = JSON.stringify([query, tagNames]);
   const restore = useRef<ViewRestore>(NO_POSITION);
   const position = useRef<{ viewKey: string; get(): ViewPosition } | null>(null);
-  const lastRename = useRef(renameToken);
   const [rows, setRows] = useState<ShownRows | null>(null);
 
   const fetchPage = useCallback(
@@ -114,13 +114,9 @@ function usePromptPages({ query, tagNames, renameToken }: PromptPagesInput) {
   );
   const [wanted, setWanted] = useState<readonly number[]>([0]);
   const paged = usePagedList<PromptSummary>(key, fetchPage, wanted);
+  useReloadInPlace(renameToken, paged.refresh);
   const total = paged.state.total;
   const viewKey = paged.state.key;
-  if (lastRename.current !== renameToken) {
-    lastRename.current = renameToken;
-    const current = position.current?.viewKey === viewKey ? position.current.get() : null;
-    restore.current = { scrollOffset: current?.scrollOffset ?? 0, index: null, focus: false };
-  }
   const nextWanted = wantedPages(total, rows, viewKey);
   if (nextWanted.join(',') !== wanted.join(',')) setWanted(nextWanted);
 
@@ -227,6 +223,7 @@ export function PromptsScreen({ busy, initialId = null }: Props) {
       <div className="flex min-h-0 flex-1 gap-6">
         <div className="flex min-h-0 w-80 shrink-0 flex-col gap-3">
           <FilterBar
+            busy={isListBusy(pages.paged)}
             resultCount={total === null ? null : promptCountLabel(total)}
             onClear={filtered ? () => setFilter({ query: '', tags: NO_TAG_FILTER }) : null}
           >
@@ -243,7 +240,7 @@ export function PromptsScreen({ busy, initialId = null }: Props) {
               onChange={(names, labels) => setFilter({ tags: { tagNames: names, tagLabels: labels } })}
             />
           </FilterBar>
-          <div className="flex min-h-0 flex-1 flex-col" aria-busy={pages.paged.pending || undefined}>
+          <div className="flex min-h-0 flex-1 flex-col">
             {promptsBody(pages, filtered, editing?.id ?? null, (prompt) => void edit(prompt.id))}
           </div>
         </div>
@@ -299,7 +296,7 @@ function promptsBody(
   if (failedPage !== null) return <ListRetry failed={failedPage} onRetry={paged.retry} />;
   if (total === null) {
     return (
-      <div className="flex flex-col gap-2" aria-busy="true">
+      <div className="flex flex-col gap-2" aria-hidden="true">
         {Array.from({ length: SKELETON_ROWS }, (_, i) => (
           <div key={i} data-skeleton="" className="h-16 animate-pulse rounded-control bg-raised" />
         ))}

@@ -57,6 +57,8 @@ interface Props {
   onOpen(assetId: string): void;
   /** Receives the number of matching files; null while unknown. */
   onTotal(total: number | null): void;
+  /** Receives whether the file list loads in the background. */
+  onBusy(busy: boolean): void;
   /** The gallery's analysis dialogs; the gallery renders them and reports a started run. */
   analysis: AnalysisDialogs;
   /** Where the file view hands its handlers for the gallery's analysis dialogs while it is mounted. */
@@ -329,6 +331,7 @@ function GalleryFileBrowser({ model }: { model: Model }) {
       onDeleteKey={() => void trashSelected(model, files.selection)}
       emptyText="No files"
       onTotal={props.onTotal}
+      onBusy={props.onBusy}
       acrossAssets={{
         assetFilter: galleryAssetFilter(filters, props.query),
         onOpenAsset: (file, index) => {

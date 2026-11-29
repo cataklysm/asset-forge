@@ -572,8 +572,18 @@ it('a reload that shrinks the list below a pending show() shows the last file', 
   const user = userEvent.setup();
   let items = many(130);
   const onView = vi.fn();
-  const gates = new Map([[120, deferred<FileList>()]]);
-  install({ 'files:list': gatedList(() => items, gates) });
+  // Only the first read of page 2 hangs; the reload in place reads it again and gets its answer.
+  const gate = deferred<FileList>();
+  let gated = false;
+  const answer = (request: ListRequest) =>
+    pageOf(items.slice(request.offset, request.offset + request.limit), items.length);
+  install({
+    'files:list': (request) => {
+      if (request.offset !== 120 || gated) return answer(request);
+      gated = true;
+      return gate.promise.then(() => answer(request));
+    },
+  });
   render(<ViewerHarness initialFileId={items[0]!.id} onView={onView} />);
   await screen.findByText('File 0.png');
   show(125);
@@ -583,7 +593,7 @@ it('a reload that shrinks the list below a pending show() shows the last file', 
   expect(onView).toHaveBeenLastCalledWith(items[69]);
   expect(viewerText()).toBe('index 69 total 70');
   // The old answer arrives late and changes nothing.
-  await act(async () => gates.get(120)!.resolve(pageOf([])));
+  await act(async () => gate.resolve(pageOf([])));
   expect(onView).toHaveBeenCalledTimes(1);
 });
 

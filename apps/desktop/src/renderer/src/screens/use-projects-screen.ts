@@ -5,6 +5,7 @@ import type { ProjectTableProps } from '../components/ProjectTable';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../hooks/useDebouncedValue';
 import { onFirstUserInput } from '../hooks/item-focus';
 import { usePagedList, type PagedList } from '../hooks/usePagedList';
+import { useReloadInPlace } from '../hooks/useReloadInPlace';
 import type { ViewPosition, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import { listKey, toProjectQuery, type ProjectFilters, type ProjectListState } from '../list-state';
 import { findLoaded, type PagedState } from '../paged-list';
@@ -83,20 +84,12 @@ function withoutFocus(restore: ViewRestore): ViewRestore {
 /**
  * Where the next mounted table starts; each table reads it once when it mounts. At first it is the kept
  * position, and back from a project its row takes the focus again unless the user put the focus elsewhere
- * first. After a tag rename the reloaded table starts where the displayed one is now.
+ * first. A tag rename refreshes the mounted table in place, so it needs no start.
  *
  * @param state the list state kept across navigation
- * @param renameToken the rename signal of the tags context
- * @param position the source of the position of the mounted table
- * @param viewKey the key of the displayed list
  * @returns the start and its setter
  */
-function useTableRestore(
-  state: ProjectListState,
-  renameToken: number,
-  position: PositionRef,
-  viewKey: string,
-): [ViewRestore, (restore: ViewRestore) => void] {
+function useTableRestore(state: ProjectListState): [ViewRestore, (restore: ViewRestore) => void] {
   const [restore, setRestore] = useState<ViewRestore>(() => ({
     scrollOffset: state.scrollOffset,
     index: state.openedIndex,
@@ -107,20 +100,12 @@ function useTableRestore(
   }));
   // The table mounts only once its first page arrived; an input before that drops the focus already.
   useEffect(() => onFirstUserInput(() => setRestore(withoutFocus)), []);
-  const lastToken = useRef(renameToken);
-  // The reloaded table mounts once its first page arrived, so a commit later is still in time.
-  useLayoutEffect(() => {
-    if (lastToken.current === renameToken) return;
-    lastToken.current = renameToken;
-    const current = position.current?.viewKey === viewKey ? position.current.get() : null;
-    setRestore({ scrollOffset: current?.scrollOffset ?? 0, index: null, focus: false });
-  }, [renameToken, position, viewKey]);
   return [restore, setRestore];
 }
 
 /**
  * The filtered project list with the pages the table shows. Only the text is debounced; status and tags
- * apply at once, and a tag rename reloads the list because it changes which projects match.
+ * apply at once, and a tag rename reads the shown pages again in place because it changes which projects match.
  *
  * @param filters the typed filters
  * @param renameToken the rename signal of the tags context
@@ -130,7 +115,7 @@ function useProjectList(filters: ProjectFilters, renameToken: number) {
   // Trimmed before it enters the key.
   const query = useDebouncedValue(filters.query.trim(), SEARCH_DEBOUNCE_MS);
   const effective: ProjectFilters = { ...filters, query };
-  const key = listKey(effective, String(renameToken));
+  const key = listKey(effective, '');
   const fetchPage = useCallback(
     (offset: number, limit: number) => call('projects:list', { limit, offset, ...toProjectQuery(effective) }),
     // `key` encodes every filter value used above.
@@ -140,6 +125,7 @@ function useProjectList(filters: ProjectFilters, renameToken: number) {
   const [rows, setRows] = useState<ReportedRows | null>(null);
   const [wanted, setWanted] = useState<readonly number[]>([0]);
   const paged = usePagedList<ProjectSummary>(key, fetchPage, wanted);
+  useReloadInPlace(renameToken, paged.refresh);
   // Keyed by the displayed list: while a new search loads, the old table stays mounted where it was.
   const viewKey = paged.state.key;
   const nextWanted = wantedPages(paged.state.total, rows, viewKey);
@@ -227,7 +213,7 @@ export function useProjectsScreen(input: ProjectsScreenInput): ProjectsScreenMod
   const { renameToken } = useTags();
   const position = useRef<{ viewKey: string; get(): ViewPosition } | null>(null);
   const { paged, effective, viewKey, onRows } = useProjectList(input.state.filters, renameToken);
-  const [restore, setRestore] = useTableRestore(input.state, renameToken, position, viewKey);
+  const [restore, setRestore] = useTableRestore(input.state);
   const opened = useRef(false);
   useKeepPositionOnLeave(opened, position, input, viewKey);
   const selected = useSelectedProject(paged.state, input.state.selectedId);

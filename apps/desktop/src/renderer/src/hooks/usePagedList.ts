@@ -10,6 +10,8 @@ export interface PagedList<T> {
   state: PagedState<T>;
   /** True while a new key loads and the previous results are still shown. */
   pending: boolean;
+  /** True while a refresh reads the displayed pages again; they stay shown until their answers arrive. */
+  refreshing: boolean;
   /** Requests a failed page again. */
   retry(page: number): void;
   /** Loads every page up to `count` items; rejects while `pending` and when the list changes or unmounts first. */
@@ -74,5 +76,5 @@ export function usePagedList<T extends { id: string }>(
   const loadThrough = useCallback((count: number) => loader.loadThrough(count), [loader]);
   const patch = useCallback((items: readonly T[]) => loader.patch(items), [loader]);
   const refresh = useCallback(() => loader.refresh(), [loader]);
-  return { state: loader.displayed, pending, retry, loadThrough, patch, refresh };
+  return { state: loader.displayed, pending, refreshing: loader.refreshing, retry, loadThrough, patch, refresh };
 }

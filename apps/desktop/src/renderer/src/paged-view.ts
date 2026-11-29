@@ -1,4 +1,5 @@
 import { pagesForRows } from './gallery';
+import type { PagedList } from './hooks/usePagedList';
 import type { VisibleRows } from './hooks/useVirtualRows';
 import type { PagedState } from './paged-list';
 
@@ -32,6 +33,17 @@ export function failedFirstEntry<T>(state: PagedState<T>): { page: number; messa
     if (entry.status === 'failed') return { page, message: entry.message ?? null };
   }
   return null;
+}
+
+/**
+ * Whether a list loads: other filters while the old results stay, a refresh in place, or the first page behind the
+ * skeleton until it failed. The spinner beside the count shows exactly then.
+ *
+ * @param list the paged list
+ * @returns true while a spinner belongs beside the list
+ */
+export function isListBusy<T>(list: Pick<PagedList<T>, 'state' | 'pending' | 'refreshing'>): boolean {
+  return list.pending || list.refreshing || (list.state.total === null && failedFirstEntry(list.state) === null);
 }
 
 /**

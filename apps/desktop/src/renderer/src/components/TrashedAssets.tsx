@@ -24,6 +24,7 @@ import { CoverImage } from './CoverImage';
 import { Link } from './Link';
 import { ListRetry } from './PageFailure';
 import { PurgeAssetDialog } from './PurgeAssetDialog';
+import { Spinner } from './Spinner';
 
 // The assets in the trash with Restore and Delete permanently.
 
@@ -60,7 +61,7 @@ export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
   // The outcome line of a purge that did not finish belongs to the row of its asset.
   const [rowLine, setRowLine] = useState<{ assetId: string; line: string } | null>(null);
   const types = useLoad(readTypeNames, []);
-  const table = useTrashedTable<TrashedAsset>(`trashed-assets:${reloadToken}`, (offset, limit) =>
+  const table = useTrashedTable<TrashedAsset>('trashed-assets', reloadToken, (offset, limit) =>
     call('assets:listTrashed', { offset, limit }),
   );
   const { list, items, total, failed } = table;
@@ -116,7 +117,12 @@ export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
               <th className="p-2 font-normal">{TRASHED_TYPE_COLUMN}</th>
               <th className="p-2 font-normal">{TRASHED_FILES_COLUMN}</th>
               <th className="p-2 font-normal">{TRASHED_DELETED_COLUMN}</th>
-              <th className="p-2 font-normal">{TRASHED_ACTIONS_COLUMN}</th>
+              <th className="p-2 font-normal">
+                <span className="flex items-center gap-2">
+                  {TRASHED_ACTIONS_COLUMN}
+                  <Spinner busy={table.busy} />
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>

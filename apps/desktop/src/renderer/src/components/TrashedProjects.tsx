@@ -22,6 +22,7 @@ import { runTrashRequest } from '../trash-request';
 import { ALERT, BUTTON_INLINE, MUTED } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ListRetry } from './PageFailure';
+import { Spinner } from './Spinner';
 
 // The projects in the trash with Restore and Delete permanently.
 
@@ -75,7 +76,7 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
   const [purging, setPurging] = useState<TrashedProject | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const table = useTrashedTable<TrashedProject>(`trashed-projects:${reloadToken}`, (offset, limit) =>
+  const table = useTrashedTable<TrashedProject>('trashed-projects', reloadToken, (offset, limit) =>
     call('projects:listTrashed', { offset, limit }),
   );
   const { list, items, total, failed } = table;
@@ -117,7 +118,12 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
               <th className="p-2 font-normal">{TRASHED_PROJECT_STATUS_COLUMN}</th>
               <th className="p-2 font-normal">{TRASHED_PROJECT_ASSETS_COLUMN}</th>
               <th className="p-2 font-normal">{TRASHED_PROJECT_DELETED_COLUMN}</th>
-              <th className="p-2 font-normal">{TRASHED_PROJECT_ACTIONS_COLUMN}</th>
+              <th className="p-2 font-normal">
+                <span className="flex items-center gap-2">
+                  {TRASHED_PROJECT_ACTIONS_COLUMN}
+                  <Spinner busy={table.busy} />
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>

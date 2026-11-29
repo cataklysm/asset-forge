@@ -1,8 +1,7 @@
 import type { FileRecord, FileScope, IpcRequest } from '@assetforge/contracts';
 import type { PagedList } from '../hooks/usePagedList';
-import type { ViewHandle, ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
+import type { ViewRestore, VisibleRows } from '../hooks/useVirtualRows';
 import { PAGE_SIZE, slotAt, type PagedState } from '../paged-list';
-import { focusedIndex } from '../paged-view';
 import { MAX_SELECTION } from '../selection';
 import type { FileBrowserProps } from './FileBrowser';
 
@@ -21,7 +20,7 @@ export interface BrowserLatest {
   /** The mounted view: the displayed list's key and the view kind. */
   viewKey: string;
   paged: PagedList<FileRecord>;
-  /** The list key, which changes with the scope, the filters and the reload token. */
+  /** The list key, which changes with the scope and the filters. */
   key: string;
   listRequest: FileListRequest;
 }
@@ -86,24 +85,6 @@ export function addsTo(scope: FileScope, assetId: string | null, acrossAssets: b
       // Members are added by the training set channels, not by an import into an asset or the inbox.
       return false;
   }
-}
-
-/**
- * Where the view starts again after a reload: at its scroll offset, with the focused item focused again.
- *
- * @param position the handle of the mounted view
- * @param viewKey the current view; a handle of another view counts as no position
- * @param container the browser's element, where the focus is looked for
- * @returns the restore of the remounted view
- */
-export function reloadRestore(
-  position: ViewHandle | null,
-  viewKey: string,
-  container: HTMLElement | null,
-): ViewRestore {
-  const current = position?.viewKey === viewKey ? position.get() : null;
-  const focused = focusedIndex(container);
-  return { scrollOffset: current?.scrollOffset ?? 0, index: focused, focus: focused !== null };
 }
 
 /**
