@@ -22,11 +22,13 @@ import {
   InvalidOperationError,
   isAnalysable,
   listTrashedAssets,
+  mergeAssets,
   NotFoundError,
   purgeAsset,
   relocateFile,
   restoreAsset,
   restoreFiles,
+  retryJob,
   setAssetCover,
   startGeneration,
   startWorkflow,
@@ -304,6 +306,35 @@ describe('jobs running while the asset goes to the trash', () => {
 
     const downloaded = [...t.db.files.records.values()].filter((f) => f.originalName === 'new.png');
     expect(downloaded.map((f) => f.assetId)).toEqual([asset.id]);
+  });
+});
+
+describe('a failed download of a merged-away source', () => {
+  it('is retried into the merge target', async () => {
+    const t = await setup();
+    const { asset: source } = await withAsset(t);
+    const target = await newAsset(t, 'Target');
+    const remote: RemoteFileSource = {
+      async open(url) {
+        return {
+          stream: Readable.from([Buffer.from('downloaded')]),
+          finalUrl: url,
+          contentType: 'image/png',
+          contentLength: null,
+          dispositionName: null,
+        };
+      },
+    };
+    await downloadJob(t, { id: 'dl', url: 'https://a.example/late.png', assetId: source.id });
+    t.db.jobs.rows.find((row) => row.id === 'dl')!.status = 'failed';
+
+    expect(await mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).toMatchObject({ merged: true });
+    await retryJob(t.session, 'dl');
+    const job = (await t.db.jobs.claimNext({ resourceClass: 'io', types: [FILE_DOWNLOAD_JOB], now: now(t) }))!;
+    await createFileDownloadHandler({ session: t.session, remote }).run(job, new AbortController().signal);
+
+    const downloaded = [...t.db.files.records.values()].filter((f) => f.originalName === 'late.png');
+    expect(downloaded.map((f) => f.assetId)).toEqual([target.id]);
   });
 });
 

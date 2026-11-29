@@ -191,7 +191,7 @@ export async function listTrashedAssets(
           name: asset.name,
           typeId: asset.typeId,
           deletedAt: sql<string>`${asset.deletedAt}`,
-          fileCount: sql<number>`(select count(*) from ${file} where ${qualified(file, file.assetId)} = ${outerAssetId})`,
+          fileCount: sql<number>`(select count(*) from ${file} where ${qualified(file, file.assetId)} = ${outerAssetId} and ${qualified(file, file.status)} = 'complete' and ${qualified(file, file.deletedAt)} is null)`,
           chosenCover: asset.coverFileId,
         })
         .from(asset)

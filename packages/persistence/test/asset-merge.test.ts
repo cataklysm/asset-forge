@@ -15,6 +15,7 @@ import {
   rows,
   searchIds,
   tagAsset,
+  TS,
   trashFile,
   uuid,
   type Fixture,
@@ -202,6 +203,24 @@ describe('merge table', () => {
       (rows(fixture, 'select payload from job where id = ?', waitingV2)[0] as { payload: string }).payload,
     ) as Record<string, unknown>;
     expect(payload).toMatchObject({ v: 2, siteProfileId: expect.any(String), target: { role: 'reference' } });
+  });
+
+  test('failed and cancelled downloads of the source are retargeted without a new updated_at, others are untouched', async () => {
+    const failed = addDownloadJob(fixture, SOURCE, 'failed', 1);
+    const cancelled = addDownloadJob(fixture, SOURCE, 'cancelled', 2);
+    const queued = addDownloadJob(fixture, SOURCE, 'queued', 1);
+    const running = addDownloadJob(fixture, SOURCE, 'running', 1);
+    const succeeded = addDownloadJob(fixture, SOURCE, 'succeeded', 1);
+    await merge();
+    for (const id of [failed, cancelled, queued]) expect(jobTarget(fixture, id)).toBe(TARGET);
+    expect(jobTarget(fixture, running)).toBe(SOURCE);
+    expect(jobTarget(fixture, succeeded)).toBe(SOURCE);
+    const updatedAt = (id: string) =>
+      (rows(fixture, 'select updated_at as u from job where id = ?', id)[0] as { u: string }).u;
+    expect(updatedAt(failed)).toBe(TS);
+    expect(updatedAt(cancelled)).toBe(TS);
+    expect(updatedAt(queued)).toBe(NOW);
+    expect(updatedAt(running)).toBe(TS);
   });
 
   test('search rows and the asset row of the source are deleted; the target is reindexed and updated', async () => {

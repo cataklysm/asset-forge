@@ -1,17 +1,22 @@
 import {
+  createAssetOperationTracker,
   findAssetsByName,
   listTrashedAssets,
   mergeAssets,
   purgeAsset,
   restoreAsset,
   trashAsset,
+  trashAssets,
+  type AssetBatchItem,
+  type AssetOperationHooks,
+  type AssetOperationTracker,
   type WorkspaceManager,
   errorLogLine,
-  InvalidOperationError,
   writeLine,
 } from '@assetforge/core';
+import type { AssetBatchResult, AssetOperationProgress } from '@assetforge/contracts';
 import { logPurgeFailure, touchingJobs } from './file-handlers.js';
-import type { IpcHandlers } from './ipc.js';
+import { toIpcError, type IpcHandlers } from './ipc.js';
 import type { JobHost } from './job-host.js';
 import { mainLog } from './main-log.js';
 
@@ -44,27 +49,79 @@ export function createAssetTrashHandlers(
   manager: WorkspaceManager,
   jobs: Pick<JobHost, 'cancel' | 'cancelAll' | 'changed' | 'wake'>,
 ): AssetTrashHandlers {
+  const tracker = createAssetOperationTracker();
   return {
     'assets:trash': (request) =>
       touchingJobs(jobs, () => manager.exclusive((session) => trashAsset(session, jobs, request.assetId))).then(
         () => null,
       ),
-    // Answered by the asset lane; until then the batch refuses.
-    'assets:trashMany': () => Promise.reject(new InvalidOperationError('Not implemented')),
-    // No progress tracker yet: nothing runs and nothing can be cancelled.
-    'assets:operationProgress': async () => null,
-    'assets:cancelOperation': async () => ({ cancelling: false }),
+    // One exclusive run for the whole batch; every asset does what `assets:trash` does.
+    'assets:trashMany': (request) =>
+      touchingJobs(jobs, () => manager.exclusive((session) => trashAssets(session, jobs, request.assetIds))).then(
+        batchResultOf,
+      ),
+    // Both read or mark the running merge or purge without the queue, which that operation holds. Without a
+    // workspace nothing runs, so they answer nothing and false.
+    'assets:operationProgress': async (): Promise<AssetOperationProgress | null> => tracker.current(),
+    'assets:cancelOperation': async () => ({ cancelling: tracker.cancel() }),
     'assets:restore': (request) => manager.exclusive((session) => restoreAsset(session, request.assetId)),
     'assets:purge': (request) =>
       touchingJobs(jobs, () =>
-        manager.exclusive((session) => purgeAsset(session, jobs, request.assetId, logPurgeFailure)),
+        manager.exclusive((session) =>
+          tracked(tracker, 'purge', request.assetId, (hooks) =>
+            purgeAsset(session, jobs, request.assetId, logPurgeFailure, hooks),
+          ),
+        ),
       ),
     'assets:listTrashed': (request) => manager.exclusive((session) => listTrashedAssets(session, request)),
     'assets:merge': (request) =>
-      touchingJobs(jobs, () => manager.exclusive((session) => mergeAssets(session, request, logMergeFailure))),
+      touchingJobs(jobs, () =>
+        manager.exclusive((session) =>
+          tracked(tracker, 'merge', request.sourceId, (hooks) => mergeAssets(session, request, logMergeFailure, hooks)),
+        ),
+      ),
     'assets:findByName': (request) =>
       manager.exclusive((session) => findAssetsByName(session, request.name, request.excludeId)),
   };
+}
+
+/**
+ * The wire form of a batch: each failure as an IPC error beside its asset.
+ *
+ * @param items the outcome of every asset of the batch
+ * @returns the batch result
+ */
+function batchResultOf(items: AssetBatchItem[]): AssetBatchResult {
+  return {
+    items: items.map(({ assetId, error }) => ({
+      assetId,
+      error: error === null ? null : toIpcError(error, 'assets:trashMany'),
+    })),
+  };
+}
+
+/**
+ * Runs a merge or purge under the tracker; the tracker is cleared when the work ends, however it ends, so a cancel
+ * never reaches the next operation.
+ *
+ * @param tracker the tracker of the handlers
+ * @param kind merge or purge
+ * @param assetId the merge source or the purged asset
+ * @param run the work, given the hooks to report to
+ * @returns what the work answered
+ */
+async function tracked<T>(
+  tracker: AssetOperationTracker,
+  kind: AssetOperationProgress['kind'],
+  assetId: string,
+  run: (hooks: AssetOperationHooks) => Promise<T>,
+): Promise<T> {
+  const hooks = tracker.begin(kind, assetId);
+  try {
+    return await run(hooks);
+  } finally {
+    tracker.end();
+  }
 }
 
 /**
