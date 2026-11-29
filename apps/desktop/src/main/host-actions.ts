@@ -1,4 +1,4 @@
-import type { WorkspaceSummary } from '@assetforge/contracts';
+﻿import type { WorkspaceSummary } from '@assetforge/contracts';
 import { InvalidOperationError } from '@assetforge/core';
 
 // What the handlers ask of the host (Electron): its dialogs and the actions only it can perform. Tests fake both.
@@ -14,6 +14,12 @@ export interface Dialogs {
    * @returns its path, or null when cancelled
    */
   pickDirectory(): Promise<string | null>;
+  /**
+   * Lets the user choose the folder of a training set export, starting in the folder used for the last one.
+   *
+   * @returns its path, or null when cancelled
+   */
+  pickExportDirectory(): Promise<string | null>;
   /**
    * Lets the user choose files to import.
    *
@@ -59,6 +65,12 @@ export interface HostActions {
    * @param absolutePath the file to show
    */
   showItemInFolder(absolutePath: string): void;
+  /**
+   * Opens a folder in the system's file manager; rejects when the shell answers an error.
+   *
+   * @param absolutePath the folder to open
+   */
+  openFolder(absolutePath: string): Promise<void>;
   /**
    * Electron shell.openExternal: hands an http(s) address to the system browser; rejects when that fails.
    *

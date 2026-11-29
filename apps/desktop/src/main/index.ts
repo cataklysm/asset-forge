@@ -122,7 +122,8 @@ function start(): void {
   });
 
   const importDirectory = createImportDirectoryMemory(join(app.getPath('userData'), IMPORT_DIRECTORY_FILE));
-  const dialogs = new ElectronDialogs(() => state.mainWindow, importDirectory);
+  const exportDirectory = createImportDirectoryMemory(join(app.getPath('userData'), 'export-directory.json'));
+  const dialogs = new ElectronDialogs(() => state.mainWindow, importDirectory, exportDirectory);
 
   const windowOptions: MainWindowOptions = {
     preloadPath: join(outMainDir, '../preload/index.cjs'),
@@ -163,6 +164,7 @@ function start(): void {
     {
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path),
+      openFolder: (path) => openFolderIn(path),
       openExternal: (url) => shell.openExternal(url),
       workspaceOpened: () => workspaceOpened(parts),
       workspaceClosing: () => services.workspaceClosing(),
@@ -213,6 +215,17 @@ async function workspaceOpened(parts: AppParts): Promise<void> {
   void parts.previews.cleanup().catch((error: unknown) => logError('Cleaning the preview cache failed', error));
   // A channel that was already running when quitting began must not start jobs on a closing database.
   if (parts.state.shutdown === 'running') await parts.services.workspaceOpened();
+}
+
+/**
+ * Opens a folder in the file manager.
+ *
+ * @param absolutePath the folder
+ * @throws Error when the shell answers an error text; the text may carry the path and is not forwarded
+ */
+async function openFolderIn(absolutePath: string): Promise<void> {
+  const failure = await shell.openPath(absolutePath);
+  if (failure !== '') throw new Error('The folder could not be opened');
 }
 
 /**

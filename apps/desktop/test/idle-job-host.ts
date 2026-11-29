@@ -145,6 +145,7 @@ export const noopHost: HostActions = {
   openPath: async () => '',
   showItemInFolder: () => {},
   openExternal: async () => {},
+  openFolder: async () => {},
   workspaceOpened: async () => {},
   workspaceClosing: async () => {},
 };

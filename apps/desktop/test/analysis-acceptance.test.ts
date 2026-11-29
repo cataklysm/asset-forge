@@ -167,6 +167,7 @@ describe('phase 4a acceptance', () => {
       manager,
       {
         pickDirectory: async () => null,
+        pickExportDirectory: async () => null,
         pickFiles: async () => [],
         confirmRemoveWorkspace: async () => 'cancel',
         confirmRemoveWithoutBackup: async () => false,
@@ -176,6 +177,7 @@ describe('phase 4a acceptance', () => {
         openPath: async () => '',
         showItemInFolder: () => {},
         openExternal: async () => {},
+        openFolder: async () => {},
         workspaceOpened: () => (holdScheduler ? Promise.resolve() : jobHost.workspaceOpened()),
         workspaceClosing: () => jobHost.workspaceClosing(),
       },

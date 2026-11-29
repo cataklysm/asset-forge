@@ -142,6 +142,7 @@ export async function createHarness(
     manager,
     {
       pickDirectory: async () => null,
+      pickExportDirectory: async () => null,
       pickFiles: async () => [],
       confirmRemoveWorkspace: async () => 'cancel',
       confirmRemoveWithoutBackup: async () => false,
@@ -151,6 +152,7 @@ export async function createHarness(
       openPath: async () => '',
       showItemInFolder: () => {},
       openExternal: async () => {},
+      openFolder: async () => {},
       workspaceOpened: () => services.workspaceOpened(),
       workspaceClosing: () => services.workspaceClosing(),
       ...o.host,
