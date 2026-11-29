@@ -111,8 +111,7 @@ describe('asset trash IPC', () => {
   });
 });
 
-// enabled at integration (needs lanes A and B)
-describe.skip('asset trash IPC with the asset repository', () => {
+describe('asset trash IPC with the asset repository', () => {
   it('trashes, lists and restores an asset', async () => {
     await openWorkspace();
     const asset = await newAsset('Pump');
