@@ -52,8 +52,12 @@ interface Props {
   busy: boolean;
   /** Queued, running and waiting jobs; shown beside the Jobs entry when above zero. */
   activeJobs: number;
-  /** Files in the trash; shown beside the Trash entry when above zero. */
+  /** Files in the trash; with the assets in the trash shown beside the Trash entry when above zero. */
   trashCount?: number | null;
+  /** Assets in the trash; counted beside the files. */
+  trashAssetCount?: number;
+  /** Projects in the trash; counted beside the files and assets. */
+  trashProjectCount?: number;
   /** Every provider whose queue stopped claiming work; each gets a line in the pause banner. */
   paused?: readonly PausedProvider[];
   /** Resumes one provider's queue (`jobs:resume`); a rejection shows in its line. */
@@ -103,16 +107,25 @@ const RESOLVED = async () => {};
 const IGNORED = () => {};
 
 /**
- * The count shown beside a navigation entry: active jobs for Jobs, trashed files for Trash.
+ * The count shown beside a navigation entry: active jobs for Jobs, trashed files and assets for Trash.
  *
  * @param target the entry
  * @param activeJobs the active jobs
  * @param trashCount the trashed files, or null while unknown
+ * @param trashAssetCount the trashed assets
+ * @param trashProjectCount the trashed projects
  * @returns the count, or null when nothing is shown
  */
-function navCount(target: Section, activeJobs: number, trashCount: number | null): number | null {
+function navCount(
+  target: Section,
+  activeJobs: number,
+  trashCount: number | null,
+  trashAssetCount: number,
+  trashProjectCount: number,
+): number | null {
   if (target === 'jobs' && activeJobs > 0) return activeJobs;
-  if (target === 'trash' && trashCount !== null && trashCount > 0) return trashCount;
+  const trashed = (trashCount ?? 0) + trashAssetCount + trashProjectCount;
+  if (target === 'trash' && trashed > 0) return trashed;
   return null;
 }
 
@@ -122,11 +135,23 @@ function navCount(target: Section, activeJobs: number, trashCount: number | null
  * @param target the entry
  * @param label its visible label
  * @param count its count, or null
+ * @param trashCount the trashed files
+ * @param trashAssetCount the trashed assets, named beside the files in the Trash entry
+ * @param trashProjectCount the trashed projects, named after the assets
  * @returns the name, or undefined to use the visible label
  */
-function navName(target: Section, label: string, count: number | null): string | undefined {
+function navName(
+  target: Section,
+  label: string,
+  count: number | null,
+  trashCount: number | null,
+  trashAssetCount: number,
+  trashProjectCount: number,
+): string | undefined {
   if (count === null) return undefined;
-  return target === 'trash' ? trashNavLabel(count) : activeNavLabel(label, count);
+  return target === 'trash'
+    ? trashNavLabel(trashCount ?? 0, trashAssetCount, trashProjectCount)
+    : activeNavLabel(label, count);
 }
 
 /** The props of `NavLinks`. */
@@ -135,6 +160,8 @@ interface NavLinksProps {
   busy: boolean;
   activeJobs: number;
   trashCount: number | null;
+  trashAssetCount: number;
+  trashProjectCount: number;
   onNavigate(section: Section): void;
 }
 
@@ -144,12 +171,13 @@ interface NavLinksProps {
  * @param props the current section, the busy flag, the counts and the navigation callback
  * @returns the navigation
  */
-function NavLinks({ section, busy, activeJobs, trashCount, onNavigate }: NavLinksProps) {
+function NavLinks(props: NavLinksProps) {
+  const { section, busy, activeJobs, trashCount, trashAssetCount, trashProjectCount, onNavigate } = props;
   return (
     <nav aria-label={MAIN_NAV_LABEL} className={`flex w-[200px] shrink-0 flex-col gap-1 border-r p-3 ${BORDER}`}>
       {NAV.map(({ section: target, label, icon: Icon }) => {
-        const count = navCount(target, activeJobs, trashCount);
-        const name = navName(target, label, count);
+        const count = navCount(target, activeJobs, trashCount, trashAssetCount, trashProjectCount);
+        const name = navName(target, label, count, trashCount, trashAssetCount, trashProjectCount);
         return (
           <a
             key={target}
@@ -254,6 +282,8 @@ export function AppShell({
   busy,
   activeJobs,
   trashCount = null,
+  trashAssetCount = 0,
+  trashProjectCount = 0,
   paused = NOTHING_PAUSED,
   onResume = RESOLVED,
   onMove = IGNORED,
@@ -285,6 +315,8 @@ export function AppShell({
           busy={busy}
           activeJobs={activeJobs}
           trashCount={trashCount}
+          trashAssetCount={trashAssetCount}
+          trashProjectCount={trashProjectCount}
           onNavigate={onNavigate}
         />
 

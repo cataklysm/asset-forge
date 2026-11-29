@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AssetStatusSchema, FileRoleSchema, type AssetDetail, type FileRole } from '@assetforge/contracts';
 import { ApiError, call, describeError } from '../api';
 import { distinct } from '../format';
@@ -14,8 +15,10 @@ import {
 } from '../labels';
 import { roleOptions } from '../role-options';
 import { ALERT, BUTTON, PAGE_TITLE, SELECT } from '../ui';
+import { AssetActions } from './AssetActions';
 import { CommitInput } from './CommitInput';
 import { ImportStatus } from './ImportProgressView';
+import { SameNameHint } from './SameNameHint';
 import { SourceList } from './SourceList';
 import { TagRow } from './TagRow';
 
@@ -81,6 +84,14 @@ interface Props extends ImportControlsProps {
   reported: Reported;
   /** The messages shown below the header. */
   errors: readonly string[];
+  /** The number of files of the asset, for the merge dialog. */
+  fileCount: number;
+  /** Called once the asset is in the trash. */
+  onGone(): void;
+  /** Called with the target once the asset is merged into it. */
+  onMerged(targetId: string): void;
+  /** Opens another asset, such as the one the same-name hint names. */
+  onOpenAsset(id: string): void;
 }
 
 /**
@@ -91,6 +102,8 @@ interface Props extends ImportControlsProps {
  */
 export function AssetHeader(props: Props) {
   const { asset, types, typesError, onRetryTypes, onSave, errors } = props;
+  // The name as typed, for the same-name hint; saving is never blocked by it.
+  const [typedName, setTypedName] = useState(asset.name);
   return (
     <header className="space-y-2">
       <h1 className="sr-only">{asset.name}</h1>
@@ -102,6 +115,7 @@ export function AssetHeader(props: Props) {
           value={asset.name}
           maxLength={200}
           onCommit={(name) => onSave({ name })}
+          onDraft={setTypedName}
         />
         <select
           className={SELECT}
@@ -129,6 +143,9 @@ export function AssetHeader(props: Props) {
         </select>
         <ImportControls {...props} />
       </div>
+      {typedName.trim() !== asset.name.trim() && (
+        <SameNameHint name={typedName} excludeId={props.assetId} onOpen={props.onOpenAsset} />
+      )}
       <AssetFields {...props} />
       {/* Without types the type select is empty: the failed load is named and can be repeated. */}
       {typesError !== null && (
@@ -156,10 +173,10 @@ export function AssetHeader(props: Props) {
  * @param props the import and analysis state and actions
  * @returns the controls
  */
-function ImportControls(props: ImportControlsProps) {
+function ImportControls(props: Props) {
   const { importRole, importing, importProgress } = props;
   return (
-    <div className="ml-auto flex items-center gap-2">
+    <div className="ml-auto flex flex-wrap items-center gap-2">
       <select
         className={SELECT}
         aria-label="Role for imported files"
@@ -180,6 +197,14 @@ function ImportControls(props: ImportControlsProps) {
       </button>
       <ImportStatus state={importProgress} />
       <AnalysisButtons {...props} />
+      <AssetActions
+        assetId={props.assetId}
+        assetName={props.asset.name}
+        fileCount={props.fileCount}
+        disabled={importing}
+        onGone={props.onGone}
+        onMerged={props.onMerged}
+      />
     </div>
   );
 }

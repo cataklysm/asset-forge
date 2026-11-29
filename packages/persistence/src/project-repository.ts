@@ -3,22 +3,16 @@ import type { ProjectQuery, ProjectRepository } from '@assetforge/core';
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { projectPage } from './project-list.js';
+import { toProject } from './project-rows.js';
+import {
+  countTrashedProjects,
+  listTrashedProjectIds,
+  listTrashedProjects,
+  purgeProject,
+  restoreProject,
+  trashProject,
+} from './project-trash-repository.js';
 import { project } from './schema.js';
-
-/**
- * The project of a row.
- *
- * @param row the project row
- * @returns the project
- */
-const toProject = (row: typeof project.$inferSelect): Project => ({
-  id: row.id,
-  name: row.name,
-  description: row.description,
-  status: row.status,
-  createdAt: row.createdAt,
-  updatedAt: row.updatedAt,
-});
 
 /**
  * The project repository over the workspace database.
@@ -32,6 +26,12 @@ export function createProjectRepository(database: BetterSQLite3Database): Projec
     get: (id) => getProject(database, id),
     update: (id, patch) => updateProject(database, id, patch),
     list: (query) => listProjects(database, query),
+    trash: (id, deletedAt) => trashProject(database, id, deletedAt),
+    restore: (id, updatedAt) => restoreProject(database, id, updatedAt),
+    purge: (id) => purgeProject(database, id),
+    listTrashed: (page) => listTrashedProjects(database, page),
+    listTrashedIds: () => listTrashedProjectIds(database),
+    countTrashed: () => countTrashedProjects(database),
   };
 }
 
@@ -52,6 +52,7 @@ async function insertProject(database: BetterSQLite3Database, newProject: Projec
       status: newProject.status,
       createdAt: newProject.createdAt,
       updatedAt: newProject.updatedAt,
+      deletedAt: newProject.deletedAt,
     })
     .run();
 }

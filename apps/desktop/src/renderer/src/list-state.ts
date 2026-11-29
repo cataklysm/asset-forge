@@ -1,5 +1,14 @@
-import type { AssetStatus, FileKind, FileRole, FileScope, IpcRequest, ProjectStatus } from '@assetforge/contracts';
+import type {
+  AssetStatus,
+  AssetSummary,
+  FileKind,
+  FileRole,
+  FileScope,
+  IpcRequest,
+  ProjectStatus,
+} from '@assetforge/contracts';
 import type { CaptionFilterValue } from './labels';
+import type { Selection } from './selection';
 import { renameInLabels, renameInNames, type TagLabels, type TagRename } from './tag-rename';
 
 // The list states the shell keeps across navigation: filters, scroll offsets and selections, their keys and
@@ -45,6 +54,8 @@ export interface AssetListState {
   openedIndex: number | null;
   /** The asset shown in the Selection column. */
   selectedId: string | null;
+  /** The assets selected for a batch; empty while only `selectedId` is set. */
+  selection: Selection<AssetSummary>;
 }
 
 /** '' and [] = all. */

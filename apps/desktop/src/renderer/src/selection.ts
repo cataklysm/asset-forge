@@ -1,24 +1,27 @@
 import type { FileRecord, TagAssignment } from '@assetforge/contracts';
 
-// The multi-select of a file list: click, ctrl and shift selection, refreshing and dropping records, and what a
-// batch can act on.
+// The multi-select of a list: click, ctrl and shift selection, refreshing and dropping records, and what a
+// file batch can act on. The rules are generic over the item; `FileSelection` is the file list's.
 
-/** The batch channels take at most this many file ids. */
+/** The batch channels take at most this many ids. */
 export const MAX_SELECTION = 1000;
 
-/** Selected files by id, in selection order; `anchor` is the index a shift range starts from. */
-export interface FileSelection {
+/** Selected items by id, in selection order; `anchor` is the index a shift range starts from. */
+export interface Selection<T extends { id: string }> {
   /** The selected records by id, in selection order. */
-  readonly selected: ReadonlyMap<string, FileRecord>;
+  readonly selected: ReadonlyMap<string, T>;
   /** The index a shift range starts from; null when there is none. */
   readonly anchor: number | null;
 }
 
+/** Selected files by id, in selection order. */
+export type FileSelection = Selection<FileRecord>;
+
 /** Nothing selected. */
-export const NO_SELECTION: FileSelection = { selected: new Map(), anchor: null };
+export const NO_SELECTION: Selection<never> = { selected: new Map<string, never>(), anchor: null };
 
 /** The item at a list index; null when it is not loaded. */
-export type ItemAt = (index: number) => FileRecord | null;
+export type ItemAt<T = FileRecord> = (index: number) => T | null;
 
 /**
  * A plain click selects only the item, ctrl toggles it, and shift selects the loaded items
@@ -30,12 +33,12 @@ export type ItemAt = (index: number) => FileRecord | null;
  * @param mods the held modifier keys
  * @returns the new selection; the same one for an unloaded item
  */
-export function clickSelect(
-  selection: FileSelection,
+export function clickSelect<T extends { id: string }>(
+  selection: Selection<T>,
   index: number,
-  itemAt: ItemAt,
+  itemAt: ItemAt<T>,
   mods: { ctrl: boolean; shift: boolean },
-): FileSelection {
+): Selection<T> {
   const item = itemAt(index);
   if (item === null) return selection;
   if (mods.shift && selection.anchor !== null) return selectRange(selection.anchor, index, itemAt);
@@ -51,7 +54,11 @@ export function clickSelect(
  * @param itemAt the loaded item at an index
  * @returns the new selection; the same one for an unloaded item
  */
-export function toggleSelect(selection: FileSelection, index: number, itemAt: ItemAt): FileSelection {
+export function toggleSelect<T extends { id: string }>(
+  selection: Selection<T>,
+  index: number,
+  itemAt: ItemAt<T>,
+): Selection<T> {
   const item = itemAt(index);
   if (item === null) return selection;
   const selected = new Map(selection.selected);
@@ -70,9 +77,9 @@ export function toggleSelect(selection: FileSelection, index: number, itemAt: It
  * @param itemAt the loaded item at an index
  * @returns the range as the selection, with the same anchor
  */
-function selectRange(anchor: number, index: number, itemAt: ItemAt): FileSelection {
+function selectRange<T extends { id: string }>(anchor: number, index: number, itemAt: ItemAt<T>): Selection<T> {
   const step = index >= anchor ? 1 : -1;
-  const picked: [number, FileRecord][] = [];
+  const picked: [number, T][] = [];
   for (let i = anchor; picked.length < MAX_SELECTION; i += step) {
     const item = itemAt(i);
     if (item !== null) picked.push([i, item]);
@@ -88,8 +95,8 @@ function selectRange(anchor: number, index: number, itemAt: ItemAt): FileSelecti
  * @param items the loaded items
  * @returns them as the selection, without an anchor
  */
-export function selectAll(items: readonly FileRecord[]): FileSelection {
-  return { selected: new Map(items.slice(0, MAX_SELECTION).map((file) => [file.id, file])), anchor: null };
+export function selectAll<T extends { id: string }>(items: readonly T[]): Selection<T> {
+  return { selected: new Map(items.slice(0, MAX_SELECTION).map((item) => [item.id, item])), anchor: null };
 }
 
 /**
@@ -99,8 +106,11 @@ export function selectAll(items: readonly FileRecord[]): FileSelection {
  * @param records fresh records
  * @returns the new selection; the same one when none of them is selected
  */
-export function refreshSelected(selection: FileSelection, records: readonly FileRecord[]): FileSelection {
-  let selected: Map<string, FileRecord> | null = null;
+export function refreshSelected<T extends { id: string }>(
+  selection: Selection<T>,
+  records: readonly T[],
+): Selection<T> {
+  let selected: Map<string, T> | null = null;
   for (const record of records) {
     if (!selection.selected.has(record.id)) continue;
     selected ??= new Map(selection.selected);
@@ -116,8 +126,8 @@ export function refreshSelected(selection: FileSelection, records: readonly File
  * @param ids the ids to remove
  * @returns the new selection; the same one when none of them is selected
  */
-export function dropSelected(selection: FileSelection, ids: Iterable<string>): FileSelection {
-  let selected: Map<string, FileRecord> | null = null;
+export function dropSelected<T extends { id: string }>(selection: Selection<T>, ids: Iterable<string>): Selection<T> {
+  let selected: Map<string, T> | null = null;
   for (const id of ids) {
     if (!selection.selected.has(id)) continue;
     selected ??= new Map(selection.selected);

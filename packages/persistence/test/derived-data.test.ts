@@ -56,6 +56,7 @@ const asset = (n: number, name: string, patch: Partial<Asset> = {}): Asset => ({
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
   ...patch,
 });
 

@@ -13,6 +13,7 @@ import { Link } from './Link';
 import { Menu, type MenuItem } from './Menu';
 import { TagList } from './TagList';
 import { TagRow } from './TagRow';
+import { isReadOnlyFile } from '../read-only-file';
 
 // The details column of the file detail dialog: facts, role or assign control, tags, caption, addresses,
 // generations, the asset and the More menu.
@@ -70,8 +71,8 @@ export function FileDetailsPanel({
   // goes to the new control instead of the body.
   const roleFocus = useKeptFocus<HTMLDivElement>((area) => firstControlIn(area, focusFallbackRef.current));
   const complete = file.status === 'complete';
-  // A file in the trash: read-only, without a role or assign control.
-  const trashed = file.deletedAt !== null;
+  // A file in the trash or of a trashed asset: read-only, without a role or assign control.
+  const trashed = isReadOnlyFile(file);
   const image = file.kind === 'image';
   const tagsLabel = image ? 'Image tags' : 'File tags';
   return (

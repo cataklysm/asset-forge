@@ -40,6 +40,7 @@ const asset = (n: number, name: string, typeId: string, status: Asset['status'] 
   status,
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
 });
 const project = (n: number, name: string): Project => ({
   id: uuid(n),
@@ -48,6 +49,7 @@ const project = (n: number, name: string): Project => ({
   status: 'active',
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
 });
 
 let dir: string;

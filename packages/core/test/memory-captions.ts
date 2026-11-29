@@ -29,6 +29,8 @@ interface CaptionSources {
   jobs: readonly Job[];
   /** The file ids of a target, as the in-memory analysis target reader resolves them. */
   fileIdsOf: (target: AnalysisTarget) => Promise<string[]>;
+  /** Whether an asset is in the trash. */
+  assetTrashed: (assetId: string) => boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export function connectCaptions(database: InMemoryDatabase): void {
     records: database.files.records,
     jobs: database.jobs.rows,
     fileIdsOf: (target) => analysisTargets.fileIdsOf(target),
+    assetTrashed: (assetId) => database.assets.isTrashed(assetId),
   };
   database.captions.sources = sources;
   database.captionTargets.sources = sources;
@@ -295,7 +298,10 @@ export class InMemoryCaptionTargets implements CaptionTargetReader {
     return ids.map((fileId) => {
       const record = sources.records.get(fileId)!;
       const captionable =
-        record.status === 'complete' && record.deletedAt === null && mimeTypes.includes(record.mimeType);
+        record.status === 'complete' &&
+        record.deletedAt === null &&
+        !(record.assetId !== null && sources.assetTrashed(record.assetId)) &&
+        mimeTypes.includes(record.mimeType);
       return {
         fileId,
         captionable,

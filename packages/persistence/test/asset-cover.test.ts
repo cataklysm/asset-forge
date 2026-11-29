@@ -57,6 +57,7 @@ async function addAsset(n: number, name: string): Promise<Asset> {
     status: 'draft',
     createdAt: T1,
     updatedAt: T1,
+    deletedAt: null,
   };
   await db.assets.insert(a);
   return a;
@@ -136,6 +137,7 @@ describe('asset cover repository', () => {
       status: 'active',
       createdAt: T1,
       updatedAt: T1,
+      deletedAt: null,
     });
     for (const member of [chosen, automatic, none])
       await db.projectAssets.insert({

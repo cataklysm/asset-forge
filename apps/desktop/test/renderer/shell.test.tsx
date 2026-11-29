@@ -29,7 +29,7 @@ import {
   promptDetail,
   type FakeHandlers,
 } from './fake-api';
-import { assetSummary, fileRecord, pageOf, tagOf, trashedRecord } from './fixtures';
+import { assetSummary, fileRecord, nextId, pageOf, tagOf, trashedRecord } from './fixtures';
 import { renameHandlers, renameThroughDialog } from './rename-flow';
 import { readySiteCrawl } from './site-crawl-fixtures';
 
@@ -189,7 +189,7 @@ function workspaceShell(summary: () => JobSummary, onResume: () => void = () => 
     },
     'jobs:waitingByProvider': () => [],
     'assets:list': () => ({ items: [], total: 0 }),
-    'trash:summary': () => ({ count: 0 }),
+    'trash:summary': () => ({ count: 0, assetCount: 0, projectCount: 0 }),
     'assetTypes:list': () => [],
     'projects:list': () => ({ items: [], total: 0 }),
     ...handlers,
@@ -955,7 +955,7 @@ it('navigating to Trash renders the trash screen', async () => {
     () => IDLE,
     () => {},
     {
-      'trash:summary': () => ({ count: 1 }),
+      'trash:summary': () => ({ count: 1, assetCount: 0, projectCount: 0 }),
       'files:list': () => pageOf([trashedRecord({ originalName: 'gone.png' })]),
       'tags:suggest': () => [],
     },
@@ -1004,7 +1004,7 @@ it('deleting a file in the inbox raises the count in the navigation', async () =
     () => IDLE,
     () => {},
     {
-      'trash:summary': () => ({ count }),
+      'trash:summary': () => ({ count, assetCount: 0, projectCount: 0 }),
       'files:list': () => pageOf(inbox),
       'tags:suggest': () => [],
       'files:trashMany': ({ fileIds }) => {
@@ -1146,4 +1146,54 @@ it('choosing Prompts while the prompts screen shows asks nothing and keeps the d
   await user.click(screen.getByRole('link', { name: 'Prompts' }));
   expect(screen.queryByRole('dialog', { name: 'Discard the unsaved changes?' })).toBeNull();
   expect(within(editor).getByDisplayValue('Hero shot')).toBeTruthy();
+});
+
+it('merging an asset opened from the gallery shows the target and leaves no selection on the source', async () => {
+  const user = userEvent.setup();
+  const type = {
+    id: nextId(),
+    key: 'prop',
+    name: 'Prop',
+    sortOrder: 0,
+    builtIn: true,
+    defaultWorkflowTemplateId: null,
+  };
+  const oak = assetSummary({ name: 'Oak tree', typeId: type.id, fileCount: 2 });
+  const pine = assetSummary({ name: 'Pine', typeId: type.id });
+  const detail = (id: string) => {
+    const summary = id === oak.id ? oak : pine;
+    return { ...summary, coverIsChosen: false, sources: [], tags: [] };
+  };
+  let merged = false;
+  workspaceShell(
+    () => IDLE,
+    () => {},
+    {
+      'assets:list': () => pageOf(merged ? [pine] : [oak, pine]),
+      'assetTypes:list': () => [type],
+      'assets:get': (request: { id: string }) => detail(request.id),
+      'assets:merge': () => {
+        merged = true;
+        return { merged: true, moved: 2, failed: 0, cancelled: false };
+      },
+      'assignments:listByAsset': () => [],
+      'relations:list': () => [],
+      'files:list': () => pageOf([]),
+      'workflows:get': () => null,
+      'workflowTemplates:list': () => [],
+      'tags:suggest': () => [],
+      'assets:findByName': () => ({ matches: [] }),
+    },
+  );
+  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
+  await user.dblClick(screen.getByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(await screen.findByRole('button', { name: 'Merge into…' }));
+  const dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('combobox'));
+  await user.click(await screen.findByRole('option', { name: /Pine/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Merge' }));
+  await screen.findByRole('heading', { name: 'Pine' });
+  await user.click(screen.getAllByRole('link', { name: 'Assets' })[0]!);
+  await screen.findByRole('grid', { name: 'Assets' });
+  expect(screen.queryByRole('complementary')?.textContent ?? '').not.toContain('Oak tree');
 });

@@ -46,6 +46,7 @@ const asset = (n: number, name: string, patch: Partial<Asset> = {}): Asset => ({
   status: 'draft',
   createdAt: TS,
   updatedAt: TS,
+  deletedAt: null,
   ...patch,
 });
 
@@ -307,6 +308,7 @@ describe('search queries', () => {
       status: 'active',
       createdAt: TS,
       updatedAt: TS,
+      deletedAt: null,
     });
     const member = async (n: number) =>
       db.projectAssets.insert({

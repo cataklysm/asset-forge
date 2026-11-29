@@ -10,6 +10,7 @@ import { AnalysisPromptsProvider } from '../analysis-prompts-context';
 import { ProviderSettingsProvider } from '../provider-context';
 import { NO_FILTERS, type AssetFilters } from '../list-state';
 import type { View } from '../nav';
+import { dropSelected, NO_SELECTION } from '../selection';
 import { AssetsScreen } from '../screens/AssetsScreen';
 import { AssetScreen } from '../screens/AssetScreen';
 import { InboxScreen } from '../screens/InboxScreen';
@@ -111,6 +112,8 @@ export function JobsAppShell(
     ComponentProps<typeof AppShell>,
     | 'activeJobs'
     | 'trashCount'
+    | 'trashAssetCount'
+    | 'trashProjectCount'
     | 'paused'
     | 'onResume'
     | 'onMove'
@@ -132,6 +135,8 @@ export function JobsAppShell(
         {...props}
         activeJobs={active}
         trashCount={trash.count}
+        trashAssetCount={trash.assetCount ?? 0}
+        trashProjectCount={trash.projectCount ?? 0}
         paused={summary?.paused ?? NOTHING_PAUSED}
         onResume={(providerId) => resumeProvider(providerId, refresh)}
         onMove={(source) => setMoving({ source })}
@@ -262,6 +267,20 @@ function screenFor(
   { shell: state, busy, setBusy, setView, showAssets, visit }: ScreenDependencies,
 ): ReactNode {
   const { shell } = state;
+
+  /**
+   * Takes an asset out of the gallery's kept selection and Selection column.
+   *
+   * @param id the asset that is gone or merged away
+   */
+  function dropAssetSelection(id: string) {
+    const { assetList } = shell;
+    const kept = assetList.selection.selected.has(id) ? dropSelected(assetList.selection, [id]) : assetList.selection;
+    const selectedId = assetList.selectedId === id ? null : assetList.selectedId;
+    if (kept === assetList.selection && selectedId === assetList.selectedId) return;
+    state.setAssetList({ ...assetList, selection: kept, selectedId });
+  }
+
   switch (view.name) {
     case 'assets':
       return (
@@ -270,6 +289,7 @@ function screenFor(
           onStateChange={state.setAssetList}
           files={shell.galleryFiles}
           onFilesChange={state.setGalleryFiles}
+          busy={busy}
           onOpen={(id) => setView({ name: 'asset', id })}
         />
       );
@@ -281,7 +301,15 @@ function screenFor(
           tab={shell.assetTab}
           onTabChange={state.setAssetTab}
           onBack={() => setView({ name: 'assets' })}
+          onMissing={() => {
+            dropAssetSelection(view.id);
+            setView({ name: 'assets' });
+          }}
           onOpenAsset={(id) => setView({ name: 'asset', id })}
+          onMerged={(targetId) => {
+            dropAssetSelection(view.id);
+            setView({ name: 'asset', id: targetId });
+          }}
           onOpenProject={(id) => setView({ name: 'project', id })}
           onBusyChange={setBusy}
         />
@@ -318,6 +346,7 @@ function screenFor(
           onOpen={(id) => setView({ name: 'project', id })}
           onOpenAsset={(id) => setView({ name: 'asset', id })}
           onShowAssets={showAssets}
+          busy={busy}
         />
       );
   }
@@ -346,6 +375,7 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
       scrollOffset: 0,
       openedIndex: null,
       selectedId: null,
+      selection: NO_SELECTION,
     });
     setView({ name: 'assets' });
   }

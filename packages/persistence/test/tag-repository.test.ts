@@ -54,6 +54,7 @@ async function addAsset(n: number): Promise<Asset> {
     status: 'draft',
     createdAt: T1,
     updatedAt: T1,
+    deletedAt: null,
   };
   await db.assets.insert(a);
   return a;

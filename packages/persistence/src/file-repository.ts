@@ -25,6 +25,7 @@ import {
 } from './schema.js';
 import { assetOfFile, reindexAssets } from './search-index.js';
 import { dropUnusedTags } from './tag-links.js';
+import { listFileIdsOfAsset } from './asset-trash-repository.js';
 
 /**
  * The file repository on the workspace database.
@@ -47,6 +48,7 @@ export function createFileRepository(database: BetterSQLite3Database): FileRepos
     list: (query) => listFiles(database, query),
     completeOriginalNames: (assetId) => completeOriginalNames(database, assetId),
     purge: (id, purgedAt) => purge(database, id, purgedAt),
+    listIdsOfAsset: (assetId) => listFileIdsOfAsset(database, assetId),
     listPurgedIds: () => listPurgedIds(database),
     forgetPurge: (id) => forgetPurge(database, id),
     countTrashed: () => countTrashed(database),

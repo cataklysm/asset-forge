@@ -1,4 +1,4 @@
-import { fileCount } from './counts';
+import { assetCount, fileCount, projectCount } from './counts';
 
 /** The trash: its navigation entry, the Delete, Restore and permanent delete actions and their confirmation. */
 export const TRASH_LABEL = 'Trash';
@@ -32,11 +32,15 @@ export function purgeConfirmTitle(count: number): string {
 }
 
 /**
- * The accessible name of the trash navigation entry with its count: 'Trash, 3 files'.
+ * The accessible name of the trash navigation entry with its counts: 'Trash, 3 files' or 'Trash, 3 files, 2 assets'.
  *
  * @param count the number of files in the trash
+ * @param assets the number of assets in the trash
+ * @param projects the number of projects in the trash
  * @returns the accessible name
  */
-export function trashNavLabel(count: number): string {
-  return `${TRASH_LABEL}, ${fileCount(count)}`;
+export function trashNavLabel(count: number, assets = 0, projects = 0): string {
+  const files = count > 0 || (assets === 0 && projects === 0) ? `, ${fileCount(count)}` : '';
+  const assetPart = assets > 0 ? `, ${assetCount(assets)}` : '';
+  return `${TRASH_LABEL}${files}${assetPart}${projects > 0 ? `, ${projectCount(projects)}` : ''}`;
 }

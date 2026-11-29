@@ -7,6 +7,7 @@ import {
   type ProjectSummary,
   type TagAssignment,
   type TagOrigin,
+  type TrashedAsset,
 } from '@assetforge/contracts';
 
 let counter = 0;
@@ -27,6 +28,7 @@ export function assetSummary(p: Partial<AssetSummary> = {}): AssetSummary {
     status: 'draft',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
     projectCount: 0,
     fileCount: 0,
     workflowProgress: null,
@@ -43,6 +45,7 @@ export function fileRecord(p: Partial<FileRecord> = {}): FileRecord {
     storageId: nextId(),
     assetId: null,
     assetName: null,
+    assetTrashed: false,
     role: null,
     originalName: 'file.png',
     relativePath: 'files/file.png',
@@ -112,6 +115,7 @@ export function projectSummary(p: Partial<ProjectSummary> = {}): ProjectSummary 
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,
+    deletedAt: null,
     assetCount: 0,
     imageCount: 0,
     ...p,
@@ -160,4 +164,9 @@ type CaptionPrompt = Extract<AnalysisPrompt, { purpose: 'caption' }>;
 
 export function captionPrompt(p: Partial<Omit<CaptionPrompt, 'purpose'>> = {}): CaptionPrompt {
   return { id: nextId(), purpose: 'caption', name: 'Default', text: BUILT_IN_CAPTION_TEXT, ...p };
+}
+
+/** An asset in the trash as `assets:listTrashed` lists it. */
+export function trashedAsset(p: Partial<TrashedAsset> = {}): TrashedAsset {
+  return { id: nextId(), name: 'Old asset', typeId: nextId(), deletedAt: NOW, fileCount: 0, coverFileId: null, ...p };
 }

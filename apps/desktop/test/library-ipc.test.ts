@@ -796,9 +796,9 @@ describe('library IPC', () => {
     it('trash:summary counts', async () => {
       await openWorkspace();
       const ids = await filesIn(['a.png', 'b.png', 'c.png']);
-      expect(await ok('trash:summary', {})).toEqual({ count: 0 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
       await ok('files:trashMany', { fileIds: ids.slice(0, 2) });
-      expect(await ok('trash:summary', {})).toEqual({ count: 2 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 2, assetCount: 0, projectCount: 0 });
     });
 
     it('trash:empty returns purged and failed', async () => {
@@ -813,14 +813,14 @@ describe('library IPC', () => {
         expect(await ok('trash:empty', {})).toEqual({ purged: 2, failed: 1 });
         // The left file by id and code only: neither the cause's message nor the path reaches the log.
         const [left] = (await ok('files:list', { ...page, scope: { kind: 'trash' } })).items;
-        expect(warn.mock.calls).toEqual([[`Emptying the trash left file ${left!.id}: internal_error`]]);
+        expect(warn.mock.calls).toEqual([[`Purging left file ${left!.id}: internal_error`]]);
       } finally {
         warn.mockRestore();
       }
       expect(exclusive).toHaveBeenCalled();
-      expect(await ok('trash:summary', {})).toEqual({ count: 1 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 1, assetCount: 0, projectCount: 0 });
       expect(await ok('trash:empty', {})).toEqual({ purged: 1, failed: 0 });
-      expect(await ok('trash:summary', {})).toEqual({ count: 0 });
+      expect(await ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0, projectCount: 0 });
     });
 
     it('files:addTag, files:assign and files:unassign answer invalid_operation for a trashed file', async () => {

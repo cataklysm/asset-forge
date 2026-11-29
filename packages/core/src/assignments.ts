@@ -8,20 +8,9 @@ import type {
 import { NotFoundError } from './errors.js';
 import type { Page } from './ports/page.js';
 import type { AssignmentKey } from './ports/project-repositories.js';
-import { requireAsset } from './require-asset.js';
+import { refuseTrashedAsset, requireAsset } from './require-asset.js';
+import { requireProject } from './require-project.js';
 import type { WorkspaceSession } from './session.js';
-
-/**
- * Refuses an unknown project.
- *
- * @param session the open workspace
- * @param id the project
- * @returns resolves when it exists
- * @throws `NotFoundError` otherwise
- */
-async function requireProject(session: WorkspaceSession, id: string): Promise<void> {
-  if ((await session.database.projects.get(id)) === null) throw new NotFoundError(`Project ${id} does not exist`);
-}
 
 /**
  * Assigns an asset to a project with the default project data; an existing assignment is returned unchanged.
@@ -29,7 +18,7 @@ async function requireProject(session: WorkspaceSession, id: string): Promise<vo
  * @param session the open workspace
  * @param key the project and the asset
  * @returns the assignment
- * @throws `NotFoundError` for an unknown project or asset
+ * @throws `NotFoundError` for an unknown project or asset; `InvalidOperationError` for a project or asset in the trash
  */
 export async function assignAsset(session: WorkspaceSession, key: AssignmentKey): Promise<ProjectAssignment> {
   await requireProject(session, key.projectId);
@@ -60,13 +49,16 @@ export async function assignAsset(session: WorkspaceSession, key: AssignmentKey)
  * @param key the project and the asset
  * @param patch the fields to change
  * @returns the changed assignment
- * @throws `NotFoundError` when the asset is not assigned to the project
+ * @throws `NotFoundError` for an unknown project or when the asset is not assigned to it; `InvalidOperationError`
+ *   for a project or an asset in the trash
  */
 export async function updateAssignment(
   session: WorkspaceSession,
   key: AssignmentKey,
   patch: { priority?: AssignmentPriority; intendedUse?: string; approvalStatus?: ApprovalStatus; notes?: string },
 ): Promise<ProjectAssignment> {
+  await requireProject(session, key.projectId);
+  await refuseTrashedAsset(session, key.assetId);
   const now = session.now().toISOString();
   const updated = await session.database.projectAssets.update(key, { ...patch, updatedAt: now });
   if (updated === null) {
@@ -76,13 +68,16 @@ export async function updateAssignment(
 }
 
 /**
- * Removes an assignment; the asset and its files stay. A missing assignment is no error.
+ * Removes an assignment; the asset and its files stay. A missing assignment is no error; a project or an
+ * asset in the trash refuses (`InvalidOperationError`), so a restore brings back every assignment.
  *
  * @param session the open workspace
  * @param key the project and the asset
  * @returns resolves once it is gone
  */
 export async function removeAssignment(session: WorkspaceSession, key: AssignmentKey): Promise<void> {
+  await requireProject(session, key.projectId);
+  await refuseTrashedAsset(session, key.assetId);
   await session.database.projectAssets.remove(key);
 }
 
@@ -106,7 +101,7 @@ export async function listAssignmentsOfAsset(session: WorkspaceSession, assetId:
  * @param projectId the project
  * @param page the page
  * @returns the members
- * @throws `NotFoundError` for an unknown project
+ * @throws `NotFoundError` for an unknown project; `InvalidOperationError` for one in the trash
  */
 export async function listMembersOfProject(
   session: WorkspaceSession,

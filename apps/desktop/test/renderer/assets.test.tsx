@@ -14,6 +14,7 @@ import { ProviderSettingsProvider } from '../../src/renderer/src/provider-contex
 import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts-context';
 import { NO_GALLERY_FILES } from '../../src/renderer/src/gallery-file-view';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
+import { NO_SELECTION } from '../../src/renderer/src/selection';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { deferred, fakeError, fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
 import { assetSummary, nextId, pageOf, projectSummary, tagOf } from './fixtures';
@@ -32,7 +33,13 @@ const TYPE: AssetType = {
   defaultWorkflowTemplateId: null,
 };
 
-const INITIAL: AssetListState = { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null };
+const INITIAL: AssetListState = {
+  filters: NO_FILTERS,
+  scrollOffset: 0,
+  openedIndex: null,
+  selectedId: null,
+  selection: NO_SELECTION,
+};
 
 type ListRequest = IpcRequest<'assets:list'>;
 
@@ -66,6 +73,7 @@ function assignment(assetId: string, projectName: string): AssetAssignment {
       status: project.status,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
+      deletedAt: null,
     },
   };
 }
@@ -439,6 +447,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
     scrollOffset: 4400,
     openedIndex: null,
     selectedId: items[2]!.id,
+    selection: { selected: new Map([[items[2]!.id, items[2]!]]), anchor: 2 },
   });
 
   api.calls.length = 0;
@@ -864,6 +873,7 @@ it('a project filter naming a deleted project shows a fallback name and stays re
   render(<Harness initial={{ ...INITIAL, filters: { ...NO_FILTERS, projectId: 'gone' } }} />);
   const remove = await screen.findByRole('button', { name: 'Remove project Deleted project' });
   expect(screen.getByText('Deleted project')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
   await userEvent.setup().click(remove);
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0 }));
   expect(screen.getByRole('combobox', { name: 'Project' })).toBeTruthy();
@@ -937,4 +947,46 @@ it('Caption in the Selection column opens the caption start dialog for the selec
   await screen.findByRole('dialog', { name: 'Caption' });
   await waitFor(() => expect(captionPreviewOf(api)).toBeDefined());
   expect(captionPreviewOf(api)).toMatchObject({ target: { kind: 'asset', assetId: oak.id } });
+});
+
+it('merging the selected asset from the Selection column drops the selection and opens the target', async () => {
+  const user = userEvent.setup();
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id, fileCount: 2 });
+  const pine = assetSummary({ name: 'Pine', typeId: TYPE.id });
+  const onOpen = vi.fn();
+  const states: AssetListState[] = [];
+  install({
+    'assets:list': listOf([oak, pine]),
+    'assets:merge': () => ({ merged: true, moved: 2, failed: 0, cancelled: false }),
+  });
+  render(<Harness onOpen={onOpen} onState={(next) => states.push(next)} />);
+  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(within(selectionColumn()).getByRole('button', { name: 'Merge into…' }));
+  const dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('combobox'));
+  await user.click(await screen.findByRole('option', { name: /Pine/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith(pine.id));
+  expect(states.at(-1)?.selectedId).toBeNull();
+  expect(within(selectionColumn()).queryByText('Oak tree')).toBeNull();
+});
+
+it('a failed delete from the Selection column shows its message on a row of its own and keeps the selection', async () => {
+  const user = userEvent.setup();
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
+  install({
+    'assets:list': listOf([oak]),
+    'assets:trash': () => {
+      throw fakeError('invalid_operation', 'The asset is in the trash');
+    },
+  });
+  render(<Harness />);
+  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(within(selectionColumn()).getByRole('button', { name: 'Delete' }));
+  const alert = await within(selectionColumn()).findByRole('alert');
+  expect(alert.textContent).toBe('The asset is in the trash');
+  // The buttons sit in a wrapping row, so `basis-full` puts the line below them.
+  expect(alert.className).toContain('basis-full');
+  expect(alert.parentElement?.className).toContain('flex-wrap');
+  expect(within(selectionColumn()).getByText('Oak tree')).toBeTruthy();
 });

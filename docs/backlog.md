@@ -26,7 +26,6 @@ Asked for by the owner on 2026-11-26; none is designed or scheduled yet. Each ne
 - Preview requests are not cancelled when a tile scrolls away; that needs a cancel signal from the renderer.
 - The session failure memory of the preview service also remembers worker timeouts and crashes (the pool reports every failure as the same `none`/`null`); it now keeps at most `MAX_REMEMBERED_FAILURES` (10 000) keys per memory, the oldest forgotten first.
 - The derived-data rebuild still runs on the main process while a workspace opens (about 1.7 s at 10 000 assets); it yields to the event loop between batches of 500, but each batch blocks it. The step also runs on every new workspace.
-- `asset_search_map` rowids: once assets can be deleted, the FTS row and the map row must be deleted together; otherwise rowid reuse attaches a stale index row to a new asset.
 - `files:assignMany` holds the exclusive workspace queue for the whole batch.
 
 ## IPC and security
@@ -89,7 +88,6 @@ Found during the build:
 
 Deferred by design:
 
-- The asset gallery has no multi-select; several assets are analysed through "Analyse all" over the gallery filter.
 - Image2Prompt runs outside the scheduler, so it can overlap one running analysis on the same GPU (Ollama queues the requests).
 - The pause of the analysis queue is not persisted; a restart starts unpaused.
 - A file has one AI tag set, not one per model, and there is no proposal history.
@@ -109,7 +107,6 @@ Provider settings (`apps/desktop/src/main/provider-store.ts`):
 
 Deferred by design:
 
-- Assets and projects cannot be deleted.
 - The trash is in the app only, not the operating system's recycle bin.
 
 Found during the build — core and persistence:
@@ -356,6 +353,46 @@ Not covered by any automated check; the owner checks these by hand:
 - Type, status, project, search and tags narrow the file list as expected, and the `Caption` and `Proposals` filters appear only in this view.
 - `Analyse all` and `Caption all` over the file view count and queue exactly the listed files.
 - The look of the asset link on a tile.
+
+## Asset trash and merge
+
+Deferred by design:
+
+- A merge cannot be undone, merges exactly two live assets and never a trashed one.
+- The stale gallery selection of an asset merged away from the asset screen is cleared, but no renderer test can show it: the focus returns to the opened place and selects what is there, and the merged asset is never served again.
+
+Not covered by any automated check; the owner checks these by hand:
+
+- Trash and restore of a large asset whose files are on the NAS, with the share reachable and with it unreachable.
+- A merge while the share drops mid-way: the files moved so far stay in the target, the rest in the source, and running the merge again finishes it.
+- A permanent delete of an asset while a generation of one of its files runs: that file is refused and stays, and a later purge finishes.
+
+## Project trash and follow-ups
+
+Deferred by design:
+
+- `trash:empty` shows no progress and cannot be cancelled; moving assets or projects to the trash has none either.
+- The gallery selection offers `Delete` only (no batch analyse, caption, assign or merge).
+- A single file of a trashed asset cannot be restored or deleted from the trash view; the view is read-only.
+- No unique project name, no same-name hint for projects, no project tags or cover.
+- The trash is never emptied automatically.
+
+Known gaps:
+
+- `isGoneError` in `trash-request.ts` treats every `invalid_operation` as gone, so a future other refusal of `projects:trash` would look like a success.
+- A failed restore in `TrashedAssetView` does not re-check whether the asset is still in the trash.
+- A mouse released outside the window leaves the pointer flag of the gallery selection set until the next click.
+- The scope `trashedAsset` has no status filter, while `TrashedAsset.fileCount` counts complete files only, so the two numbers differ when pending or failed files carry the asset.
+- A `ProjectScreen` or details view of a project that was trashed elsewhere leaves without an error; nothing tells the user why.
+- Delete-with-menu-open in the gallery has no own test (the key handler only acts when the event target is the item itself).
+- No test covers select-all in the gallery while a page is pending (the retrigger cannot be forced reliably in jsdom); the file lists have the same gap.
+- `findTrashedAsset` pages through `assets:listTrashed` because there is no get-by-id channel.
+
+Not covered by any automated check; the owner checks these by hand:
+
+- Cancel a merge of a large asset on the NAS halfway, look at both assets, run it again.
+- Cancel a permanent delete halfway, then restore the asset: the remaining files are there.
+- Trash and restore a project with assignments that carry notes and approvals.
 
 ## Found while clearing the backlog (2026-11-28)
 

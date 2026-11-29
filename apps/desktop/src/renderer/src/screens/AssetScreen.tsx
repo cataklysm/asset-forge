@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AssetDetail, FileRole, FileTarget } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
-import { call, describeError } from '../api';
+import { ApiError, call, describeError } from '../api';
 import { attempt } from '../attempt';
 import { runExclusive } from '../exclusive';
 import { useAnalysisDialogs } from '../components/AnalysisDialogs';
@@ -46,8 +46,12 @@ interface Props {
   onTabChange(tab: AssetTab): void;
   /** Back to the asset gallery. */
   onBack(): void;
+  /** Called when the asset no longer exists (it is in the trash or gone), so the shell drops its selection. */
+  onMissing?(): void;
   /** Opens another asset (a relation). */
   onOpenAsset(id: string): void;
+  /** Called after this asset was merged into the target, so the shell drops its selection; else `onOpenAsset`. */
+  onMerged?(targetId: string): void;
   /** Opens a project (an assignment). */
   onOpenProject(id: string): void;
   /** True while an import runs; the shell blocks navigation meanwhile. */
@@ -123,6 +127,19 @@ interface AssetRead {
 }
 
 /**
+ * Remembers an asset that answered not found and passes the failure on.
+ *
+ * @param caught the failure of the read
+ * @param id the asset that was read
+ * @param remember receives the id when the failure is `not_found`
+ * @throws the failure
+ */
+function noteMissing(caught: unknown, id: string, remember: (id: string) => void): never {
+  if (caught instanceof ApiError && caught.code === 'not_found') remember(id);
+  throw caught;
+}
+
+/**
  * Reads the asset and notes how many mutations had answered when the read started.
  *
  * @param id the asset's id
@@ -140,7 +157,17 @@ async function readAsset(id: string, mutations: { readonly current: number }): P
  * @param props the asset id, the open tab and the shell's callbacks
  * @returns the screen
  */
-export function AssetScreen({ id, tab, onTabChange, onBack, onOpenAsset, onOpenProject, onBusyChange }: Props) {
+export function AssetScreen({
+  id,
+  tab,
+  onTabChange,
+  onBack,
+  onMissing,
+  onOpenAsset,
+  onMerged,
+  onOpenProject,
+  onBusyChange,
+}: Props) {
   const [error, setError] = useState<string | null>(null);
   const [importRole, setImportRole] = useState<FileRole>('reference');
   const [importing, setImporting] = useState(false);
@@ -169,7 +196,17 @@ export function AssetScreen({ id, tab, onTabChange, onBack, onOpenAsset, onOpenP
 
   // Counts the mutations whose answer replaced the asset; a read started before the last of them is older.
   const mutations = useRef(0);
-  const loaded = useLoad(() => readAsset(id, mutations), [id, renameToken]);
+  // The id that answered not found: the asset is in the trash or gone, and the shell drops what names it.
+  const [missingId, setMissingId] = useState<string | null>(null);
+  const loaded = useLoad(
+    () => readAsset(id, mutations).catch((caught: unknown) => noteMissing(caught, id, setMissingId)),
+    [id, renameToken],
+  );
+  useEffect(() => {
+    if (missingId === id) onMissing?.();
+    // Reports once per asset that answered not found.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingId, id]);
   const types = useLoad(() => call('assetTypes:list', {}), []);
   const assignments = useLoad(() => call('assignments:listByAsset', { assetId: id }), [id]);
   const relations = useLoad(() => call('relations:list', { assetId: id }), [id]);
@@ -305,6 +342,10 @@ export function AssetScreen({ id, tab, onTabChange, onBack, onOpenAsset, onOpenP
         onAssetChange={changeAsset}
         reported={reported}
         errors={headerErrors}
+        fileCount={fileCount.count ?? 0}
+        onGone={onMissing ?? onBack}
+        onMerged={onMerged ?? onOpenAsset}
+        onOpenAsset={onOpenAsset}
         importRole={importRole}
         onImportRoleChange={setImportRole}
         importing={importing}

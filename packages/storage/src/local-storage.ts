@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -206,6 +206,28 @@ export class LocalFileSystemStorage implements Storage {
   }
 
   /**
+   * Removes a directory tree that holds no file. Any entry that is not a directory (a file, a link, a junction)
+   * keeps the whole tree; a missing directory is no failure. Links are never followed.
+   *
+   * @param relativePath the workspace path of the directory; the root is refused
+   * @returns resolves once the tree is gone or kept
+   */
+  removeEmptyDirectory(relativePath: string): Promise<void> {
+    return this.guarded(relativePath, () => this.removeEmptyTree(relativePath));
+  }
+
+  /**
+   * Removes the directory tree when it holds no file; the body of `removeEmptyDirectory` behind the gate.
+   *
+   * @param relativePath the workspace path of the directory
+   * @returns resolves once the tree is gone or kept
+   */
+  private async removeEmptyTree(relativePath: string): Promise<void> {
+    const directories = await emptyDirectoryTree(await this.resolve(relativePath));
+    if (directories !== null) await removeEmptyDirectories(directories);
+  }
+
+  /**
    * The names in a directory.
    *
    * @param relativeDirectory the workspace path; the root is accepted
@@ -388,6 +410,32 @@ async function renameCreatingParent(sourcePath: string, targetPath: string): Pro
     await removeEmptyDirectories(created);
     throw error;
   }
+}
+
+/**
+ * The directories of a tree that holds nothing but directories.
+ *
+ * @param directory an absolute path
+ * @returns the directories, the deepest first; empty for a missing directory; null when the tree holds anything
+ *   that is not a directory
+ */
+async function emptyDirectoryTree(directory: string): Promise<string[] | null> {
+  let entries: Dirent[];
+  try {
+    entries = await fs.readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (isNotFound(error)) return [];
+    throw error;
+  }
+  const directories: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) return null;
+    const below = await emptyDirectoryTree(path.join(directory, entry.name));
+    if (below === null) return null;
+    directories.push(...below);
+  }
+  directories.push(directory);
+  return directories;
 }
 
 /**

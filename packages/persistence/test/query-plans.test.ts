@@ -173,6 +173,63 @@ describe('query plans', () => {
     expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
   });
 
+  test('the files of a trashed asset walk the same index in the same order and read the trash mark once', async () => {
+    const statements = await ranSelects(() =>
+      db.files.list({ scope: { kind: 'trashedAsset', assetId: uuid(20) }, offset: 0, limit: 100 }),
+    );
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    expect(lines.some((line) => line.includes('file_asset_id_imported_at_id_idx'))).toBe(true);
+    expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
+    expect(lines.some((line) => /^SEARCH asset USING (COVERING )?INDEX asset_deleted_at_idx/.test(line))).toBe(true);
+    expect(lines.filter((line) => /^SCAN asset/.test(line))).toEqual([]);
+  });
+
+  test('the file lists read the trashed assets once through asset_deleted_at_idx', async () => {
+    const scopes = [{ kind: 'all' }, { kind: 'inbox' }, { kind: 'asset', assetId: uuid(20) }] as const;
+    for (const scope of scopes) {
+      const statements = await ranSelects(() => db.files.list({ scope, offset: 0, limit: 100 }));
+      const page = statements.find((statement) => /order by/i.test(statement.source));
+      expect(page).toBeDefined();
+      expect(page!.source).toMatch(/"asset"\."deleted_at" is not null/);
+      const lines = planOf(page!);
+      expect(lines.some((line) => /^SEARCH asset USING (COVERING )?INDEX asset_deleted_at_idx/.test(line))).toBe(true);
+      expect(lines.filter((line) => /^SCAN asset\b/.test(line))).toEqual([]);
+      // The inbox and the asset scope keep walking their index in its order; the whole list keeps the one sort of
+      // the id tie-break it had before (file_imported_at_idx holds no id).
+      if (scope.kind === 'all') {
+        expect(lines.some((line) => line.includes('file_imported_at_idx'))).toBe(true);
+        expect(lines.filter((line) => line.includes('TEMP B-TREE'))).toEqual([
+          'USE TEMP B-TREE FOR LAST TERM OF ORDER BY',
+        ]);
+      } else {
+        expect(lines.some((line) => line.includes('file_asset_id_imported_at_id_idx'))).toBe(true);
+        expect(lines.some((line) => line.includes('TEMP B-TREE'))).toBe(false);
+      }
+    }
+  });
+
+  test('the trashed project list and its count read project through project_deleted_at_idx', async () => {
+    const statements = await ranSelects(() => db.projects.listTrashed({ offset: 0, limit: 50 }));
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    expect(lines.some((line) => /^SEARCH project USING (COVERING )?INDEX project_deleted_at_idx/.test(line))).toBe(
+      true,
+    );
+    expect(lines.filter((line) => /^SCAN project/.test(line))).toEqual([]);
+  });
+
+  test('the gallery page checks the trash mark on the walked rows without leaving its index', async () => {
+    const statements = await ranSelects(() => db.assets.list({ offset: 0, limit: 50 }));
+    const page = statements.find((statement) => /order by lower\(/i.test(statement.source));
+    expect(page!.source).toMatch(/\+"asset"\."deleted_at" is null/);
+    const lines = planOf(page!);
+    expect(lines.filter((line) => line.includes('asset_deleted_at_idx'))).toEqual([]);
+    expect(lines.some((line) => line.includes('asset_name_lower_id_idx'))).toBe(true);
+  });
+
   test('the asset filter of the file list reads the matching assets once and the tags by key', async () => {
     for (const name of ['metal', 'sharp']) {
       handle

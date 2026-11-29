@@ -2,6 +2,7 @@ import type { FileRecord } from '@assetforge/contracts';
 import { analysable } from './analysis';
 import { call, describeError } from './api';
 import type { MenuItem } from './components/Menu';
+import { isReadOnlyFile } from './read-only-file';
 import type { StudioState } from './studio-session';
 import {
   ANALYSE_LABEL,
@@ -33,7 +34,7 @@ import {
  * @returns true when the file has a proposal and is not in the trash
  */
 export function showsProposal(file: FileRecord): boolean {
-  return file.hasProposal && file.deletedAt === null;
+  return file.hasProposal && !isReadOnlyFile(file);
 }
 
 /**
@@ -43,7 +44,7 @@ export function showsProposal(file: FileRecord): boolean {
  * @returns true when the file has a caption proposal and is not in the trash
  */
 export function showsCaptionProposal(file: FileRecord): boolean {
-  return file.hasCaptionProposal && file.deletedAt === null;
+  return file.hasCaptionProposal && !isReadOnlyFile(file);
 }
 
 /** What the host of a file menu offers. */
@@ -191,6 +192,8 @@ export function fileMenuItems(file: FileRecord, context: FileActionContext): Men
     call(channel, { fileId: file.id }).catch((error: unknown) => context.onError?.(describeError(error)));
   };
   const items: MenuItem[] = context.onDetails === undefined ? [] : [{ label: 'Details', onSelect: context.onDetails }];
+  // A file of a trashed asset can only be looked at; the asset is restored or deleted as a whole.
+  if (file.assetTrashed && file.deletedAt === null) return items;
   if (file.deletedAt !== null) {
     if (context.onRestore !== undefined)
       items.push({ label: RESTORE_LABEL, title: RESTORE_TITLE, onSelect: context.onRestore });

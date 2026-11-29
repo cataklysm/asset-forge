@@ -83,6 +83,7 @@ describe('workspace database', () => {
       ...pending(1),
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       sizeBytes: null,
       sha256: null,

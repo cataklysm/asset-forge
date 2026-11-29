@@ -4,6 +4,8 @@ import { call } from '../api';
 import { useLoad } from '../hooks/useLoad';
 import { MATCHING_LIMIT, useMatchingAssets, type Matching } from '../hooks/useMatchingAssets';
 import {
+  DELETE_LABEL,
+  DELETE_PROJECT_TITLE,
   label,
   LOADING_LABEL,
   MATCHING_CONTENT_LABEL,
@@ -34,6 +36,12 @@ interface Props {
   onOpenAsset(id: string): void;
   /** Shows every matching asset in the gallery. */
   onShowAll(): void;
+  /** Moves the selected project to the trash; absent where the project cannot be deleted. */
+  onDelete?(): void;
+  /** The message of a failed delete, or null. */
+  deleteError?: string | null;
+  /** Whether Delete is off (an import runs or the delete is under way). */
+  deleteDisabled?: boolean;
 }
 
 /**
@@ -42,7 +50,15 @@ interface Props {
  * @param props the project, the tag filter and the callbacks
  * @returns the details column
  */
-export function ProjectDetails({ project, tagNames, onOpenAsset, onShowAll }: Props) {
+export function ProjectDetails({
+  project,
+  tagNames,
+  onOpenAsset,
+  onShowAll,
+  onDelete,
+  deleteError = null,
+  deleteDisabled = false,
+}: Props) {
   const types = useLoad(() => call('assetTypes:list', {}), []);
   const typeName = (id: string) => (types.data ?? []).find((type) => type.id === id)?.name ?? '–';
   const { requestKey, current } = useMatchingAssets(project?.id ?? null, tagNames);
@@ -58,6 +74,24 @@ export function ProjectDetails({ project, tagNames, onOpenAsset, onShowAll }: Pr
       {project !== null && (
         <>
           <p className="text-[17px] font-semibold break-words">{project.name}</p>
+          {onDelete !== undefined && (
+            <div>
+              <button
+                type="button"
+                className={BUTTON}
+                title={DELETE_PROJECT_TITLE}
+                disabled={deleteDisabled}
+                onClick={onDelete}
+              >
+                {DELETE_LABEL}
+              </button>
+            </div>
+          )}
+          {deleteError !== null && (
+            <p role="alert" className={`text-sm ${ALERT}`}>
+              {deleteError}
+            </p>
+          )}
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <Field name={PROJECT_DETAILS_STATUS}>{label(project.status)}</Field>
             <Field name={PROJECT_DETAILS_ASSETS}>{project.assetCount}</Field>

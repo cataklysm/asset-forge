@@ -40,6 +40,8 @@ export const asset = sqliteTable(
     coverFileId: text('cover_file_id').references((): AnySQLiteColumn => file.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    /** When the asset went to the trash; null for a live asset. */
+    deletedAt: text('deleted_at'),
   },
   (table) => [
     index('asset_type_id_idx').on(table.typeId),
@@ -48,6 +50,8 @@ export const asset = sqliteTable(
     index('asset_name_lower_id_idx').on(sql`lower(${table.name})`, table.id),
     // Purging or trashing a file clears the cover that chose it.
     index('asset_cover_file_id_idx').on(table.coverFileId),
+    // The trash listing (migration 0023).
+    index('asset_deleted_at_idx').on(table.deletedAt),
     check('asset_status_check', oneOf(table.status, ASSET_STATUSES)),
   ],
 );

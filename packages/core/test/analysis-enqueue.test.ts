@@ -6,10 +6,22 @@ import {
   enqueueAnalysis,
   InvalidOperationError,
   previewAnalysis,
+  trashAsset,
+  createAsset,
+  type JobControl,
   type NewJob,
 } from '../src/index.js';
 import { PROVIDER, setup, T0, UNKNOWN_ID, type Setup } from './analysis-setup.js';
 import { trashForTest } from './fakes.js';
+
+/** A job control that cancels nothing. */
+const IDLE_CONTROL: JobControl = {
+  wake() {},
+  async cancel() {},
+  async cancelAll() {
+    return 0;
+  },
+};
 
 const MODEL = 'llava:13b';
 
@@ -378,5 +390,44 @@ describe('trashed files', () => {
         })
       ).analysable,
     ).toBe(0);
+  });
+});
+
+describe('the file scope of a trashed asset', () => {
+  it('enqueues nothing and counts the files as not analysable', async () => {
+    const c = await setup();
+    const types = await c.db.assetTypes.list();
+    const asset = await createAsset(c.session, { name: 'Pump', typeId: types[0]!.id });
+    c.seedFile({ assetId: asset.id, role: 'reference' });
+    await trashAsset(c.session, IDLE_CONTROL, asset.id);
+    const target: AnalysisTarget = {
+      kind: 'fileFilter',
+      filter: { scope: { kind: 'trashedAsset', assetId: asset.id } },
+    };
+
+    const result = await enqueueAnalysis(c.session, request(target));
+
+    expect(result.enqueued).toBe(0);
+    expect(c.db.jobs.rows).toEqual([]);
+    const preview = await previewAnalysis(c.session, { target, model: MODEL, provider: PROVIDER, entry: ENTRY });
+    expect(preview.analysable).toBe(0);
+  });
+});
+
+describe('an asset target in the trash', () => {
+  it('is refused by the preview and the enqueue, while an unknown asset still counts nothing', async () => {
+    const c = await setup();
+    const types = await c.db.assetTypes.list();
+    const asset = await createAsset(c.session, { name: 'Pump', typeId: types[0]!.id });
+    await trashAsset(c.session, IDLE_CONTROL, asset.id);
+    const trashed: AnalysisTarget = { kind: 'asset', assetId: asset.id };
+    const preview = { target: trashed, model: MODEL, provider: PROVIDER, entry: ENTRY };
+
+    await expect(previewAnalysis(c.session, preview)).rejects.toThrow('The asset is in the trash');
+    await expect(enqueueAnalysis(c.session, request(trashed))).rejects.toBeInstanceOf(InvalidOperationError);
+
+    const unknown: AnalysisTarget = { kind: 'asset', assetId: UNKNOWN_ID };
+    expect((await enqueueAnalysis(c.session, request(unknown))).enqueued).toBe(0);
+    await expect(previewAnalysis(c.session, { ...preview, target: unknown })).resolves.toBeDefined();
   });
 });

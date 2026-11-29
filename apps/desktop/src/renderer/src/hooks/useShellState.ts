@@ -11,6 +11,7 @@ import {
   type ProjectListState,
   type TrashListState,
 } from '../list-state';
+import { NO_SELECTION } from '../selection';
 import { renameInSelection, type TagRename } from '../tag-rename';
 
 /** The member page of the project screen shown last. */
@@ -35,7 +36,7 @@ export interface ShellState {
 
 /** The state of a newly opened workspace. */
 const INITIAL_SHELL: ShellState = {
-  assetList: { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null },
+  assetList: { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null, selection: NO_SELECTION },
   galleryFiles: NO_GALLERY_FILES,
   projectList: { filters: NO_PROJECT_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null },
   inboxList: { filters: NO_FILE_FILTERS, scrollOffset: 0 },

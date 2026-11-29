@@ -51,6 +51,7 @@ beforeEach(async () => {
     status: 'active',
     createdAt: TS,
     updatedAt: TS,
+    deletedAt: null,
   });
   await db.projectAssets.insert({
     projectId: PROJECT,
@@ -79,7 +80,7 @@ afterEach(async () => {
  * @returns the row
  */
 function assetRow(id: string, name: string, typeId: string, status: Asset['status']): Asset {
-  return { id, name, typeId, description: '', status, createdAt: TS, updatedAt: TS };
+  return { id, name, typeId, description: '', status, createdAt: TS, updatedAt: TS, deletedAt: null };
 }
 
 /** Where a test file goes and what state it ends in. */
@@ -163,6 +164,17 @@ describe('the asset filter of the file list', () => {
     await expect(names({ asset: { status: 'completed' } })).resolves.toEqual(['boss.png']);
     await expect(names({ asset: { projectId: PROJECT } })).resolves.toEqual(['blade.png']);
     await expect(names({ asset: { projectId: PROJECT, status: 'completed' } })).resolves.toEqual([]);
+  });
+
+  test('a trashed project matches nothing and its restore brings the files back', async () => {
+    await addFile('blade.png', { assetId: SWORD });
+    await addFile('boss.png', { assetId: SHIELD });
+    await expect(db.projects.trash(PROJECT, TS)).resolves.toBe(true);
+
+    await expect(names({ asset: { projectId: PROJECT } })).resolves.toEqual([]);
+    await expect(names({ asset: {} })).resolves.toEqual(['boss.png', 'blade.png']);
+    await db.projects.restore(PROJECT, TS);
+    await expect(names({ asset: { projectId: PROJECT } })).resolves.toEqual(['blade.png']);
   });
 
   test('the search follows the gallery rule over the asset', async () => {
@@ -290,6 +302,9 @@ describe('the asset name of a file record', () => {
     } finally {
       handle.prepare = prepare;
     }
-    expect(statements.filter((source) => /from "asset"/.test(source)).length).toBe(1);
+    // The list of trashed asset ids (`asset-live.ts`) is part of the live rule, not a read of names.
+    const trashedList = /\(select "asset"\."id" from "asset" where unlikely\("asset"\."deleted_at" is not null\)\)/g;
+    const nameReads = statements.filter((source) => /from "asset"/.test(source.replace(trashedList, '')));
+    expect(nameReads.length).toBe(1);
   });
 });

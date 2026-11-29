@@ -11,6 +11,8 @@ import { FOCUS, INPUT } from '../ui';
 
 /** The props of `CommitInput`. */
 interface Props {
+  /** Receives every text the field holds while typing (the draft), also before it is saved. */
+  onDraft?(text: string): void;
   /** The saved value; a new one replaces the draft. */
   value: string;
   /** Return `false` (or resolve to `false`) when saving failed: the field then shows the saved value again. */
@@ -97,6 +99,7 @@ const INLINE = `min-w-0 rounded-control border border-transparent bg-transparent
 export function CommitInput({
   value,
   onCommit,
+  onDraft,
   label,
   multiline = false,
   maxLength,
@@ -116,6 +119,13 @@ export function CommitInput({
 
   useEffect(() => {
     latestDraft.current = draft;
+  }, [draft]);
+
+  // The draft changes by typing and by a reset to the saved value; the host sees both.
+  const draftListener = useRef(onDraft);
+  draftListener.current = onDraft;
+  useEffect(() => {
+    draftListener.current?.(draft);
   }, [draft]);
 
   useEffect(() => {

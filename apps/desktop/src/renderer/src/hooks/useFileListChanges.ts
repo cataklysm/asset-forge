@@ -26,7 +26,7 @@ export function useFileListChanges(scope: FileScope, latest: MutableRefObject<Br
  * @param changes what changed since the last read
  */
 function followChanges(scope: FileScope, latest: MutableRefObject<BrowserLatest>, changes: Changes): void {
-  if (scope.kind === 'trash') return;
+  if (scope.kind === 'trash' || scope.kind === 'trashedAsset') return;
   const { paged: current, key: startedKey, listRequest: request, props } = latest.current;
   const acrossAssets = props.acrossAssets !== undefined;
   if (changes.reset || changes.added.some((place) => addsTo(scope, place.assetId, acrossAssets))) {
@@ -62,5 +62,6 @@ function followChanges(scope: FileScope, latest: MutableRefObject<BrowserLatest>
  * @param latest the values of the browser's latest render
  */
 function refreshLatest(latest: MutableRefObject<BrowserLatest>): void {
-  if (latest.current.props.scope.kind !== 'trash') latest.current.paged.refresh();
+  const kind = latest.current.props.scope.kind;
+  if (kind !== 'trash' && kind !== 'trashedAsset') latest.current.paged.refresh();
 }

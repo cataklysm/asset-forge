@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
+import { waitingDownloadsOfAsset } from './asset-downloads.js';
 import { listJobs } from './job-list.js';
 import {
   errorOf,
@@ -28,6 +29,7 @@ import {
   keyHeld,
   liveFile,
   notInLanes,
+  notIntoTrashedAsset,
   notOfTrashedFile,
   toJob,
 } from './job-rows.js';
@@ -114,6 +116,7 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     counts: () => counts(database),
     list: (filter) => listJobs(database, filter),
     waitingByLane: (types) => waitingByLane(database, types),
+    waitingDownloadsOfAsset: (assetId) => waitingDownloadsOfAsset(database, assetId),
     latestPayloadOfLane: (types, lane) => latestPayloadOfLane(database, types, lane),
     countActiveInLane: (types, lane) => countActiveInLane(database, types, lane),
     rerouteWaiting: (input) => rerouteWaiting(database, input),
@@ -468,8 +471,8 @@ async function cancelPendingOfFile(
 }
 
 /**
- * Requeues one failed or cancelled job, or all of them, newest first; jobs of a trashed file, of an excluded type or
- * whose dedupe key is held stay.
+ * Requeues one failed or cancelled job, or all of them, newest first; jobs of a trashed file, downloads into a trashed
+ * asset, jobs of an excluded type and jobs whose dedupe key is held stay.
  *
  * @param database the workspace database
  * @param input the job (undefined for all), the time and the types to leave out
@@ -488,6 +491,7 @@ async function retry(
           oneJob(id),
           inArray(job.status, ['failed', 'cancelled']),
           notOfTrashedFile,
+          notIntoTrashedAsset,
           excludeTypes === undefined || excludeTypes.length === 0 ? undefined : notInArray(job.type, [...excludeTypes]),
         ),
       )

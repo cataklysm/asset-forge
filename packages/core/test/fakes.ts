@@ -1,6 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { ACTIVE_JOB_STATUSES, ANALYZE_FILE_JOB, IMAGE_GENERATE_JOB, MAX_FILE_ORIGINS } from '@assetforge/contracts';
+import {
+  ACTIVE_JOB_STATUSES,
+  ANALYZE_FILE_JOB,
+  FILE_DOWNLOAD_JOB,
+  IMAGE_GENERATE_JOB,
+  MAX_FILE_ORIGINS,
+} from '@assetforge/contracts';
 import type {
   AnalysisPreview,
   AnalysisTarget,
@@ -12,6 +18,8 @@ import type {
   AssetRelationView,
   AssetSource,
   AssetType,
+  TrashedAssetList,
+  TrashedProjectList,
   FileKind,
   FileList,
   FileOrigin,
@@ -110,7 +118,7 @@ import { InMemoryCaptionTargets, InMemoryCaptions } from './memory-captions.js';
 
 export { FAKE_LINEAGE_ID, FakeWorkspaceBackups, type BackupCall } from './memory-backups.js';
 import { InMemoryGenerationRepository } from './memory-generations.js';
-import { InMemoryJobRepository } from './memory-jobs.js';
+import { downloadTargetOf, InMemoryJobRepository } from './memory-jobs.js';
 import { InMemorySiteCrawlRepository } from './memory-site-crawls.js';
 import { InMemoryPromptRepository, type PromptTagLink } from './memory-prompts.js';
 
@@ -211,6 +219,14 @@ export class InMemoryStorage implements Storage {
   async remove(relPath: string): Promise<void> {
     await this.guard('remove');
     this.files.delete(relPath);
+  }
+
+  /** Removes the directory and every directory below it, but only when no file lies anywhere below it. */
+  async removeEmptyDirectory(relPath: string): Promise<void> {
+    await this.guard('removeEmptyDirectory');
+    const prefix = `${relPath.replace(/\/+$/, '')}/`;
+    if ([...this.files.keys()].some((path) => path.startsWith(prefix))) return;
+    for (const dir of [...this.dirs]) if (dir === relPath || dir.startsWith(prefix)) this.dirs.delete(dir);
   }
 
   async list(relDir: string): Promise<string[]> {
@@ -535,11 +551,19 @@ class InMemoryFiles implements FileRepository {
   hasMove: (fileId: string) => boolean = () => false;
   /** Set by the database: whether a generation job of the file is running. */
   hasRunningGeneration: (fileId: string) => boolean = () => false;
+  /** Set by the database: whether an asset is in the trash, for `assetTrashed`. */
+  assetDeleted: (assetId: string) => boolean = () => false;
+
+  /** True when the file is attached to an asset in the trash. */
+  inTrashedAsset(rec: FileRecord): boolean {
+    return rec.assetId !== null && this.assetDeleted(rec.assetId);
+  }
 
   private withTags(rec: FileRecord): FileRecord {
     // Mirrors the database: a trashed file is never openable.
     return {
       ...rec,
+      assetTrashed: this.inTrashedAsset(rec),
       openable: rec.deletedAt === null && rec.openable,
       tags: this.tags.forFile(rec.id),
       hasProposal: this.proposals.has(rec.id),
@@ -563,6 +587,7 @@ class InMemoryFiles implements FileRepository {
       trashedRole: rec.role,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       deletedAt: r.deletedAt,
       relativePath: r.relativePath,
@@ -607,6 +632,7 @@ class InMemoryFiles implements FileRepository {
       storageId: r.storageId,
       assetId: null,
       assetName: null,
+      assetTrashed: false,
       role: null,
       originalName: r.originalName,
       relativePath: r.relativePath,
@@ -721,8 +747,11 @@ class InMemoryFiles implements FileRepository {
     const inScope = (r: FileRecord) =>
       scope.kind === 'trash'
         ? r.deletedAt !== null
-        : r.deletedAt === null &&
-          (scope.kind === 'all' || r.assetId === (scope.kind === 'asset' ? scope.assetId : null));
+        : scope.kind === 'trashedAsset'
+          ? r.deletedAt === null && r.assetId === scope.assetId && this.inTrashedAsset(r)
+          : r.deletedAt === null &&
+            !this.inTrashedAsset(r) &&
+            (scope.kind === 'all' || r.assetId === (scope.kind === 'asset' ? scope.assetId : null));
     // Newest import first; the trash lists the newest deletion first.
     const order = (a: FileRecord, b: FileRecord) =>
       scope.kind === 'trash'
@@ -743,6 +772,13 @@ class InMemoryFiles implements FileRepository {
       .filter((r) => words.every((w) => matchesWord(r, w)))
       .sort(order);
     return { items: sorted.slice(q.offset, q.offset + q.limit).map((r) => this.withTags(r)), total: sorted.length };
+  }
+
+  async listIdsOfAsset(assetId: string): Promise<string[]> {
+    return [...this.records.values()]
+      .filter((r) => r.assetId === assetId)
+      .map((r) => r.id)
+      .sort();
   }
 
   async purge(id: string, _purgedAt: string): Promise<boolean> {
@@ -959,7 +995,11 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
     return ids.map((fileId) => {
       const f = this.files.records.get(fileId)!;
       const analysable =
-        f.status === 'complete' && f.deletedAt === null && r.mimeTypes.includes(f.mimeType) && f.sha256 !== null;
+        f.status === 'complete' &&
+        f.deletedAt === null &&
+        !this.files.inTrashedAsset(f) &&
+        r.mimeTypes.includes(f.mimeType) &&
+        f.sha256 !== null;
       return {
         fileId,
         analysable,
@@ -1381,6 +1421,7 @@ class InMemoryProjects implements ProjectRepository {
     private readonly links: AssignmentRows,
     private readonly files: InMemoryFiles,
     private readonly tags: InMemoryTags,
+    private readonly assetIsLive: (assetId: string) => boolean,
   ) {}
 
   async insert(project: Project): Promise<void> {
@@ -1402,6 +1443,61 @@ class InMemoryProjects implements ProjectRepository {
     return next;
   }
 
+  async trash(id: string, deletedAt: string): Promise<boolean> {
+    const row = this.rows.get(id);
+    if (!row || row.deletedAt !== null) return false;
+    this.rows.set(id, { ...row, deletedAt });
+    return true;
+  }
+
+  async restore(id: string, updatedAt: string): Promise<Project | null> {
+    const row = this.rows.get(id);
+    if (!row || row.deletedAt === null) return null;
+    const next = { ...row, deletedAt: null, updatedAt };
+    this.rows.set(id, next);
+    return next;
+  }
+
+  async purge(id: string): Promise<'purged' | 'missing' | 'not_trashed'> {
+    const row = this.rows.get(id);
+    if (!row) return 'missing';
+    if (row.deletedAt === null) return 'not_trashed';
+    for (const [key, link] of this.links) if (link.projectId === id) this.links.delete(key);
+    this.rows.delete(id);
+    return 'purged';
+  }
+
+  private trashedRows(): Project[] {
+    return [...this.rows.values()]
+      .filter((p) => p.deletedAt !== null)
+      .sort((x, y) => (y.deletedAt! < x.deletedAt! ? -1 : y.deletedAt! > x.deletedAt! ? 1 : x.id < y.id ? -1 : 1));
+  }
+
+  async listTrashed(page: Page): Promise<TrashedProjectList> {
+    const all = this.trashedRows();
+    const items = all.slice(page.offset, page.offset + page.limit).map((p) => ({
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      deletedAt: p.deletedAt!,
+      assetCount: this.liveMemberIds(p.id).length,
+    }));
+    return { items, total: all.length };
+  }
+
+  async listTrashedIds(): Promise<string[]> {
+    return this.trashedRows().map((p) => p.id);
+  }
+
+  async countTrashed(): Promise<number> {
+    return this.trashedRows().length;
+  }
+
+  /** The members that are not in the asset trash, the only ones the trash list counts. */
+  private liveMemberIds(projectId: string): string[] {
+    return this.memberIds(projectId).filter((assetId) => this.assetIsLive(assetId));
+  }
+
   private memberIds(projectId: string): string[] {
     return [...this.links.values()].filter((l) => l.projectId === projectId).map((l) => l.assetId);
   }
@@ -1413,6 +1509,7 @@ class InMemoryProjects implements ProjectRepository {
     const matchingMembers = (projectId: string) =>
       this.memberIds(projectId).filter((id) => carriesTags(this.tags, this.files, id, names));
     const sorted = [...this.rows.values()]
+      .filter((p) => p.deletedAt === null)
       .filter((p) => q.status === undefined || p.status === q.status)
       .filter((p) => text === undefined || [p.name, p.description].some((t) => foldSearchWord(t).includes(text)))
       .filter((p) => names.length === 0 || matchingMembers(p.id).length > 0)
@@ -1452,6 +1549,7 @@ class InMemoryAssets implements AssetRepository {
     private readonly covers: CoverChoices,
     private readonly tags: InMemoryTags,
     private readonly sources: InMemoryAssetSources,
+    private readonly projects: InMemoryProjects,
   ) {}
 
   coverOf(assetId: string): AssetCover {
@@ -1474,6 +1572,135 @@ class InMemoryAssets implements AssetRepository {
       tags: await this.tags.listForAsset(assetId),
       sources: await this.sources.listByAsset(assetId),
     };
+  }
+
+  /** Set by the database: whether an open file move targets the asset. */
+  hasMoveTo: (assetId: string) => boolean = () => false;
+  /** Set by the database: deletes the rows outside this class that go with a purged asset (relations). */
+  onPurge: (assetId: string) => void = () => {};
+  /** Set by the database: moves the rows outside this class from the source to the target (relations, jobs). */
+  onMerge: (sourceId: string, targetId: string) => void = () => {};
+
+  /** True when the asset exists and is in the trash. */
+  isTrashed(id: string): boolean {
+    return (this.rows.get(id)?.deletedAt ?? null) !== null;
+  }
+
+  async trash(id: string, deletedAt: string): Promise<boolean> {
+    const row = this.rows.get(id);
+    if (row === undefined || row.deletedAt !== null) return false;
+    this.rows.set(id, { ...row, deletedAt });
+    return true;
+  }
+
+  async restore(id: string, updatedAt: string): Promise<Asset | null> {
+    const row = this.rows.get(id);
+    if (row === undefined || row.deletedAt === null) return null;
+    const next = { ...row, deletedAt: null, updatedAt };
+    this.rows.set(id, next);
+    return next;
+  }
+
+  /** Why the asset cannot lose its rows now; null when nothing holds it. */
+  private holdOf(id: string): 'has_files' | 'open_move' | null {
+    if ([...this.files.records.values()].some((f) => f.assetId === id)) return 'has_files';
+    return this.hasMoveTo(id) ? 'open_move' : null;
+  }
+
+  async purge(id: string): Promise<'purged' | 'missing' | 'not_trashed' | 'has_files' | 'open_move'> {
+    const row = this.rows.get(id);
+    if (row === undefined) return 'missing';
+    if (row.deletedAt === null) return 'not_trashed';
+    const hold = this.holdOf(id);
+    if (hold !== null) return hold;
+    this.dropOwned(id);
+    for (const [fileId, file] of this.files.records) {
+      if (file.trashedAssetId === id)
+        this.files.records.set(fileId, { ...file, trashedAssetId: null, trashedRole: null });
+    }
+    this.onPurge(id);
+    this.rows.delete(id);
+    return 'purged';
+  }
+
+  /** Deletes the asset's tag links, sources, assignments, workflow and chosen cover. */
+  private dropOwned(id: string): void {
+    const tags = this.tags.assetAssignments;
+    tags.splice(0, tags.length, ...tags.filter((t) => t.assetId !== id));
+    for (const [sourceId, source] of this.sources.rows) if (source.assetId === id) this.sources.rows.delete(sourceId);
+    for (const [key, link] of this.links) if (link.assetId === id) this.links.delete(key);
+    void this.workflows.remove(id);
+    this.covers.delete(id);
+  }
+
+  async listTrashed(page: { offset: number; limit: number }): Promise<TrashedAssetList> {
+    const trashed = [...this.rows.values()]
+      .filter((a) => a.deletedAt !== null)
+      .sort((a, b) => desc(a.deletedAt!, b.deletedAt!) || desc(a.id, b.id));
+    const items = trashed.slice(page.offset, page.offset + page.limit).map((a) => ({
+      id: a.id,
+      name: a.name,
+      typeId: a.typeId,
+      deletedAt: a.deletedAt!,
+      fileCount: [...this.files.records.values()].filter((f) => f.assetId === a.id).length,
+      coverFileId: this.coverOf(a.id).coverFileId,
+    }));
+    return { items, total: trashed.length };
+  }
+
+  async listTrashedIds(): Promise<string[]> {
+    return (await this.listTrashed({ offset: 0, limit: Number.MAX_SAFE_INTEGER })).items.map((a) => a.id);
+  }
+
+  async countTrashed(): Promise<number> {
+    return [...this.rows.values()].filter((a) => a.deletedAt !== null).length;
+  }
+
+  async findByName(name: string, limit: number, excludeId?: string): Promise<{ id: string; name: string }[]> {
+    const wanted = foldSearchWord(name.trim());
+    return [...this.rows.values()]
+      .filter((a) => a.deletedAt === null && a.id !== excludeId && foldSearchWord(a.name) === wanted)
+      .sort(byNameThenId)
+      .slice(0, limit)
+      .map((a) => ({ id: a.id, name: a.name }));
+  }
+
+  /**
+   * The merge transaction, simplified: tags are united, relations and waiting downloads re-pointed and file trash
+   * entries rewritten, but the source's sources, project assignments and workflow are dropped instead of united.
+   * The union rules live in SQL and are pinned against the real repositories in
+   * `packages/persistence/test/asset-merge.test.ts` and `apps/desktop/test/asset-trash-acceptance.test.ts`.
+   */
+  async merge(input: {
+    sourceId: string;
+    targetId: string;
+    now: string;
+  }): Promise<'merged' | 'missing' | 'has_files' | 'open_move'> {
+    const source = this.rows.get(input.sourceId);
+    const target = this.rows.get(input.targetId);
+    if (source === undefined || target === undefined || input.sourceId === input.targetId) return 'missing';
+    if (source.deletedAt !== null || target.deletedAt !== null) return 'missing';
+    const hold = this.holdOf(input.sourceId);
+    if (hold !== null) return hold;
+    this.moveTags(input.sourceId, input.targetId);
+    for (const [fileId, file] of this.files.records) {
+      if (file.trashedAssetId === input.sourceId)
+        this.files.records.set(fileId, { ...file, trashedAssetId: input.targetId });
+    }
+    this.onMerge(input.sourceId, input.targetId);
+    this.dropOwned(input.sourceId);
+    this.rows.delete(input.sourceId);
+    const description = target.description === '' ? source.description : target.description;
+    this.rows.set(input.targetId, { ...target, description, updatedAt: input.now });
+    return 'merged';
+  }
+
+  /** Unites the source's tag links into the target's; the fake keeps the target's link where both carry a tag. */
+  private moveTags(sourceId: string, targetId: string): void {
+    for (const link of this.tags.assetAssignments.filter((t) => t.assetId === sourceId)) {
+      const kept = this.tags.assetAssignments.some((t) => t.assetId === targetId && t.name === link.name);
+      if (!kept) this.tags.assetAssignments.push({ ...link, assetId: targetId });
+    }
   }
 
   /** Like the guarded UPDATE: a chosen file must be a complete, live file with a thumbnail of this asset. */
@@ -1548,10 +1775,14 @@ class InMemoryAssets implements AssetRepository {
   async list(q: AssetQuery): Promise<AssetList> {
     const words = (q.query === undefined ? [] : searchWords(q.query)).map(foldSearchWord);
     const matching = [...this.rows.values()]
+      .filter((a) => a.deletedAt === null)
       .filter((a) => q.typeId === undefined || a.typeId === q.typeId)
       .filter((a) => q.status === undefined || a.status === q.status)
       .filter(
-        (a) => q.projectId === undefined || this.links.has(assignmentKey({ projectId: q.projectId, assetId: a.id })),
+        (a) =>
+          q.projectId === undefined ||
+          (this.links.has(assignmentKey({ projectId: q.projectId, assetId: a.id })) &&
+            this.projects.rows.get(q.projectId)?.deletedAt === null),
       )
       .filter((a) => carriesTags(this.tags, this.files, a.id, q.tagNames ?? []))
       .filter((a) => q.fileRole === undefined || this.completeFiles(a.id).some((f) => f.role === q.fileRole))
@@ -1562,7 +1793,9 @@ class InMemoryAssets implements AssetRepository {
       const coverFileId = this.coverOf(a.id).coverFileId;
       return {
         ...a,
-        projectCount: [...this.links.values()].filter((l) => l.assetId === a.id).length,
+        projectCount: [...this.links.values()].filter(
+          (l) => l.assetId === a.id && this.projects.rows.get(l.projectId)?.deletedAt === null,
+        ).length,
         fileCount: [...this.files.records.values()].filter((f) => f.assetId === a.id).length,
         workflowProgress: this.workflows.progressOfAsset(a.id),
         coverFileId,
@@ -1614,6 +1847,7 @@ class InMemoryProjectAssets implements ProjectAssetRepository {
     return [...this.links.values()]
       .filter((l) => l.assetId === assetId)
       .map((l) => ({ ...l, project: this.projects.rows.get(l.projectId)! }))
+      .filter((l) => l.project.deletedAt === null)
       .sort((a, b) => byNameThenId(a.project, b.project));
   }
 
@@ -1793,7 +2027,12 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly fileMoves = new InMemoryFileMoves(this.files);
   readonly assetTypes = new InMemoryAssetTypes();
   private readonly links = new AssignmentRows();
-  readonly projects = new InMemoryProjects(this.links, this.files, this.tags);
+  readonly projects = new InMemoryProjects(
+    this.links,
+    this.files,
+    this.tags,
+    (assetId) => !this.assets.isTrashed(assetId),
+  );
   readonly workflowTemplates = new InMemoryWorkflowTemplates();
   readonly assetWorkflows = new InMemoryAssetWorkflows(this.workflowTemplates);
   readonly assets = new InMemoryAssets(
@@ -1803,6 +2042,7 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     this.covers,
     this.tags,
     this.assetSources,
+    this.projects,
   );
   readonly projectAssets = new InMemoryProjectAssets(this.links, this.projects, this.assets);
   readonly relations = new InMemoryRelations(this.assets);
@@ -1810,8 +2050,10 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     (fileId) => this.files.records.get(fileId)?.originalName ?? null,
     (fileId) => {
       const rec = this.files.records.get(fileId);
-      return rec === undefined ? 'unknown' : rec.deletedAt === null ? 'live' : 'trashed';
+      if (rec === undefined) return 'unknown';
+      return rec.deletedAt === null && !this.files.inTrashedAsset(rec) ? 'live' : 'trashed';
     },
+    (assetId) => this.assets.isTrashed(assetId),
   );
   readonly analyses = new InMemoryAnalyses(this.files, this.tags, this.proposals);
   readonly siteCrawls = new InMemorySiteCrawlRepository(this.jobs);
@@ -1841,6 +2083,26 @@ export class InMemoryDatabase implements WorkspaceDatabase {
       if (row !== undefined) this.assets.rows.set(assetId, { ...row, updatedAt });
     };
     this.files.hasMove = (fileId) => this.fileMoves.rows.has(fileId);
+    this.files.assetDeleted = (assetId) => this.assets.isTrashed(assetId);
+    this.assets.hasMoveTo = (assetId) => [...this.fileMoves.rows.values()].some((m) => m.targetAssetId === assetId);
+    this.assets.onPurge = (assetId) => {
+      const rows = this.relations.rows;
+      rows.splice(0, rows.length, ...rows.filter((r) => r.fromAssetId !== assetId && r.toAssetId !== assetId));
+    };
+    this.assets.onMerge = (sourceId, targetId) => {
+      for (const job of this.jobs.rows) {
+        if (job.type === FILE_DOWNLOAD_JOB && downloadTargetOf(job.payload) === sourceId) {
+          const payload = job.payload as { target: { assetId: string } };
+          job.payload = { ...payload, target: { ...payload.target, assetId: targetId } };
+        }
+      }
+      for (const relation of this.relations.rows) {
+        if (relation.fromAssetId === sourceId) relation.fromAssetId = targetId;
+        if (relation.toAssetId === sourceId) relation.toAssetId = targetId;
+      }
+      const rows = this.relations.rows;
+      rows.splice(0, rows.length, ...rows.filter((r) => r.fromAssetId !== r.toAssetId));
+    };
     this.files.hasRunningGeneration = (fileId) =>
       this.jobs.rows.some((j) => j.fileId === fileId && j.type === IMAGE_GENERATE_JOB && j.status === 'running');
     // The purge transaction: tags, analysis, proposal, caption, caption proposal and jobs of the file go with it.

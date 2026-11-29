@@ -92,6 +92,11 @@ const INDEX_ACCESS =
   /^SEARCH (\S+)(?: EXISTS)? USING (?:COVERING INDEX \S+|INDEX \S+|INTEGER PRIMARY KEY|PRIMARY KEY) \((.*)\)$/;
 /** The FTS table, driven by its MATCH constraint (`M` in the index string). */
 const FTS_MATCH_SCAN = /^SCAN asset_search VIRTUAL TABLE INDEX \d+:M/;
+/**
+ * The uncorrelated list of trashed asset ids (`asset-live.ts`), read once per statement through the range of the trash
+ * mark, so it reaches only the trashed assets and is not a lookup per outer row.
+ */
+const TRASHED_ASSET_LIST = /^SEARCH asset USING (?:COVERING )?INDEX asset_deleted_at_idx \(deleted_at>\?\)$/;
 
 interface SeededFile {
   role: FileRole;
@@ -318,6 +323,7 @@ const plan = (statement: SQL): string[] =>
 function violations(lines: readonly string[]): string[] {
   return lines.filter((line) => {
     if (line.startsWith('SCAN ')) return !FTS_MATCH_SCAN.test(line);
+    if (TRASHED_ASSET_LIST.test(line)) return false;
     const [, table] = /^SEARCH (\S+)/.exec(line) ?? [];
     if (table === undefined || !INDEXED_TABLES.includes(table)) return false;
     const access = INDEX_ACCESS.exec(line);

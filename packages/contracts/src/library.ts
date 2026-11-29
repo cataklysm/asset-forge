@@ -89,6 +89,8 @@ export const ProjectSchema = z.object({
   status: ProjectStatusSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
+  /** When the project was moved to the trash; null for a live project. */
+  deletedAt: timestamp.nullable(),
 });
 /** A project. */
 export type Project = z.infer<typeof ProjectSchema>;
@@ -113,6 +115,8 @@ export const AssetSchema = z.object({
   status: AssetStatusSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
+  /** When the asset went to the trash; null for a live asset. */
+  deletedAt: timestamp.nullable(),
 });
 /** An asset. */
 export type Asset = z.infer<typeof AssetSchema>;

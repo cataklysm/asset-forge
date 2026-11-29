@@ -86,6 +86,7 @@ describe('migration 0002', () => {
         status: 'in_review',
         createdAt: TS,
         updatedAt: TS,
+        deletedAt: null,
         projectCount: 0,
         fileCount: 0,
         workflowProgress: null,

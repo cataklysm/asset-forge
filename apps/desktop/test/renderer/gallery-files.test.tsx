@@ -15,6 +15,7 @@ import { NO_GALLERY_FILES, type GalleryFilesState } from '../../src/renderer/src
 import { NO_FILTERS, renameInFilters, type AssetFilters, type AssetListState } from '../../src/renderer/src/list-state';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
+import { NO_SELECTION } from '../../src/renderer/src/selection';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
 import { fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
 import { assetSummary, fileRecord, nextId, pageOf, tagOf } from './fixtures';
@@ -31,7 +32,13 @@ const TYPE: AssetType = {
   defaultWorkflowTemplateId: null,
 };
 
-const INITIAL: AssetListState = { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null };
+const INITIAL: AssetListState = {
+  filters: NO_FILTERS,
+  scrollOffset: 0,
+  openedIndex: null,
+  selectedId: null,
+  selection: NO_SELECTION,
+};
 const OAK = assetSummary({ name: 'Oak', typeId: TYPE.id });
 
 /** The asset list state with some filters set. */
