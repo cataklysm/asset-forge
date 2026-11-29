@@ -1,6 +1,6 @@
 # Training sets and their export
 
-Status: design, approved approach, not built.
+Status: approved by the owner (2026-11-29), built.
 
 ## Intent
 
