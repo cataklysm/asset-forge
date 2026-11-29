@@ -328,6 +328,7 @@ function screenFor(
           onOpen={(id) => setView({ name: 'project', id })}
           onOpenAsset={(id) => setView({ name: 'asset', id })}
           onShowAssets={showAssets}
+          busy={busy}
         />
       );
   }

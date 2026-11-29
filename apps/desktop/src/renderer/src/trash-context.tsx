@@ -10,12 +10,14 @@ export interface TrashState {
   count: number | null;
   /** The number of assets in the trash; null until the first answer. */
   assetCount: number | null;
+  /** The number of projects in the trash; null until the first answer. */
+  projectCount: number | null;
   /** Loads the count again (after a delete, restore or purge). */
   refresh(): void;
 }
 
 /** Outside a provider: no count, and a refresh that does nothing. */
-const INERT: TrashState = { count: null, assetCount: null, refresh: () => {} };
+const INERT: TrashState = { count: null, assetCount: null, projectCount: null, refresh: () => {} };
 
 const TrashContext = createContext<TrashState>(INERT);
 
@@ -108,7 +110,12 @@ export function TrashProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => control.current?.load(), []);
   const value = useMemo<TrashState>(
-    () => ({ count: counts?.count ?? null, assetCount: counts?.assetCount ?? null, refresh }),
+    () => ({
+      count: counts?.count ?? null,
+      assetCount: counts?.assetCount ?? null,
+      projectCount: counts?.projectCount ?? null,
+      refresh,
+    }),
     [counts, refresh],
   );
   return <TrashContext.Provider value={value}>{children}</TrashContext.Provider>;
