@@ -70,6 +70,41 @@ afterEach(async () => {
 });
 
 describe('durable site crawl results', () => {
+  test('groups discovery and its downloads together across reopen', async () => {
+    const row = record(30);
+    await db.siteCrawls.insert(row, {
+      id: row.id,
+      type: 'site.crawl',
+      resourceClass: 'cpu',
+      fileId: null,
+      lane: profile.site,
+      payload: { v: 1, crawlId: row.id },
+      dedupeKey: null,
+    });
+    await db.siteCrawls.enqueueDownloads(
+      row.id,
+      [
+        {
+          id: uuid(31),
+          type: 'file.download',
+          resourceClass: 'io',
+          fileId: null,
+          lane: profile.site,
+          payload: { v: 1, url: 'https://example.com/a.jpg', target: null, skipDuplicates: true },
+          dedupeKey: null,
+        },
+      ],
+      [],
+      T1,
+    );
+    await db.close();
+    db = await openWorkspaceDatabase(path, MIGRATIONS_FOLDER);
+    expect(await db.jobs.operations({ limit: 20, offset: 0 })).toMatchObject({
+      total: 1,
+      items: [{ id: row.id, name: 'Website import', total: 2, queued: 2 }],
+    });
+  });
+
   test('tracks already imported URLs as completed without creating a download job', async () => {
     const row = { ...record(30), completedAt: T0 };
     await db.siteCrawls.insert(row);

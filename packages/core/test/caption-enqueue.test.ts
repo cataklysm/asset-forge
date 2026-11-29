@@ -113,6 +113,17 @@ describe('previewCaptions', () => {
 });
 
 describe('enqueueCaptions', () => {
+  it('keeps captions across chunks in one operation and a later start separate', async () => {
+    const c = await captionSetup();
+    for (let i = 0; i < 501; i++) c.seedFile();
+    await enqueueCaptions(c.session, request(ALL));
+    expect((await c.db.jobs.operations({ limit: 20, offset: 0 })).items).toMatchObject([
+      { name: 'Captions', total: 502 },
+    ]);
+    const other = c.seedFile();
+    await enqueueCaptions(c.session, request({ kind: 'files', fileIds: [other.id] }));
+    expect((await c.db.jobs.operations({ limit: 20, offset: 0 })).total).toBe(2);
+  });
   it('enqueue builds one job per file', async () => {
     const c = await captionSetup();
     for (let i = 0; i < 1200; i++) c.seedFile();

@@ -3,6 +3,7 @@ import type {
   JobResult,
   JobStatus,
   JobView,
+  JobOperation,
   ResourceClass,
   TrainingSetExportResult,
 } from '@assetforge/contracts';
@@ -10,6 +11,14 @@ import type { Job, NewJob } from '../job-types.js';
 
 /** The persistent job queue of a workspace. Every transition is guarded by the status it starts from. */
 export interface JobRepository {
+  /** Summaries of complete operations, active first; filters select operations containing matching jobs. */
+  operations(filter: {
+    limit: number;
+    offset: number;
+    status?: JobStatus;
+    lane?: string | null;
+    laneOutside?: { resourceClasses: readonly ResourceClass[]; lanes: readonly string[] };
+  }): Promise<{ items: JobOperation[]; total: number }>;
   /**
    * One transaction. Inserts each job as `queued`, attempt 0; a job whose dedupe key is held by an active job (or by
    * an earlier job of the same call) is skipped.
@@ -174,6 +183,7 @@ export interface JobRepository {
     lane?: string | null;
     laneOutside?: { resourceClasses: readonly ResourceClass[]; lanes: readonly string[] };
     ids?: readonly string[];
+    operationId?: string;
   }): Promise<{ items: JobView[]; total: number }>;
   /**
    * The `file.download` jobs in `queued` or `retry_wait` whose payload targets the asset.

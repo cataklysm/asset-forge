@@ -88,6 +88,7 @@ export async function enqueueCaptions(
     skipped: { notFound: 0, notAnalysable: 0, alreadyQueued: 0, alreadyCaptioned: 0 },
   };
   let seen = 0;
+  let operationId: string | null = null;
   let afterId: string | null = null;
   for (;;) {
     const page: CaptionTargetEntry[] = await session.database.captionTargets.page({
@@ -97,7 +98,10 @@ export async function enqueueCaptions(
       limit: ENQUEUE_CHUNK,
     });
     seen += page.length;
-    await insertJobs(session, jobsOfPage(session, page, request.provider.id, payload, result), result);
+    const jobs = jobsOfPage(session, page, request.provider.id, payload, result);
+    operationId ??= jobs[0]?.id ?? null;
+    for (const job of jobs) job.operation = { id: operationId!, name: 'Captions' };
+    await insertJobs(session, jobs, result);
     if (page.length < ENQUEUE_CHUNK) break;
     afterId = page[page.length - 1]!.fileId;
   }

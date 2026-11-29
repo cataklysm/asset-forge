@@ -98,6 +98,7 @@ export async function enqueueAnalysis(
     skipped: { notFound: 0, notAnalysable: 0, alreadyQueued: 0, alreadyAnalysed: 0 },
   };
   let seen = 0;
+  let operationId: string | null = null;
   let afterId: string | null = null;
   for (;;) {
     const page: TargetPage = await session.database.analysisTargets.page({
@@ -109,6 +110,8 @@ export async function enqueueAnalysis(
     });
     seen += page.length;
     const jobs = jobsOfPage(session, page, request.entry.id, payload, skipAnalysed, result);
+    operationId ??= jobs[0]?.id ?? null;
+    for (const job of jobs) job.operation = { id: operationId!, name: 'Analysis' };
     await insertJobs(session, jobs, result);
     if (page.length < ENQUEUE_CHUNK) break;
     afterId = page[page.length - 1]!.fileId;

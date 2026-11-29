@@ -35,7 +35,7 @@ export async function enqueueCrawlDownloads(
       const payload = FileDownloadPayloadSchema.safeParse(input.payload);
       if (input.type !== FILE_DOWNLOAD_JOB || input.fileId !== null || !payload.success)
         throw new ValidationFailedError('The extraction download is invalid');
-      const added = insertJob(transaction, input, now);
+      const added = insertJob(transaction, { ...input, operation: { id, name: 'Website import' } }, now);
       if (added) inserted.push(input.id);
       const holder = transaction
         .select({ id: job.id, status: job.status })

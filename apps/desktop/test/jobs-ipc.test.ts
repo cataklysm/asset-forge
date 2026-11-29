@@ -164,11 +164,45 @@ async function until(check: (summary: JobSummary) => boolean): Promise<JobSummar
 const page = { limit: 50, offset: 0 };
 
 describe('job IPC', () => {
+  it('returns paged operation summaries and scopes member jobs through validated IPC', async () => {
+    await setup();
+    await ok('workspace:create', { name: 'Test', rootPath: join(base, 'workspace') });
+    const ids = [1, 2, 3].map((n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+    await manager.read(async (session) => {
+      const jobs = ids.map((id) => ({
+        id,
+        type: 'test.operation',
+        resourceClass: 'cpu' as const,
+        fileId: null,
+        lane: null,
+        payload: {},
+        dedupeKey: null,
+      }));
+      await session.database.jobs.enqueue({ jobs: jobs.slice(0, 2), now: STAMP });
+      await session.database.jobs.enqueue({ jobs: jobs.slice(2), now: STAMP });
+    });
+    const groups = await ok('jobs:operations', page);
+    expect(groups.total).toBe(2);
+    const batch = groups.items.find((row) => row.total === 2)!;
+    expect((await ok('jobs:list', { ...page, operationId: batch.id })).items.map((row) => row.id).sort()).toEqual(
+      ids.slice(0, 2),
+    );
+    expect(await call('jobs:operations', { ...page, limit: 0 })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_request' },
+    });
+    expect(await call('jobs:list', { ...page, operationId: "' OR 1=1" })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_request' },
+    });
+  });
+
   it('answers no_workspace_open on every job channel without a workspace', async () => {
     await setup();
     const requests: [IpcChannel, unknown][] = [
       ['analysis:enqueue', filesRequest([uuid])],
       ['jobs:list', page],
+      ['jobs:operations', page],
       ['jobs:summary', {}],
       ['jobs:cancel', { jobId: uuid }],
       ['jobs:cancelAll', {}],

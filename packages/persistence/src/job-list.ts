@@ -1,6 +1,6 @@
 import { IMAGE_GENERATE_JOB, type JobView } from '@assetforge/contracts';
 import { jobViewOf, type JobRepository } from '@assetforge/core';
-import { and, count, desc, eq, inArray, isNotNull, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { exportResultOf, inLane, resultOf, toJob, type JobReader, type JobRow } from './job-rows.js';
 import { file, generation, job } from './schema.js';
@@ -51,13 +51,16 @@ export async function listJobs(
  * @param filter the filters
  * @returns the condition; undefined without filters
  */
-function jobListWhere({ status, lane, laneOutside, ids }: JobListFilter): SQL | undefined {
+export function jobListWhere({ status, lane, laneOutside, ids, operationId }: JobListFilter): SQL | undefined {
   return and(
     status === undefined ? undefined : eq(job.status, status),
     // `inLane`, so a null lane matches the jobs without one instead of no row (`= NULL` is never true).
     lane === undefined ? undefined : inLane(lane),
     laneOutside === undefined ? undefined : outsideLanes(laneOutside),
     ids === undefined ? undefined : inArray(job.id, [...ids]),
+    operationId === undefined
+      ? undefined
+      : or(eq(job.operationId, operationId), and(isNull(job.operationId), eq(job.id, operationId))),
   );
 }
 

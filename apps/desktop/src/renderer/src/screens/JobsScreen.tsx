@@ -42,6 +42,14 @@ import { useStudio } from '../studio-session';
 import { loadedIds, type PagedState } from '../paged-list';
 import { failedFirstEntry, isListBusy, wantedPages, type ShownRows } from '../paged-view';
 import { ALERT, BUTTON, MUTED, SELECT } from '../ui';
+import { JobOperationsScreen } from './JobOperationsScreen';
+
+/** The default jobs overview groups user operations; member tables are mounted only on expansion. */
+export function JobsScreen() {
+  return (
+    <JobOperationsScreen renderJobs={(operationId) => <IndividualJobsScreen operationId={operationId} embedded />} />
+  );
+}
 
 /** The statuses of the status filter. */
 const STATUSES = Object.keys(JOB_STATUS_LABELS) as JobStatus[];
@@ -56,7 +64,7 @@ type ProviderEntry = ProviderList['providers'][number];
 /** The paged list of jobs. */
 type PagedJobs = ReturnType<typeof usePagedList<JobView>>;
 /** The filter of `jobs:list` without paging. */
-type ListRequest = { status?: JobStatus; providerId?: string; providerRemoved?: true };
+type ListRequest = { status?: JobStatus; providerId?: string; providerRemoved?: true; operationId?: string };
 
 /** The provider filter value of the jobs whose entry no longer exists; never a provider id. */
 const REMOVED_FILTER = ':removed';
@@ -170,7 +178,10 @@ function useProviderFilter(entries: readonly ProviderEntry[]): [string, (value: 
  *
  * @returns the screen
  */
-export function JobsScreen() {
+export function IndividualJobsScreen({
+  operationId,
+  embedded = false,
+}: { operationId?: string; embedded?: boolean } = {}) {
   const { summary, active, refresh } = useJobs();
   const [status, setStatus] = useState<JobStatus | ''>('');
   const providers = useProviders();
@@ -183,7 +194,7 @@ export function JobsScreen() {
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
-  const key = JSON.stringify([status, providerId]);
+  const key = JSON.stringify([status, providerId, operationId]);
 
   // Where the next mounted table starts; read once by each table when it mounts.
   const restore = useRef<ViewRestore>(TOP);
@@ -194,12 +205,13 @@ export function JobsScreen() {
   const listRequest: ListRequest = {
     ...(status === '' ? {} : { status }),
     ...providerFilterOf(providerId),
+    ...(operationId === undefined ? {} : { operationId }),
   };
   const fetchPage = useCallback(
     (offset: number, limit: number) => call('jobs:list', { limit, offset, ...listRequest }),
     // `status` and `providerId` are all `listRequest` holds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, providerId],
+    [status, providerId, operationId],
   );
 
   const [wanted, setWanted] = useState<readonly number[]>([0]);
@@ -285,6 +297,19 @@ export function JobsScreen() {
     },
   };
 
+  if (embedded)
+    return (
+      <div className="flex h-[28rem] min-h-0 flex-col gap-3 p-3">
+        {toolbar}
+        {error !== null && (
+          <p role="alert" className={ALERT}>
+            {error}
+          </p>
+        )}
+        {jobsBody(paged.state, table)}
+      </div>
+    );
+
   return (
     <Page
       title={JOBS_TITLE}
@@ -358,7 +383,7 @@ interface JobsActionsProps {
  * @param props the counts and the callbacks
  * @returns the buttons
  */
-function JobsActions({ busy, cancellable, retryable, finished, onMove, run }: JobsActionsProps) {
+export function JobsActions({ busy, cancellable, retryable, finished, onMove, run }: JobsActionsProps) {
   const { start, release } = useFocusReturn(`${busy},${cancellable},${retryable === 0},${finished === 0}`, busy, run);
   return (
     <>

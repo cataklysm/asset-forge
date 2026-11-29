@@ -21,6 +21,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 import { waitingDownloadsOfAsset } from './asset-downloads.js';
 import { listJobs } from './job-list.js';
+import { listJobOperations } from './job-operations.js';
 import {
   errorOf,
   inLane,
@@ -73,6 +74,8 @@ export function insertJob(transaction: JobWriter, newJob: NewJob, now: string): 
     .insert(job)
     .values({
       id: newJob.id,
+      operationId: newJob.operation?.id ?? newJob.id,
+      operationName: newJob.operation?.name || null,
       type: newJob.type,
       resourceClass: newJob.resourceClass,
       status: 'queued',
@@ -116,6 +119,7 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     clearFinished: () => clearFinished(database),
     counts: () => counts(database),
     list: (filter) => listJobs(database, filter),
+    operations: (filter) => listJobOperations(database, filter),
     waitingByLane: (types) => waitingByLane(database, types),
     waitingDownloadsOfAsset: (assetId) => waitingDownloadsOfAsset(database, assetId),
     latestPayloadOfLane: (types, lane) => latestPayloadOfLane(database, types, lane),
@@ -206,7 +210,8 @@ async function enqueue(
   return database.transaction((transaction) => {
     const inserted: string[] = [];
     for (const newJob of jobs) {
-      if (insertJob(transaction, newJob, now)) inserted.push(newJob.id);
+      const operation = newJob.operation ?? { id: jobs[0]!.id, name: '' };
+      if (insertJob(transaction, { ...newJob, operation }, now)) inserted.push(newJob.id);
     }
     return inserted;
   });

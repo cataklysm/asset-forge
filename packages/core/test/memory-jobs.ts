@@ -8,6 +8,7 @@ import {
   type JobResult,
   type JobStatus,
   type JobView,
+  type JobOperation,
   type TrainingSetExportResult,
 } from '@assetforge/contracts';
 import { InvalidOperationError } from '../src/errors.js';
@@ -78,6 +79,7 @@ export function restoreInPlace<T extends object>(rows: T[]): () => void {
 export class InMemoryJobRepository implements JobRepository {
   /** Stored rows; callers may inspect them. Every method returns copies. */
   readonly rows: Job[] = [];
+  readonly operationByJob = new Map<string, { id: string; name: string }>();
   /** The stored `result` column by job id; a job without an entry has null. */
   readonly results = new Map<string, JobResult>();
   readonly exportResults = new Map<string, TrainingSetExportResult>();
@@ -140,6 +142,7 @@ export class InMemoryJobRepository implements JobRepository {
         updatedAt: now,
       });
       inserted.push(j.id);
+      this.operationByJob.set(j.id, j.operation ?? { id: jobs[0]!.id, name: '' });
     }
     return inserted;
   }
@@ -393,16 +396,62 @@ export class InMemoryJobRepository implements JobRepository {
     return result;
   }
 
+  async operations(q: Parameters<JobRepository['operations']>[0]) {
+    const groups = new Map<string, JobOperation>();
+    const matches = new Set<string>();
+    for (const row of this.rows) {
+      const operation = this.operationByJob.get(row.id);
+      const id = operation?.id ?? row.id;
+      const group = groups.get(id) ?? {
+        id,
+        name: operation?.name || null,
+        type: row.type,
+        assetName: null,
+        createdAt: row.createdAt,
+        total: 0,
+        queued: 0,
+        running: 0,
+        waiting: 0,
+        succeeded: 0,
+        failed: 0,
+        cancelled: 0,
+      };
+      group.total++;
+      group[row.status === 'retry_wait' || row.status === 'waiting_remote' ? 'waiting' : row.status]++;
+      groups.set(id, group);
+      if (
+        (q.status === undefined || row.status === q.status) &&
+        (q.lane === undefined || row.lane === q.lane) &&
+        (q.laneOutside === undefined ||
+          (q.laneOutside.resourceClasses.includes(row.resourceClass) &&
+            row.lane !== null &&
+            !q.laneOutside.lanes.includes(row.lane)))
+      )
+        matches.add(id);
+    }
+    const items = [...groups.values()]
+      .filter((group) => matches.has(group.id))
+      .sort(
+        (a, b) =>
+          Number(b.queued + b.running + b.waiting > 0) - Number(a.queued + a.running + a.waiting > 0) ||
+          b.createdAt.localeCompare(a.createdAt) ||
+          b.id.localeCompare(a.id),
+      );
+    return { items: items.slice(q.offset, q.offset + q.limit), total: items.length };
+  }
+
   async list(q: {
     limit: number;
     offset: number;
     status?: JobStatus;
     lane?: string | null;
     ids?: readonly string[];
+    operationId?: string;
   }): Promise<{ items: JobView[]; total: number }> {
     const matching = this.rows
       .filter((r) => (q.status === undefined || r.status === q.status) && (q.lane === undefined || r.lane === q.lane))
       .filter((r) => q.ids === undefined || q.ids.includes(r.id))
+      .filter((r) => q.operationId === undefined || (this.operationByJob.get(r.id)?.id ?? r.id) === q.operationId)
       .sort((a, b) => oldestFirst(b, a));
     const items = matching.slice(q.offset, q.offset + q.limit).map((r) =>
       jobViewOf(r, {

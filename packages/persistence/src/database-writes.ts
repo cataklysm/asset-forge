@@ -1,6 +1,7 @@
 /** Repository methods that only read SQLite; new mutation methods are guarded by default. */
 const READ_METHODS = new Set([
   'get',
+  'operations',
   'getPrimary',
   'list',
   'page',

@@ -30,29 +30,28 @@ test('backs up an existing workspace before adding crawl storage and preserves i
   await writeFile(join(folder, 'meta', '_journal.json'), JSON.stringify(journal));
   const path = join(dir, 'workspace.db');
   const old = await openWorkspaceDatabase(path, folder);
+  await old.close();
   let before;
+  const legacy = new Database(path);
   try {
-    await old.jobs.enqueue({
-      jobs: [
-        {
-          id: ID,
-          type: 'file.download',
-          resourceClass: 'io',
-          fileId: null,
-          lane: 'example.com',
-          payload: { version: 1 },
-          dedupeKey: null,
-        },
-      ],
-      now: TS,
-    });
-    before = await old.jobs.get(ID);
+    // Seed the historical schema directly; the current writer also knows newer columns.
+    legacy
+      .prepare(
+        "insert into job(id,type,resource_class,status,provider_id,payload,created_at,updated_at) values(?,'file.download','io','queued','example.com','{\"version\":1}',?,?)",
+      )
+      .run(ID, TS, TS);
+    before = legacy.prepare('select * from job where id=?').get(ID) as Record<string, unknown>;
   } finally {
-    await old.close();
+    legacy.close();
   }
   const upgraded = await openWorkspaceDatabase(path, MIGRATIONS_FOLDER);
   try {
-    expect(await upgraded.jobs.get(ID)).toEqual(before);
+    expect(await upgraded.jobs.get(ID)).toMatchObject({
+      id: ID,
+      type: 'file.download',
+      status: 'queued',
+      payload: { version: 1 },
+    });
     expect(await upgraded.siteCrawls.list({ limit: 20, offset: 0 })).toEqual({ items: [], total: 0 });
   } finally {
     await upgraded.close();
@@ -73,6 +72,7 @@ test('backs up an existing workspace before adding crawl storage and preserves i
   }
   const sqlite = new Database(path);
   try {
+    expect(sqlite.prepare('select * from job where id=?').get(ID)).toMatchObject(before);
     const columns = sqlite.pragma('table_info(site_crawl)') as { name: string }[];
     expect(columns.map((column) => column.name)).toEqual(
       expect.arrayContaining(['id', 'profile_id', 'progress', 'checkpoint', 'result']),

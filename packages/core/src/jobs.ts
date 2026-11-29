@@ -47,6 +47,7 @@ export function listJobs(
     lane?: string;
     laneOutside?: { resourceClasses: readonly ResourceClass[]; lanes: readonly string[] };
     ids?: readonly string[];
+    operationId?: string;
   },
 ): Promise<{ items: JobView[]; total: number }> {
   return session.database.jobs.list(query);

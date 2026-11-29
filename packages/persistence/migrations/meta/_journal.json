@@ -197,6 +197,20 @@
       "when": 1795974965485,
       "tag": "0027_common_rick_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1795983296046,
+      "tag": "0028_job_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1795983306269,
+      "tag": "0029_backfill_gallery_operations",
+      "breakpoints": true
     }
   ]
 }

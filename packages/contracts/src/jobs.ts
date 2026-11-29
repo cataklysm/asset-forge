@@ -90,6 +90,23 @@ export const JobViewSchema = z.object({
 /** A job as the Jobs screen shows it. */
 export type JobView = z.infer<typeof JobViewSchema>;
 
+/** A complete operation summary; member jobs are fetched separately in bounded pages. */
+export const JobOperationSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  type: z.string(),
+  assetName: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  total: CountSchema,
+  queued: CountSchema,
+  running: CountSchema,
+  waiting: CountSchema,
+  succeeded: CountSchema,
+  failed: CountSchema,
+  cancelled: CountSchema,
+});
+export type JobOperation = z.infer<typeof JobOperationSchema>;
+
 /**
  * A provider whose jobs are paused; `providerId` null is the jobs without a provider. `kind` follows
  * the kind of the lane's entry (`purposeOf` tells a vision lane from an image lane); for a lane whose

@@ -10,6 +10,8 @@ export const job = sqliteTable(
   'job',
   {
     id: text('id').primaryKey(),
+    operationId: text('operation_id'),
+    operationName: text('operation_name'),
     type: text('type').notNull(),
     resourceClass: text('resource_class', { enum: RESOURCE_CLASSES }).notNull(),
     status: text('status', { enum: JOB_STATUSES }).notNull(),
@@ -30,6 +32,7 @@ export const job = sqliteTable(
     result: text('result'),
   },
   (table) => [
+    index('job_operation_id_idx').on(table.operationId, table.createdAt, table.id),
     index('job_claim_idx').on(table.status, table.resourceClass, table.createdAt, table.id),
     // At most one active job per dedupe key; finished jobs keep theirs.
     uniqueIndex('job_active_dedupe_idx').on(table.dedupeKey).where(oneOf(table.status, ACTIVE_JOB_STATUSES)),

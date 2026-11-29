@@ -17,7 +17,7 @@ import { JOB_POLL_MS, JobsProvider } from '../../src/renderer/src/jobs-context';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
 import { StudioProvider } from '../../src/renderer/src/studio-context';
 import { TagsProvider } from '../../src/renderer/src/tags-context';
-import { JobsScreen } from '../../src/renderer/src/screens/JobsScreen';
+import { IndividualJobsScreen as JobsScreen } from '../../src/renderer/src/screens/JobsScreen';
 import {
   deferred,
   fakeError,

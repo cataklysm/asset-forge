@@ -39,6 +39,7 @@ const GENERATION_NOT_FOUND = 'This generation does not exist';
 export type JobHandlers = Pick<
   IpcHandlers,
   | 'jobs:list'
+  | 'jobs:operations'
   | 'jobs:summary'
   | 'jobs:cancel'
   | 'jobs:cancelAll'
@@ -76,6 +77,18 @@ export function createJobHandlers(dependencies: JobHandlerDependencies): JobHand
   const { manager, jobs } = dependencies;
   return {
     'jobs:list': (request) => listNamedJobs(dependencies, request),
+    'jobs:operations': (request) =>
+      manager.read((session) =>
+        session.database.jobs.operations({
+          limit: request.limit,
+          offset: request.offset,
+          ...(request.status === undefined ? {} : { status: request.status }),
+          ...(request.providerId === undefined ? {} : { lane: request.providerId }),
+          ...(request.providerRemoved === undefined
+            ? {}
+            : { laneOutside: removedProviderLanes(dependencies.providers) }),
+        }),
+      ),
     'jobs:summary': async () => manager.read((session) => summarize(dependencies, session)),
     'jobs:cancel': (request) => cancelOne(dependencies, request),
     'jobs:cancelAll': () => cancelAll(dependencies),
@@ -172,7 +185,7 @@ async function listNamedJobs(
   dependencies: JobHandlerDependencies,
   request: IpcRequest<'jobs:list'>,
 ): Promise<IpcResponse<'jobs:list'>> {
-  const { limit, offset, status, providerId, providerRemoved, ids } = request;
+  const { limit, offset, status, providerId, providerRemoved, ids, operationId } = request;
   const page = await dependencies.manager.read((session) =>
     listJobs(session, {
       limit,
@@ -181,6 +194,7 @@ async function listNamedJobs(
       ...(providerId === undefined ? {} : { lane: providerId }),
       ...(providerRemoved === undefined ? {} : { laneOutside: removedProviderLanes(dependencies.providers) }),
       ...(ids === undefined ? {} : { ids }),
+      ...(operationId === undefined ? {} : { operationId }),
     }),
   );
   return {

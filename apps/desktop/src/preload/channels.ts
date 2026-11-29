@@ -94,6 +94,7 @@ export const KNOWN_CHANNELS: Readonly<Record<IpcChannel, true>> = {
   'jobs:cancelAll': true,
   'jobs:clearFinished': true,
   'jobs:list': true,
+  'jobs:operations': true,
   'jobs:reroute': true,
   'jobs:resume': true,
   'jobs:resumeHost': true,

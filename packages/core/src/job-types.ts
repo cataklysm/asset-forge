@@ -41,6 +41,8 @@ export interface Job {
 
 /** A job to be queued. */
 export interface NewJob {
+  /** Stable identity of the user operation, shared across insertion chunks. */
+  operation?: { id: string; name: string };
   /** The job id. */
   id: string;
   /** The job type. */

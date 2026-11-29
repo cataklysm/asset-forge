@@ -166,7 +166,10 @@ async function insertCrawl(
   const values = storedCrawl(record);
   database.transaction((transaction) => {
     transaction.insert(siteCrawl).values(values).run();
-    if (queuedJob !== undefined && !insertJob(transaction, queuedJob, record.createdAt)) {
+    if (
+      queuedJob !== undefined &&
+      !insertJob(transaction, { ...queuedJob, operation: { id: record.id, name: 'Website import' } }, record.createdAt)
+    ) {
       throw new InvalidOperationError('The discovery job could not be queued');
     }
   });
@@ -263,6 +266,7 @@ async function restartCrawl(
         {
           id,
           type: SITE_CRAWL_JOB,
+          operation: { id, name: 'Website import' },
           resourceClass: 'cpu',
           fileId: null,
           lane: parsed.site,

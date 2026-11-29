@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { JobStatusSchema, JobSummarySchema, JobViewSchema, WaitingByProviderSchema } from './jobs';
+import { JobOperationSchema, JobStatusSchema, JobSummarySchema, JobViewSchema, WaitingByProviderSchema } from './jobs';
 import { PageRequestSchema, pageOf } from './paging';
 import { ModelNameSchema, ProviderIdSchema } from './provider-ref';
 import { type ChannelContracts, ChosenIdsSchema, CountSchema, EmptyRequestSchema, IdSchema } from './ipc-shared';
@@ -16,8 +16,17 @@ export const jobChannels = {
       providerId: ProviderIdSchema.optional(),
       providerRemoved: z.literal(true).optional(),
       ids: ChosenIdsSchema.optional(),
+      operationId: IdSchema.optional(),
     }).refine((request) => request.providerId === undefined || request.providerRemoved === undefined),
     response: pageOf(JobViewSchema),
+  },
+  'jobs:operations': {
+    request: PageRequestSchema.extend({
+      status: JobStatusSchema.optional(),
+      providerId: ProviderIdSchema.optional(),
+      providerRemoved: z.literal(true).optional(),
+    }).refine((request) => request.providerId === undefined || request.providerRemoved === undefined),
+    response: pageOf(JobOperationSchema),
   },
   'jobs:summary': {
     request: EmptyRequestSchema,

@@ -211,6 +211,8 @@ describe('enqueueAnalysis', () => {
       skipped: { notFound: 0, notAnalysable: 0, alreadyQueued: 0, alreadyAnalysed: 0 },
     });
     expect(calls.map((jobs) => jobs.length)).toEqual([500, 500, 201]);
+    expect(new Set(calls.flat().map((job) => job.operation?.id)).size).toBe(1);
+    expect(calls[0]![0]!.operation).toMatchObject({ name: 'Analysis' });
     expect(new Set(c.db.jobs.rows.map((j) => j.fileId)).size).toBe(1201);
   });
 

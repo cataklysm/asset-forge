@@ -30,7 +30,56 @@ const asset = {
   coverIsChosen: false,
 };
 const files = [];
+const operationId = '55555555-5555-4555-8555-555555555555';
 const handlers = {
+  'jobs:operations': () => ({
+    items: [
+      {
+        id: operationId,
+        name: 'Website import',
+        type: 'file.download',
+        assetName: 'Forest guardian',
+        createdAt: '2026-11-29T12:00:00Z',
+        total: 1000,
+        succeeded: 820,
+        failed: 2,
+        cancelled: 0,
+        running: 4,
+        queued: 174,
+        waiting: 0,
+      },
+    ],
+    total: 1,
+  }),
+  'jobs:list': (request) => {
+    assert.equal(request.operationId, operationId);
+    const items = Array.from({ length: Math.min(request.limit, 1000 - request.offset) }, (_, i) => {
+      const index = request.offset + i;
+      return {
+        id: `60000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        type: 'file.download',
+        status: index === 0 ? 'failed' : 'queued',
+        attempt: 1,
+        fileId: null,
+        fileName: `operation-file-${index}.jpg`,
+        errorCode: index === 0 ? 'download_forbidden' : null,
+        errorMessage: index === 0 ? 'The download was forbidden' : null,
+        createdAt: '2026-11-29T12:00:00Z',
+        startedAt: null,
+        finishedAt: null,
+        runAfter: null,
+        providerId: null,
+        providerName: null,
+        model: null,
+        mode: null,
+        url: `https://example.com/operation-file-${index}.jpg`,
+        host: 'example.com',
+        result: null,
+        trainingSetExport: null,
+      };
+    });
+    return { items, total: 1000 };
+  },
   'sites:list': () => ({
     profiles: [{ ...profile, id: '44444444-4444-4444-8444-444444444444', site: 'other.example' }, profile],
   }),
@@ -229,12 +278,27 @@ app.whenReady().then(async () => {
     assert.equal(requests.filter((request) => request.channel === 'dialog:pickFiles').length, 0);
     const location = window.webContents.getURL();
     assert.equal(location, process.env.ASSETFORGE_IMPORT_SMOKE_URL);
+    await evaluate(`Array.from(document.querySelectorAll('nav a')).find(link => link.textContent === 'Jobs').click()`);
+    await wait(`document.body.textContent.includes('822 / 1000 finished')`);
+    assert.equal(requests.filter((request) => request.channel === 'jobs:list').length, 0);
+    await screenshot('job-operations-collapsed.png');
+    await evaluate(
+      `document.querySelector('button[aria-expanded="false"][aria-controls], section button[aria-expanded="false"]').click()`,
+    );
+    await wait(`document.body.textContent.includes('operation-file-0.jpg')`);
+    assert.ok(
+      requests.some((request) => request.channel === 'jobs:list' && request.request.operationId === operationId),
+    );
+    await screenshot('job-operations-expanded.png');
     assert.deepEqual(errors, []);
     console.log(
-      'PASS: native popover geometry, source website dialog with matching profile/URL/asset/role, no automatic crawl, mixed-file ZIP cancel/unpack, one import request and no file navigation.',
+      'PASS: native source import, ZIP choices, collapsed operation summaries and lazy scoped member table with 1,000 jobs; no navigation or renderer errors.',
     );
   } catch (error) {
     console.error(error);
+    if (window && !window.isDestroyed()) {
+      console.error(await window.webContents.executeJavaScript('document.body.innerText'));
+    }
     app.exitCode = 1;
   } finally {
     window?.destroy();
