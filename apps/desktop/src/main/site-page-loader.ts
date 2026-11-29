@@ -1,6 +1,7 @@
 import { belongsToSite } from '@assetforge/contracts';
 import type { PageLoader, PageLoadResult } from '@assetforge/core';
-import { extractionCode, readExtraction } from './site-extraction.js';
+import { extractionCode, readExtraction, type Extraction } from './site-extraction.js';
+import { SiteFileRuleReader } from './site-file-rules.js';
 
 /**
  * How a page load waits: poll every `pollMs` from the moment the document is parsed, at most `settleMs` after the
@@ -140,6 +141,7 @@ function loadPage(
  * The state of one page load. Every way it ends goes through `finish`, which runs once and stops the view.
  */
 class PageLoad {
+  private readonly fileRules: SiteFileRuleReader | null;
   private readonly view: PageView;
   private readonly slots: ListenerSlots;
   private readonly timing: PageTiming;
@@ -190,6 +192,16 @@ class PageLoad {
     this.request = request;
     this.names = Object.keys(request.queries);
     this.code = extractionCode(request.queries);
+    this.fileRules =
+      request.fileRules === undefined
+        ? null
+        : new SiteFileRuleReader(
+            (code) => view.evaluate(code),
+            request.fileRules,
+            request.waitFor,
+            () => this.isDone || request.signal.aborted,
+            (value, base) => this.usable(value, base),
+          );
     this.ended = new Promise<PageLoadResult>((resolve) => {
       this.settle = resolve;
     });
@@ -290,14 +302,17 @@ class PageLoad {
     /** The URL values of the last poll made while the load was still under way. */
     let seen = '';
     for (;;) {
-      let raw: unknown;
+      let extraction: Extraction | null;
       try {
-        raw = await this.view.evaluate(this.code);
+        extraction =
+          this.fileRules === null
+            ? readExtraction(await this.view.evaluate(this.code), this.names)
+            : await this.fileRules.read();
       } catch {
-        raw = undefined; // The page was replaced meanwhile; ask again.
+        extraction = null; // The page was replaced meanwhile; ask again.
       }
       if (this.isDone) return;
-      const values = this.judge(raw, seen);
+      const values = this.judge(extraction, seen);
       if (values === null) return;
       seen = values;
       await sleep(this.timing.pollMs);
@@ -308,16 +323,16 @@ class PageLoad {
   /**
    * Judges one poll: finishes the load on an invalid query, a match that counts, or the end of the settle time.
    *
-   * @param raw what the page answered; undefined when it could not be asked
+   * @param extraction what the page answered; null when it could not be asked
    * @param seen the URL values of the last poll while the load was still under way
    * @returns the URL values to remember for the next poll; null when the load finished
    */
-  private judge(raw: unknown, seen: string): string | null {
-    const extraction = raw === undefined ? null : readExtraction(raw, this.names);
+  private judge(extraction: Extraction | null, seen: string): string | null {
     if (extraction?.kind === 'invalid') {
       this.finish({ ok: false, reason: 'invalid_xpath', query: extraction.query });
       return null;
     }
+    if (this.fileRules?.waiting) return '';
     let remembered = '';
     if (
       extraction !== null &&
@@ -336,6 +351,8 @@ class PageLoad {
       }
       remembered = values;
     }
+    // An activated original may arrive after the normal settle window; still allow its second stable poll.
+    if (this.fileRules !== null && remembered !== '') return remembered;
     if (this.settledAt !== null && Date.now() >= this.settledAt + this.timing.settleMs) {
       this.finish(this.missed('no_match'));
       return null;

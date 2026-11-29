@@ -192,7 +192,7 @@ class SiteCrawl {
     if (finalPage !== null && !this.state.seenPages.has(finalPage)) this.state.redirectedPages.add(finalPage);
 
     const thumbnails = this.resolveAll(page.results[SITE_QUERY.thumbnails], pageBase);
-    if (this.profile.file === '') {
+    if (this.profile.file === '' && this.profile.fileRules === undefined) {
       await this.addFiles(thumbnails, finalPage ?? pageUrl);
     } else {
       await this.schedule.details(thumbnails, (url) => this.readDetailPage(url));
@@ -410,7 +410,14 @@ class SiteCrawl {
   private async load(url: string, queries: Record<string, string>, waitFor: string): Promise<PageLoadResult> {
     this.checkCancel();
     await this.schedule.pace();
-    const result = await this.dependencies.pages.load(url, { queries, waitFor, signal: this.signal });
+    const result = await this.dependencies.pages.load(url, {
+      queries,
+      waitFor,
+      signal: this.signal,
+      ...(waitFor === SITE_QUERY.file && this.profile.fileRules !== undefined
+        ? { fileRules: this.profile.fileRules }
+        : {}),
+    });
     this.checkCancel();
     if (!result.ok && result.reason === 'invalid_xpath') {
       throw new ValidationFailedError(INVALID_XPATH[result.query] ?? INVALID_XPATH[SITE_QUERY.thumbnails]!);

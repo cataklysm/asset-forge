@@ -1,4 +1,4 @@
-import { useId, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import type { FileKind, SiteProfile } from '@assetforge/contracts';
 import {
   DELETE_LABEL,
@@ -38,54 +38,12 @@ import {
   URL_CONTAINS_LABEL,
   URL_CONTAINS_TITLE,
 } from '../labels';
-import { BUTTON, FOCUS, INPUT, LABEL, SELECT } from '../ui';
+import { BUTTON, FOCUS, LABEL, SELECT } from '../ui';
 import { orderedKinds, type ProfileDraft } from './site-import-state';
+import { SiteFileRulesForm } from './SiteFileRulesForm';
+import { Field } from './SiteProfileField';
 
 // The left half of the site import dialog: the profile select and the form of the selected profile.
-
-/** The props of one labelled text input. */
-interface FieldProps {
-  /** The visible label. */
-  label: string;
-  /** The tooltip of the input. */
-  title?: string;
-  /** The typed text. */
-  value: string;
-  /** Whether the input takes no typing. */
-  readOnly: boolean;
-  /** Whether a number is typed, for the on-screen keyboard. */
-  numeric?: boolean;
-  /** Receives the typed text. */
-  onChange(value: string): void;
-}
-
-/**
- * A labelled text input of the dialog.
- *
- * @param props the label, tooltip, value and change
- * @returns the label above the input
- */
-export function Field({ label, title, value, readOnly, numeric = false, onChange }: FieldProps) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="text"
-        className={INPUT}
-        title={title}
-        spellCheck={false}
-        inputMode={numeric ? 'decimal' : undefined}
-        value={value}
-        readOnly={readOnly}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </div>
-  );
-}
 
 /** The props of the profile form. */
 interface Props {
@@ -240,12 +198,20 @@ export function SiteProfileForm(props: Props) {
         readOnly={locked}
         onChange={(pagination) => onDraftChange({ pagination })}
       />
-      <Field
-        label={FILE_XPATH_LABEL}
-        title={FILE_XPATH_TITLE}
-        value={draft.file}
-        readOnly={locked}
-        onChange={(file) => onDraftChange({ file })}
+      {draft.fileRules.length === 0 && (
+        <Field
+          label={FILE_XPATH_LABEL}
+          title={FILE_XPATH_TITLE}
+          value={draft.file}
+          readOnly={locked}
+          onChange={(file) => onDraftChange({ file })}
+        />
+      )}
+      <SiteFileRulesForm
+        rules={draft.fileRules}
+        file={draft.file}
+        locked={locked}
+        onChange={(fileRules) => onDraftChange({ fileRules, file: '' })}
       />
       <fieldset className="flex flex-col gap-1">
         <legend className={LABEL}>{SITE_KINDS_LABEL}</legend>

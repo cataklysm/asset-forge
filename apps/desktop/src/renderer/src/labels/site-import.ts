@@ -16,6 +16,19 @@ export const PAGINATION_XPATH_LABEL = 'Pagination XPath';
 export const PAGINATION_XPATH_TITLE = 'Selects the links to further gallery pages; empty for one page';
 export const FILE_XPATH_LABEL = 'File XPath';
 export const FILE_XPATH_TITLE = 'Selects the file on a detail page; empty when a gallery link is the file';
+/** Labels and guidance for independent detail extraction rules. */
+export const SITE_FILE_RULE_TEXT = {
+  add: 'Add extraction rule',
+  remove: 'Remove rule',
+  result: 'Result XPath',
+  resultHint:
+    'Selects href, src, an attribute/text node or a single CSS background image. Also waits for this result after a click.',
+  click: 'Click before extraction',
+  clickXPath: 'Click XPath',
+  clickHint:
+    'Clicks the first matching HTML element once. If absent, this rule is skipped. An activated rule must return an original before the page timeout.',
+  hint: 'Use separate rules for images and videos. Only enable clicks for elements that open the original.',
+};
 export const SITE_KINDS_LABEL = 'Kinds';
 export const MIN_SIZE_LABEL = 'Min. size';
 export const MIN_SIZE_TITLE = 'In KB; smaller files are not kept';

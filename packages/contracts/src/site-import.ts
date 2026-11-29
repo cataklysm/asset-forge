@@ -39,6 +39,22 @@ export const SiteFilterSchema = z.object({
 /** Which downloaded files a site import keeps. */
 export type SiteFilter = z.infer<typeof SiteFilterSchema>;
 
+/** Maximum independent file rules evaluated on one detail page. */
+export const SITE_MAX_FILE_RULES = 10;
+/** One direct extraction or an optional click followed by extraction of the resulting element. */
+export const SiteFileRuleSchema = z
+  .object({
+    xpath: z.string().trim().min(1).max(SITE_XPATH_MAX),
+    clickBeforeExtraction: z.boolean(),
+    clickXPath: z.string().max(SITE_XPATH_MAX),
+  })
+  .refine((rule) => !rule.clickBeforeExtraction || rule.clickXPath.trim() !== '', {
+    path: ['clickXPath'],
+    message: 'A click target is required',
+  });
+/** A file rule; the first matching click target is activated once per page load. */
+export type SiteFileRule = z.infer<typeof SiteFileRuleSchema>;
+
 /** The fields a stored profile and a save request share. */
 const profileFields = {
   name: z.string().trim().min(1).max(SITE_PROFILE_NAME_MAX),
@@ -48,6 +64,8 @@ const profileFields = {
   pagination: z.string().max(SITE_XPATH_MAX),
   /** Empty: a thumbnail link is the file itself. */
   file: z.string().max(SITE_XPATH_MAX),
+  /** When present, replaces the legacy file expression on detail pages. */
+  fileRules: z.array(SiteFileRuleSchema).min(1).max(SITE_MAX_FILE_RULES).optional(),
   kinds: SiteFilterSchema.shape.kinds,
   minBytes: SiteFilterSchema.shape.minBytes,
   /** When set, a file URL must contain it, regardless of case. */

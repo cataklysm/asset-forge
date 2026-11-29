@@ -25,6 +25,8 @@ export const EXTRACT_SCRIPT = `function (input) {
   var baseOf = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI').get;
   var lengthOf = Object.getOwnPropertyDescriptor(XPathResult.prototype, 'snapshotLength').get;
   var itemOf = XPathResult.prototype.snapshotItem;
+  var computedStyle = window.getComputedStyle;
+  var propertyOf = CSSStyleDeclaration.prototype.getPropertyValue;
   var results = {};
   var counts = {};
   var names = Object.keys(data.queries);
@@ -53,6 +55,15 @@ export const EXTRACT_SCRIPT = `function (input) {
         if (type === 1) {
           if (hasAttribute.call(node, 'href')) value = getAttribute.call(node, 'href');
           else if (hasAttribute.call(node, 'src')) value = getAttribute.call(node, 'src');
+          else {
+            var background = propertyOf.call(computedStyle.call(window, node), 'background-image');
+            // CSSOM serializes a single background URL as url("..."); gradients and layers are not file values.
+            var match = /^url\\(\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)'|([^\\s"']*))\\s*\\)$/.exec(background);
+            if (match) value = (match[1] ?? match[2] ?? match[3]).replace(/\\\\(?:([0-9a-fA-F]{1,6})\\s?|([^\\r\\n]))/g, function (_, hex, char) {
+              var point = hex ? parseInt(hex, 16) : 0;
+              return hex ? (point === 0 || point > 1114111 || (point >= 55296 && point <= 57343) ? '\\uFFFD' : String.fromCodePoint(point)) : char;
+            });
+          }
         } else if (type === 2 || type === 3) {
           value = nodeValueOf.call(node);
         }

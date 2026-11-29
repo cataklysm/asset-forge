@@ -10,6 +10,9 @@ import {
   SITE_REQUEST_GAP_MS,
   SITE_URL_CONTAINS_MAX,
   SITE_XPATH_MAX,
+  SiteFileRuleSchema,
+  SITE_MAX_FILE_RULES,
+  type SiteFileRule,
   type FileKind,
   type SaveSiteProfile,
   type SiteCrawlProblem,
@@ -48,6 +51,8 @@ export interface ProfileDraft {
   pagination: string;
   /** The XPath of the file on a detail page; empty when the thumbnail links the file. */
   file: string;
+  /** Optional detail rules; an empty list uses the legacy file field. */
+  fileRules: SiteFileRule[];
   /** Always in the order of `FILE_KIND_OPTIONS`. */
   kinds: FileKind[];
   /** The minimum size in KB. */
@@ -90,6 +95,7 @@ export function newDraft(): ProfileDraft {
     thumbnails: '',
     pagination: '',
     file: '',
+    fileRules: [],
     kinds: orderedKinds(SITE_DEFAULT_KINDS),
     minKb: '0',
     urlContains: '',
@@ -114,6 +120,7 @@ export function draftOf(profile: SiteProfile): ProfileDraft {
     thumbnails: profile.thumbnails,
     pagination: profile.pagination,
     file: profile.file,
+    fileRules: profile.fileRules?.map((rule) => ({ ...rule })) ?? [],
     kinds: orderedKinds(profile.kinds),
     minKb: String(profile.minBytes / BYTES_PER_KB),
     urlContains: profile.urlContains,
@@ -175,6 +182,11 @@ export function saveRequestOf(draft: ProfileDraft, id: string | null): SaveSiteP
   if (name === '' || name.length > SITE_PROFILE_NAME_MAX) return null;
   if (draft.thumbnails.trim() === '' || draft.thumbnails.length > SITE_XPATH_MAX) return null;
   if (draft.pagination.length > SITE_XPATH_MAX || draft.file.length > SITE_XPATH_MAX) return null;
+  if (
+    draft.fileRules.length > SITE_MAX_FILE_RULES ||
+    draft.fileRules.some((rule) => !SiteFileRuleSchema.safeParse(rule).success)
+  )
+    return null;
   if (draft.urlContains.length > SITE_URL_CONTAINS_MAX) return null;
   if (draft.kinds.length === 0) return null;
   const minBytes = bytesOfKb(draft.minKb);
@@ -201,6 +213,7 @@ export function saveRequestOf(draft: ProfileDraft, id: string | null): SaveSiteP
     thumbnails: draft.thumbnails,
     pagination: draft.pagination,
     file: draft.file,
+    ...(draft.fileRules.length > 0 ? { fileRules: draft.fileRules } : {}),
     kinds: orderedKinds(draft.kinds),
     minBytes,
     urlContains: draft.urlContains,

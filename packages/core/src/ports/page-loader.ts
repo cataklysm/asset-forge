@@ -1,3 +1,5 @@
+import type { SiteFileRule } from '@assetforge/contracts';
+
 /** How the loading of one page of a site crawl ended. */
 export type PageLoadResult =
   /**
@@ -31,6 +33,12 @@ export interface PageLoader {
    */
   load(
     url: string,
-    options: { queries: Record<string, string>; waitFor: string; signal: AbortSignal },
+    options: {
+      queries: Record<string, string>;
+      waitFor: string;
+      signal: AbortSignal;
+      /** Optional detail rules; their collected values answer the waitFor query. */
+      fileRules?: readonly SiteFileRule[];
+    },
   ): Promise<PageLoadResult>;
 }

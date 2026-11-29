@@ -18,7 +18,7 @@ import {
 } from '../labels';
 import { BORDER, BUTTON, MUTED } from '../ui';
 import { noFilesHeadline, problemText, type CrawlProgressState } from './site-import-state';
-import { Field } from './SiteProfileForm';
+import { Field } from './SiteProfileField';
 
 // The right half of the site import dialog: the gallery URL, the test with its progress, and the test's answer.
 
