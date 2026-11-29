@@ -89,3 +89,10 @@ it('the New asset dialog shows the hint, keeps Create enabled and Open closes it
   expect(onOpenExisting).toHaveBeenCalledWith(MATCH.id);
   expect(onClose).toHaveBeenCalled();
 });
+
+it('asks with the excluded asset when excludeId is given', async () => {
+  const api = installFakeApi({ 'assets:findByName': () => ({ matches: [] }) });
+  const own = nextId();
+  render(<SameNameHint name="Oak" excludeId={own} onOpen={() => {}} />);
+  await waitFor(() => expect(findCalls(api)).toEqual([{ name: 'Oak', excludeId: own }]));
+});

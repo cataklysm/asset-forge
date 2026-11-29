@@ -1,10 +1,20 @@
 import { useState } from 'react';
 import type { Asset } from '@assetforge/contracts';
 import { call, describeError } from '../api';
-import { CANCEL_LABEL, mergeDialogTitle, mergeFailedLine, mergeFilesLine, MERGE_LABEL, MERGE_TITLE } from '../labels';
+import { useAssetOperation } from '../hooks/useAssetOperation';
+import {
+  CANCEL_LABEL,
+  mergeCancelledLine,
+  mergeDialogTitle,
+  mergeFailedLine,
+  mergeFilesLine,
+  MERGE_LABEL,
+  MERGE_TITLE,
+} from '../labels';
 import { useTrash } from '../trash-context';
-import { ALERT, BUTTON } from '../ui';
+import { ALERT, BUTTON, MUTED } from '../ui';
 import { AssetPicker } from './AssetPicker';
+import { CountProgressView } from './CountProgressView';
 import { Dialog } from './Dialog';
 
 // The dialog that moves the files of one asset into another and trashes the first.
@@ -34,16 +44,20 @@ export function MergeAssetDialog({ sourceId, sourceName, fileCount, onClose, onM
   const [target, setTarget] = useState<Asset | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const operation = useAssetOperation(busy);
 
   /** Merges into the picked target. */
   async function merge() {
     if (target === null || busy) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const result = await call('assets:merge', { sourceId, targetId: target.id });
       trash.refresh();
       if (result.merged) onMerged(target.id);
+      else if (result.cancelled) setNotice(mergeCancelledLine(result.moved));
       else setError(mergeFailedLine(result.failed));
     } catch (caught) {
       setError(describeError(caught));
@@ -60,12 +74,27 @@ export function MergeAssetDialog({ sourceId, sourceName, fileCount, onClose, onM
             {error}
           </p>
         )}
+        {notice !== null && (
+          <p role="status" className={`text-sm ${MUTED}`}>
+            {notice}
+          </p>
+        )}
         <AssetPicker excludeIds={[sourceId]} onPick={setTarget} fullWidth />
         {target !== null && <p className="text-sm text-text">{mergeFilesLine(fileCount, target.name)}</p>}
+        {busy && (
+          <CountProgressView
+            done={operation.progress?.done ?? 0}
+            total={operation.progress?.total ?? 0}
+            cancelling={operation.cancelRequested || operation.progress?.cancelling === true}
+            onCancel={operation.cancel}
+          />
+        )}
         <div className="flex justify-end gap-2">
-          <button type="button" className={BUTTON} disabled={busy} onClick={onClose}>
-            {CANCEL_LABEL}
-          </button>
+          {!busy && (
+            <button type="button" className={BUTTON} onClick={onClose}>
+              {CANCEL_LABEL}
+            </button>
+          )}
           <button
             type="button"
             className={BUTTON}

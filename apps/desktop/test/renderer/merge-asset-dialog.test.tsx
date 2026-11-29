@@ -77,14 +77,57 @@ it('a merge left unfinished without a failed file asks to run it again', async (
   expect(onMerged).not.toHaveBeenCalled();
 });
 
-it('both buttons are busy while the merge runs', async () => {
+it('while the merge runs the dialog shows the progress and the merge button is busy', async () => {
   const user = userEvent.setup();
   const gate = deferred<{ merged: boolean; moved: number; failed: number; cancelled: boolean }>();
-  setup({ 'assets:merge': () => gate.promise });
+  setup({
+    'assets:merge': () => gate.promise,
+    'assets:operationProgress': () => ({ kind: 'merge', assetId: SOURCE, done: 1, total: 3, cancelling: false }),
+  });
   await pick(user);
   await user.click(mergeButton());
   expect(mergeButton().disabled).toBe(true);
-  const cancel = within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
-  expect(cancel.disabled).toBe(true);
+  expect(await screen.findByText('1 of 3')).toBeTruthy();
+  expect(screen.getByRole('progressbar')).toBeTruthy();
   gate.resolve({ merged: true, moved: 3, failed: 0, cancelled: false });
+});
+
+it('the dialog cannot be closed while the merge runs', async () => {
+  const user = userEvent.setup();
+  const gate = deferred<{ merged: boolean; moved: number; failed: number; cancelled: boolean }>();
+  const { onClose } = setup({ 'assets:merge': () => gate.promise });
+  await pick(user);
+  await user.click(mergeButton());
+  await user.keyboard('{Escape}');
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  gate.resolve({ merged: true, moved: 3, failed: 0, cancelled: false });
+});
+
+it('Cancel during the merge asks the main process to stop it', async () => {
+  const user = userEvent.setup();
+  const gate = deferred<{ merged: boolean; moved: number; failed: number; cancelled: boolean }>();
+  const { api } = setup({
+    'assets:merge': () => gate.promise,
+    'assets:cancelOperation': () => ({ cancelling: true }),
+  });
+  await pick(user);
+  await user.click(mergeButton());
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(api.calls.some((c) => c.channel === 'assets:cancelOperation')).toBe(true));
+  gate.resolve({ merged: false, moved: 1, failed: 0, cancelled: true });
+});
+
+it('a cancelled merge names the moved files and stays on the source', async () => {
+  const user = userEvent.setup();
+  const { onMerged, onClose } = setup({
+    'assets:merge': () => ({ merged: false, moved: 2, failed: 0, cancelled: true }),
+  });
+  await pick(user);
+  await user.click(mergeButton());
+  expect(await screen.findByText('Cancelled after 2 files were moved')).toBeTruthy();
+  expect(onMerged).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(mergeButton().disabled).toBe(false);
 });
