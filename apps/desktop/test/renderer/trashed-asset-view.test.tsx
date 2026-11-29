@@ -1,0 +1,141 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { expect, it } from 'vitest';
+import { NO_FILE_FILTERS } from '../../src/renderer/src/list-state';
+import { TrashScreen, type TrashListState } from '../../src/renderer/src/screens/TrashScreen';
+import { TagsProvider } from '../../src/renderer/src/tags-context';
+import { TrashProvider } from '../../src/renderer/src/trash-context';
+import { installFakeApi, type FakeHandlers } from './fake-api';
+import { fileRecord, pageOf, trashedAsset } from './fixtures';
+
+/** The screen with its tabs. */
+function Screen() {
+  const [state, setState] = useState<TrashListState>({ filters: NO_FILE_FILTERS, scrollOffset: 0 });
+  return (
+    <TagsProvider>
+      <TrashProvider>
+        <div className="flex h-[800px] flex-col">
+          <TrashScreen state={state} onStateChange={setState} />
+        </div>
+      </TrashProvider>
+    </TagsProvider>
+  );
+}
+
+const ASSET = trashedAsset({ name: 'Old oak', fileCount: 1 });
+
+function install(handlers: FakeHandlers = {}) {
+  let present = true;
+  return installFakeApi({
+    'trash:summary': () => ({ count: 0, assetCount: present ? 1 : 0, projectCount: 0 }),
+    'files:list': (request: { scope: { kind: string } }) =>
+      request.scope.kind === 'trashedAsset'
+        ? pageOf([fileRecord({ originalName: 'bark.png', assetId: ASSET.id, assetTrashed: true })], 1)
+        : pageOf([], 0),
+    'assets:listTrashed': () => pageOf(present ? [ASSET] : [], present ? 1 : 0),
+    'assets:restore': () => {
+      present = false;
+      return {} as never;
+    },
+    'assets:purge': () => {
+      present = false;
+      return { purged: true, failed: 0, cancelled: false };
+    },
+    'assetTypes:list': () => [],
+    'tags:suggest': () => [],
+    ...handlers,
+  });
+}
+
+const callsOf = (api: ReturnType<typeof install>, channel: string) =>
+  api.calls.filter((c) => c.channel === channel).map((c) => c.request);
+
+async function openView(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('tab', { name: /Assets/ }));
+  await user.click(await screen.findByRole('link', { name: 'Old oak' }));
+  return screen.findByRole('navigation', { name: 'Breadcrumb' });
+}
+
+it('the name link opens the read-only view with a breadcrumb and the files of the asset', async () => {
+  const user = userEvent.setup();
+  const api = install();
+  render(<Screen />);
+  const crumb = await openView(user);
+  expect(within(crumb).getByText('Old oak')).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      callsOf(api, 'files:list').some(
+        (r) =>
+          (r as { scope: unknown }).scope &&
+          JSON.stringify((r as { scope: unknown }).scope) ===
+            JSON.stringify({ kind: 'trashedAsset', assetId: ASSET.id }),
+      ),
+    ).toBe(true),
+  );
+  expect(await screen.findByText('bark.png')).toBeTruthy();
+});
+
+it('a double click on the row opens the view', async () => {
+  const user = userEvent.setup();
+  install();
+  render(<Screen />);
+  await user.click(await screen.findByRole('tab', { name: /Assets/ }));
+  await user.dblClick((await screen.findByText('Old oak')).closest('tr')!);
+  expect(await screen.findByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy();
+});
+
+it('Enter on the name link opens the view', async () => {
+  const user = userEvent.setup();
+  install();
+  render(<Screen />);
+  await user.click(await screen.findByRole('tab', { name: /Assets/ }));
+  (await screen.findByRole('link', { name: 'Old oak' })).focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy();
+});
+
+it('the breadcrumb goes back to the Assets tab', async () => {
+  const user = userEvent.setup();
+  install();
+  render(<Screen />);
+  const crumb = await openView(user);
+  await user.click(within(crumb).getByRole('link', { name: 'Trash' }));
+  expect(await screen.findByRole('link', { name: 'Old oak' })).toBeTruthy();
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+});
+
+it('Restore in the view restores the asset and returns to the tab', async () => {
+  const user = userEvent.setup();
+  const api = install();
+  render(<Screen />);
+  await openView(user);
+  await user.click(await screen.findByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(callsOf(api, 'assets:restore')).toEqual([{ assetId: ASSET.id }]));
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull());
+  expect(await screen.findByText('No assets in the trash')).toBeTruthy();
+});
+
+it('Delete permanently in the view asks first, purges and returns to the tab', async () => {
+  const user = userEvent.setup();
+  const api = install();
+  render(<Screen />);
+  await openView(user);
+  await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
+  expect(callsOf(api, 'assets:purge')).toEqual([]);
+  const dialog = await screen.findByRole('dialog', { name: 'Delete Old oak permanently?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+  await waitFor(() => expect(callsOf(api, 'assets:purge')).toEqual([{ assetId: ASSET.id }]));
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull());
+});
+
+it('the file menu of a file in the view offers only Details', async () => {
+  const user = userEvent.setup();
+  install();
+  render(<Screen />);
+  await openView(user);
+  await screen.findByText('bark.png');
+  await user.click(screen.getAllByRole('button', { name: /more|actions|menu/i })[0]!);
+  const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+  expect(items).toEqual(['Details']);
+});

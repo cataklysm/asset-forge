@@ -7,8 +7,6 @@ import { usePagedList } from '../hooks/usePagedList';
 import {
   PURGE_ASSET_TITLE,
   PURGE_LABEL,
-  purgeAssetFailedLine,
-  purgeAssetTitle,
   RESTORE_ASSET_TITLE,
   RESTORE_LABEL,
   TRASHED_ACTIONS_COLUMN,
@@ -23,9 +21,10 @@ import {
 import { PAGE_SIZE } from '../paged-list';
 import { failedFirstEntry } from '../paged-view';
 import { ALERT, BUTTON_INLINE, MUTED } from '../ui';
-import { ConfirmDialog } from './ConfirmDialog';
 import { CoverImage } from './CoverImage';
+import { Link } from './Link';
 import { ListRetry } from './PageFailure';
+import { PurgeAssetDialog } from './PurgeAssetDialog';
 
 // The assets in the trash with Restore and Delete permanently.
 
@@ -38,6 +37,8 @@ interface Props {
   reloadToken: number;
   /** Called after a restore or a purge, so the counts can be read again. */
   onChanged(): void;
+  /** Opens the read-only view of a trashed asset. */
+  onOpen(asset: TrashedAsset): void;
 }
 
 /**
@@ -63,10 +64,10 @@ async function readTypeNames(): Promise<Map<string, string>> {
 /**
  * A table of the trashed assets, newest deletion first, loaded page by page while the table is scrolled.
  *
- * @param props the reload token and the change callback
+ * @param props the reload token, the change callback and the opener of a trashed asset
  * @returns the table, or its empty or failed state
  */
-export function TrashedAssets({ reloadToken, onChanged }: Props) {
+export function TrashedAssets({ reloadToken, onChanged, onOpen }: Props) {
   const [pages, setPages] = useState(1);
   const [purging, setPurging] = useState<TrashedAsset | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,21 +107,12 @@ export function TrashedAssets({ reloadToken, onChanged }: Props) {
     }
   }
 
-  /** Deletes the asset in the confirmation for good. */
-  async function purge(asset: TrashedAsset) {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await call('assets:purge', { assetId: asset.id });
-      if (!result.purged) setError(purgeAssetFailedLine(result.failed));
-    } catch (caught) {
-      setError(describeError(caught));
-    } finally {
-      setBusy(false);
-      setPurging(null);
-      list.refresh();
-      onChanged();
-    }
+  /** Ends the confirmation once the purge answered; its line, if any, shows above the list. */
+  function purged(line: string | null) {
+    setPurging(null);
+    setError(line);
+    list.refresh();
+    onChanged();
   }
 
   if (failed !== null) return <ListRetry failed={failed} onRetry={list.retry} />;
@@ -146,11 +138,13 @@ export function TrashedAssets({ reloadToken, onChanged }: Props) {
           </thead>
           <tbody>
             {items.map((asset) => (
-              <tr key={asset.id} className="border-t border-line">
+              <tr key={asset.id} className="border-t border-line" onDoubleClick={() => onOpen(asset)}>
                 <td className="p-2">
                   <CoverImage fileId={asset.coverFileId} size="thumb" fallback="–" className="h-12 w-12" />
                 </td>
-                <td className="p-2">{asset.name}</td>
+                <td className="p-2">
+                  <Link onFollow={() => onOpen(asset)}>{asset.name}</Link>
+                </td>
                 <td className="p-2">{types.data?.get(asset.typeId) ?? '–'}</td>
                 <td className="p-2 tabular-nums">{asset.fileCount}</td>
                 <td className="p-2">{formatDateTime(asset.deletedAt)}</td>
@@ -181,14 +175,7 @@ export function TrashedAssets({ reloadToken, onChanged }: Props) {
           </tbody>
         </table>
       </div>
-      <ConfirmDialog
-        open={purging !== null}
-        title={purging === null ? '' : purgeAssetTitle(purging.name)}
-        confirmLabel={PURGE_LABEL}
-        busy={busy}
-        onConfirm={() => purging !== null && void purge(purging)}
-        onCancel={() => setPurging(null)}
-      />
+      <PurgeAssetDialog asset={purging} onFinished={purged} onCancel={() => setPurging(null)} />
     </div>
   );
 }

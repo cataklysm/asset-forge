@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FileRecord } from '@assetforge/contracts';
+import type { FileRecord, TrashedAsset } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FileBrowser } from '../components/FileBrowser';
@@ -7,6 +7,7 @@ import { FileDetailDialog } from '../components/FileDetailDialog';
 import { Page } from '../components/Page';
 import { Tabs } from '../components/Tabs';
 import { TrashedAssets } from '../components/TrashedAssets';
+import { TrashedAssetView } from '../components/TrashedAssetView';
 import { TrashedProjects } from '../components/TrashedProjects';
 import { batchResult, ResultStrip, type BatchResult } from '../components/ResultStrip';
 import { SelectionBar } from '../components/SelectionBar';
@@ -101,6 +102,8 @@ export function TrashScreen({ state, onStateChange }: Props) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<TrashSection>('files');
+  // The trashed asset whose read-only view replaces the tabs.
+  const [openAsset, setOpenAsset] = useState<TrashedAsset | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const positionRef = useRef<ViewPosition | null>(null);
   const detail = useFileDialog(containerRef);
@@ -264,93 +267,111 @@ export function TrashScreen({ state, onStateChange }: Props) {
         {result !== null && (
           <ResultStrip title={result.title} failures={result.failures} onDismiss={() => setResult(null)} />
         )}
-        <Tabs<TrashSection>
-          label={TRASH_SECTIONS_LABEL}
-          active={section}
-          onChange={setSection}
-          tabs={[
-            { id: 'files', label: TRASH_FILES_TAB_LABEL, count: total },
-            { id: 'assets', label: TRASH_ASSETS_TAB_LABEL, count: trash.assetCount },
-            { id: 'projects', label: TRASH_PROJECTS_TAB_LABEL, count: trash.projectCount },
-          ]}
-        >
-          {section === 'assets' && <TrashedAssets reloadToken={reloadToken} onChanged={trash.refresh} />}
-          {section === 'projects' && <TrashedProjects reloadToken={reloadToken} onChanged={trash.refresh} />}
-          {section === 'files' && (
-            <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
-              <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
-                <button
-                  type="button"
-                  className={BUTTON}
-                  disabled={busy}
-                  title={RESTORE_SELECTION_TITLE}
-                  onClick={() => void restoreSelected()}
-                >
-                  {RESTORE_LABEL}
-                </button>
-                <button
-                  type="button"
-                  className={BUTTON}
-                  disabled={busy}
-                  title={PURGE_SELECTION_TITLE}
-                  onClick={() => askPurge(selected)}
-                >
-                  {PURGE_LABEL}
-                </button>
-              </SelectionBar>
-              <FileBrowser
-                scope={TRASH}
-                filters={state.filters}
-                onFiltersChange={setFilters}
-                showRoleFilter={false}
-                view={view}
-                onViewChange={setView}
-                restore={{ scrollOffset: state.scrollOffset, index: null, focus: false }}
-                positionRef={positionRef}
-                selection={selection}
-                onSelectionChange={setSelection}
-                reloadToken={reloadToken + renameToken}
-                onOpen={detail.open}
-                menuItems={(file) =>
-                  fileMenuItems(file, {
-                    cover: null,
-                    onDetails: () => detail.open(file),
-                    onRestore: reported(() => restoreOne(file)),
-                    onPurge: () => askPurge([file]),
-                    onError: setError,
-                  })
-                }
-                onDeleteKey={() => askPurge(selected)}
-                emptyText={TRASH_EMPTY_TEXT}
-                viewer={{
-                  fileId: shown?.id ?? null,
-                  onView: (file) => (file === null ? detail.close() : detail.show(file)),
-                  render: (list) =>
-                    shown !== null && (
-                      <FileDetailDialog
-                        file={shown}
-                        asset={null}
-                        actions={{
-                          cover: null,
-                          onRestore: () => restoreOne(shown),
-                          onPurge: () => askPurgeFromDialog(shown),
-                          onError: setError,
-                        }}
-                        roleControl={null}
-                        onFileChange={(file) => {
-                          detail.update(file);
-                          setSelection((current) => refreshSelected(current, [file]));
-                        }}
-                        onMeasured={detail.setDimensions}
-                        list={list}
-                        onClose={detail.close}
-                      />
-                    ),
-                }}
+        {openAsset !== null && (
+          <TrashedAssetView
+            asset={openAsset}
+            onBack={() => {
+              setOpenAsset(null);
+              setReloadToken((token) => token + 1);
+            }}
+            onChanged={trash.refresh}
+          />
+        )}
+        {openAsset === null && (
+          <Tabs<TrashSection>
+            label={TRASH_SECTIONS_LABEL}
+            active={section}
+            onChange={setSection}
+            tabs={[
+              { id: 'files', label: TRASH_FILES_TAB_LABEL, count: total },
+              { id: 'assets', label: TRASH_ASSETS_TAB_LABEL, count: trash.assetCount },
+              { id: 'projects', label: TRASH_PROJECTS_TAB_LABEL, count: trash.projectCount },
+            ]}
+          >
+            {section === 'assets' && (
+              <TrashedAssets
+                reloadToken={reloadToken}
+                onChanged={trash.refresh}
+                onOpen={(asset) => setOpenAsset(asset)}
               />
-            </div>
-          )}
-        </Tabs>
+            )}
+            {section === 'projects' && <TrashedProjects reloadToken={reloadToken} onChanged={trash.refresh} />}
+            {section === 'files' && (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+                <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    disabled={busy}
+                    title={RESTORE_SELECTION_TITLE}
+                    onClick={() => void restoreSelected()}
+                  >
+                    {RESTORE_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    disabled={busy}
+                    title={PURGE_SELECTION_TITLE}
+                    onClick={() => askPurge(selected)}
+                  >
+                    {PURGE_LABEL}
+                  </button>
+                </SelectionBar>
+                <FileBrowser
+                  scope={TRASH}
+                  filters={state.filters}
+                  onFiltersChange={setFilters}
+                  showRoleFilter={false}
+                  view={view}
+                  onViewChange={setView}
+                  restore={{ scrollOffset: state.scrollOffset, index: null, focus: false }}
+                  positionRef={positionRef}
+                  selection={selection}
+                  onSelectionChange={setSelection}
+                  reloadToken={reloadToken + renameToken}
+                  onOpen={detail.open}
+                  menuItems={(file) =>
+                    fileMenuItems(file, {
+                      cover: null,
+                      onDetails: () => detail.open(file),
+                      onRestore: reported(() => restoreOne(file)),
+                      onPurge: () => askPurge([file]),
+                      onError: setError,
+                    })
+                  }
+                  onDeleteKey={() => askPurge(selected)}
+                  emptyText={TRASH_EMPTY_TEXT}
+                  viewer={{
+                    fileId: shown?.id ?? null,
+                    onView: (file) => (file === null ? detail.close() : detail.show(file)),
+                    render: (list) =>
+                      shown !== null && (
+                        <FileDetailDialog
+                          file={shown}
+                          asset={null}
+                          actions={{
+                            cover: null,
+                            onRestore: () => restoreOne(shown),
+                            onPurge: () => askPurgeFromDialog(shown),
+                            onError: setError,
+                          }}
+                          roleControl={null}
+                          onFileChange={(file) => {
+                            detail.update(file);
+                            setSelection((current) => refreshSelected(current, [file]));
+                          }}
+                          onMeasured={detail.setDimensions}
+                          list={list}
+                          onClose={detail.close}
+                        />
+                      ),
+                  }}
+                />
+              </div>
+            )}
+          </Tabs>
+        )}
         <ConfirmDialog
           // Closed in the same render that finds the trash empty, so the title never names zero files.
           open={pending !== null && !nothingToEmpty}
