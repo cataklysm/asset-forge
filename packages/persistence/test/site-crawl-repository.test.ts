@@ -70,6 +70,41 @@ afterEach(async () => {
 });
 
 describe('durable site crawl results', () => {
+  test.each(['queued', 'running'] as const)(
+    'shows the captured target asset while only the %s crawl job exists',
+    async (status) => {
+      const row = record(30);
+      await db.siteCrawls.insert(row, {
+        id: row.id,
+        type: 'site.crawl',
+        resourceClass: 'cpu',
+        fileId: null,
+        lane: profile.site,
+        payload: { v: 1, crawlId: row.id },
+        dedupeKey: null,
+      });
+      if (status === 'running') await db.jobs.claimNext({ resourceClass: 'cpu', types: ['site.crawl'], now: T0 });
+      expect(await db.jobs.operations({ limit: 20, offset: 0 })).toMatchObject({
+        total: 1,
+        items: [{ id: row.id, assetName: row.targetAssetName, total: 1, [status]: 1 }],
+      });
+    },
+  );
+
+  test('does not attach an asset name to an inbox crawl', async () => {
+    const row = { ...record(30), target: null, targetAssetName: null };
+    await db.siteCrawls.insert(row, {
+      id: row.id,
+      type: 'site.crawl',
+      resourceClass: 'cpu',
+      fileId: null,
+      lane: profile.site,
+      payload: { v: 1, crawlId: row.id },
+      dedupeKey: null,
+    });
+    expect((await db.jobs.operations({ limit: 20, offset: 0 })).items[0]?.assetName).toBeNull();
+  });
+
   test('groups discovery and its downloads together across reopen', async () => {
     const row = record(30);
     await db.siteCrawls.insert(row, {
