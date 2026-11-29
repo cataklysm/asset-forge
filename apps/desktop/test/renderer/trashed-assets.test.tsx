@@ -51,6 +51,24 @@ it('Restore calls assets:restore and reloads', async () => {
   expect(changed).toBe(1);
 });
 
+it('a running restore disables Restore and Delete permanently, so a second click sends nothing', async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  const asset = trashedAsset({ name: 'Old oak' });
+  const api = install([asset], {
+    'assets:restore': () => new Promise<never>((resolve) => (finish = () => resolve({} as never))),
+  });
+  render(<TrashedAssets reloadToken={0} onChanged={() => {}} />);
+  const restore = await screen.findByRole('button', { name: 'Restore' });
+  await user.click(restore);
+  await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(true));
+  expect((screen.getByRole('button', { name: 'Delete permanently' }) as HTMLButtonElement).disabled).toBe(true);
+  await user.click(restore);
+  expect(callsOf(api, 'assets:restore')).toEqual([{ assetId: asset.id }]);
+  finish();
+  await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(false));
+});
+
 it('Delete permanently asks first and then calls assets:purge', async () => {
   const user = userEvent.setup();
   const asset = trashedAsset({ name: 'Old oak' });

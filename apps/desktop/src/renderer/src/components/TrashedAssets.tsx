@@ -91,16 +91,19 @@ export function TrashedAssets({ reloadToken, onChanged }: Props) {
     if (nearBottom && total !== null && pages * PAGE_SIZE < total) setPages((count) => count + 1);
   }
 
-  /** Puts one asset back. */
+  /** Puts one asset back; Restore and Delete permanently wait until it is done. */
   async function restore(asset: TrashedAsset) {
+    setBusy(true);
     setError(null);
     try {
       await call('assets:restore', { assetId: asset.id });
     } catch (caught) {
       setError(describeError(caught));
+    } finally {
+      setBusy(false);
+      list.refresh();
+      onChanged();
     }
-    list.refresh();
-    onChanged();
   }
 
   /** Deletes the asset in the confirmation for good. */
@@ -157,6 +160,7 @@ export function TrashedAssets({ reloadToken, onChanged }: Props) {
                       type="button"
                       className={BUTTON_INLINE}
                       title={RESTORE_ASSET_TITLE}
+                      disabled={busy}
                       onClick={() => void restore(asset)}
                     >
                       {RESTORE_LABEL}
@@ -165,6 +169,7 @@ export function TrashedAssets({ reloadToken, onChanged }: Props) {
                       type="button"
                       className={BUTTON_INLINE}
                       title={PURGE_ASSET_TITLE}
+                      disabled={busy}
                       onClick={() => setPurging(asset)}
                     >
                       {PURGE_LABEL}
