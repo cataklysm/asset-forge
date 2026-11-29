@@ -13,9 +13,11 @@ export async function listJobOperations(
   const where = jobListWhere({ ...filter });
   const matching = sql`select distinct coalesce(${job.operationId}, ${job.id}) from ${job} where ${where ?? sql`1`}`;
   const catalog = sql`with members as (
-    select j.*, coalesce(j.operation_id,j.id) operation_key, a.name asset_name
+    select j.*, coalesce(j.operation_id,j.id) operation_key,
+      coalesce(a.name, case when c.target is not null then c.target_asset_name end) asset_name
     from job j left join file f on f.id=j.file_id
-    left join asset a on a.id=coalesce(f.asset_id, json_extract(j.payload,'$.target.assetId'))
+    left join site_crawl c on j.type='site.crawl' and c.id=j.id
+    left join asset a on a.id=coalesce(f.asset_id, json_extract(j.payload,'$.target.assetId'), json_extract(c.target,'$.assetId'))
   ), groups as (
     select operation_key id, min(operation_name) name, min(type) type,
       case when count(distinct asset_name)=1 then max(asset_name) else null end assetName,

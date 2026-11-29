@@ -58,3 +58,15 @@ is separately covered in `jobs-ipc.test.ts`.
 
 Formatting/whitespace checks passed. Coverage percentages were not instrumented; no percentage claim is made.
 The entire desktop suite was not rerun; the affected desktop flows were tested. No Next.js build was run.
+
+## Asset names before the first download
+
+The operation query also resolves a discovery-only job's target through its saved `site_crawl` record.
+The current asset name takes precedence; the captured target name is a fallback when that asset is gone.
+Inbox crawls keep a null asset name. No payload rewrite or migration is required.
+
+RED checkpoint `0269aa1` demonstrated null asset names for queued and running crawl-only operations;
+the inbox control passed. After the query correction,
+`pnpm --filter @assetforge/persistence test -- test/site-crawl-repository.test.ts test/job-repository.test.ts`
+passed all **97 tests**. Persistence typechecking, formatting and whitespace checks passed; targeted lint
+reported zero errors with existing JSDoc warnings. The production dependency audit reported zero vulnerabilities.
