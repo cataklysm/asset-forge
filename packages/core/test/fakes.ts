@@ -122,6 +122,7 @@ export { FAKE_LINEAGE_ID, FakeWorkspaceBackups, type BackupCall } from './memory
 import { InMemoryGenerationRepository } from './memory-generations.js';
 import { downloadTargetOf, InMemoryJobRepository } from './memory-jobs.js';
 import { InMemorySiteCrawlRepository } from './memory-site-crawls.js';
+import { InMemoryTrainingSets } from './memory-training-sets.js';
 import { InMemoryPromptRepository, type PromptTagLink } from './memory-prompts.js';
 
 /** In-memory storage. Files live in `files`, directories in `dirs` (relative, `/`-separated). */
@@ -2074,11 +2075,9 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly captions = new InMemoryCaptions();
   readonly captionTargets = new InMemoryCaptionTargets();
   readonly prompts = new InMemoryPromptRepository(this.tags);
-  // The training set use cases bring their own fake repository in their tests.
-  readonly trainingSets: TrainingSetRepository = new Proxy({} as TrainingSetRepository, {
-    get: () => () => {
-      throw new Error('not implemented');
-    },
+  readonly trainingSets = new InMemoryTrainingSets({
+    records: this.files.records,
+    captionedIds: () => new Set(this.captions.captions.keys()),
   });
   readonly generations = new InMemoryGenerationRepository(
     this.jobs,
