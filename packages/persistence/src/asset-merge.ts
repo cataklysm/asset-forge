@@ -8,6 +8,7 @@ import {
   hasOpenMoveInto,
   type TrashTransaction,
 } from './asset-trash-repository.js';
+import { jsonField } from './payload-field.js';
 import { asset, assetWorkflow, file } from './schema.js';
 import { reindexAsset } from './search-index.js';
 
@@ -206,8 +207,7 @@ function mergeWorkflow(transaction: TrashTransaction, { sourceId, targetId }: Me
  * @returns nothing
  */
 function retargetDownloads(transaction: TrashTransaction, { sourceId, targetId }: MergePair, now: string): void {
-  // `case` keeps `json_extract` away from a payload that is not JSON, whatever order SQLite evaluates in.
-  const field = (path: string) => sql`case when json_valid(payload) then json_extract(payload, ${path}) end`;
+  const field = (path: string) => jsonField(sql`payload`, path);
   transaction.run(sql`
     update job set payload = json_set(payload, '$.target.assetId', ${targetId}), updated_at = ${now}
     where type = ${FILE_DOWNLOAD_JOB} and status in ('queued', 'retry_wait')

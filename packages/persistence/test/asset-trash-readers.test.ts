@@ -351,6 +351,38 @@ describe('the readers hide a trashed asset and its files', () => {
     expect(jobs.map((job) => job.id)).toEqual([oldest, ...[tieLow, tieHigh].sort(), newest]);
   });
 
+  test('a waiting download whose payload is not JSON does not stop the read', async () => {
+    const target = { assetId: TRASHED, role: 'reference' };
+    const kept = await download({ v: 1, url: 'https://example.com/a.png', target, skipDuplicates: true }, 'queued');
+    const broken = await download({ v: 1, url: 'https://example.com/b.png', target, skipDuplicates: true }, 'queued');
+    handle.prepare('update job set payload = ? where id = ?').run('not json', broken);
+    expect((await db.jobs.waitingDownloadsOfAsset(TRASHED)).map((job) => job.id)).toEqual([kept]);
+  });
+
+  test('a failed download into the trashed asset is not retried, by id or with all', async () => {
+    const payload = (name: string, assetId: string | null) => ({
+      v: 1,
+      url: `https://example.com/${name}.png`,
+      target: assetId === null ? null : { assetId, role: 'reference' },
+      skipDuplicates: true,
+    });
+    const intoTrashed = await download(payload('t', TRASHED), 'queued');
+    const intoLive = await download(payload('l', LIVE), 'queued');
+    const intoInbox = await download(payload('i', null), 'queued');
+    const broken = await download(payload('b', null), 'queued');
+    handle.prepare('update job set payload = ? where id = ?').run('not json', broken);
+    handle.prepare("update job set status = 'failed'").run();
+    expect(await db.jobs.retry({ id: intoTrashed, now: T0 })).toBe(0);
+    expect(await db.jobs.retry({ now: T0 })).toBe(3);
+    const status = (id: string) => (handle.prepare('select status from job where id = ?').get(id) as { status: string });
+    expect([intoTrashed, intoLive, intoInbox, broken].map((id) => status(id).status)).toEqual([
+      'failed',
+      'queued',
+      'queued',
+      'queued',
+    ]);
+  });
+
   test('a job for a file of the trashed asset is not enqueued, and a failed one is not retried', async () => {
     const fileJob = (fileId: string) => ({
       id: uuid(nextId++),
