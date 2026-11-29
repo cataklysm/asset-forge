@@ -5,7 +5,7 @@ import { SiteFileRuleReader } from './site-file-rules.js';
 
 /**
  * How a page load waits: poll every `pollMs` from the moment the document is parsed, at most `settleMs` after the
- * load finished, `totalMs` in all.
+ * load finished, `totalMs` in all. An activated file rule waits for its original up to `totalMs`.
  */
 export interface PageTiming {
   pollMs: number;

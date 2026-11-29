@@ -100,8 +100,14 @@ describe('site profile schemas', () => {
       [{ ...rule, xpath: 'x'.repeat(1001) }],
       [{ ...rule, clickXPath: ' ' }],
       [{ ...rule, clickXPath: 'x'.repeat(1001) }],
-    ]) expect(SiteProfileSchema.safeParse({ ...profile, fileRules }).success).toBe(false);
-    expect(SiteProfileSchema.safeParse({ ...profile, fileRules: [{ ...rule, clickBeforeExtraction: false, clickXPath: '' }] }).success).toBe(true);
+    ])
+      expect(SiteProfileSchema.safeParse({ ...profile, fileRules }).success).toBe(false);
+    expect(
+      SiteProfileSchema.safeParse({
+        ...profile,
+        fileRules: [{ ...rule, clickBeforeExtraction: false, clickXPath: '' }],
+      }).success,
+    ).toBe(true);
     expect(SiteProfileSchema.parse(profile)).not.toHaveProperty('fileRules');
   });
   test('the limits', () => {

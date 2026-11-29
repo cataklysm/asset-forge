@@ -79,14 +79,48 @@ it('edits independent click rules and saves them with the profile', async () => 
   await screen.findByRole('textbox', { name: 'File XPath' });
   await user.click(button('Add extraction rule'));
   const rule = screen.getByRole('group', { name: 'Extraction rule 1' });
-  expect((within(rule).getByRole('textbox', { name: 'Result XPath' }) as HTMLInputElement).value).toBe('//video/source');
+  expect((within(rule).getByRole('textbox', { name: 'Result XPath' }) as HTMLInputElement).value).toBe(
+    '//video/source',
+  );
   await user.click(within(rule).getByRole('checkbox', { name: 'Click before extraction' }));
   expect(button('Save').disabled).toBe(true);
   await user.type(within(rule).getByRole('textbox', { name: 'Click XPath' }), '//button');
   await user.click(button('Save'));
-  await waitFor(() => expect(requests(api, 'sites:save')[0]).toMatchObject({
-    fileRules: [{ xpath: '//video/source', clickBeforeExtraction: true, clickXPath: '//button' }],
-  }));
+  await waitFor(() =>
+    expect(requests(api, 'sites:save')[0]).toMatchObject({
+      fileRules: [{ xpath: '//video/source', clickBeforeExtraction: true, clickXPath: '//button' }],
+    }),
+  );
+});
+
+it('keeps a direct video rule independent from a new image-click rule and restores saved controls', async () => {
+  const video = { xpath: '//video/source', clickBeforeExtraction: false, clickXPath: '' };
+  const image = { xpath: '//div[@role="img"]', clickBeforeExtraction: true, clickXPath: '//button[img]' };
+  const { state, user } = setup([profileOf({ fileRules: [video, image] })]);
+  await screen.findByRole('group', { name: 'Extraction rule 2' });
+  const first = screen.getByRole('group', { name: 'Extraction rule 1' });
+  const second = screen.getByRole('group', { name: 'Extraction rule 2' });
+  expect(within(first).queryByRole('textbox', { name: 'Click XPath' })).toBeNull();
+  expect((within(second).getByRole('textbox', { name: 'Click XPath' }) as HTMLInputElement).value).toBe(
+    image.clickXPath,
+  );
+  await user.click(within(second).getByRole('checkbox', { name: 'Click before extraction' }));
+  expect(within(second).queryByRole('textbox', { name: 'Click XPath' })).toBeNull();
+  await user.click(button('Save'));
+  await waitFor(() =>
+    expect(state.profiles[0]!.fileRules).toEqual([video, { ...image, clickBeforeExtraction: false }]),
+  );
+  await user.click(
+    within(screen.getByRole('group', { name: 'Extraction rule 1' })).getByRole('button', { name: 'Remove rule' }),
+  );
+  expect(screen.queryByRole('group', { name: 'Extraction rule 2' })).toBeNull();
+  expect(
+    (
+      within(screen.getByRole('group', { name: 'Extraction rule 1' })).getByRole('textbox', {
+        name: 'Result XPath',
+      }) as HTMLInputElement
+    ).value,
+  ).toBe(image.xpath);
 });
 
 async function retype(user: ReturnType<typeof userEvent.setup>, name: string, text: string) {

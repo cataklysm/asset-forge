@@ -9,7 +9,8 @@ export const ISOLATED_WORLD_ID = 1777;
 /**
  * Runs in the page's isolated world. Takes its input as one JSON string, never as code: the expressions are data.
  * Answers `{ invalid: name }` for an expression that does not evaluate to nodes, otherwise `{ results, counts,
- * baseUrl }` (the strings per query, the number of nodes it matched, and the document's base URL). Every DOM read
+ * baseUrl }` (the strings per query, the number of nodes it matched, and the document's base URL). An element's
+ * href or src takes precedence over a single computed CSS background URL. Every DOM read
  * goes through the prototypes, so a named element of the page (`<img name="evaluate">`, a form's `<input
  * name="getAttribute">`) cannot stand in for a method or property; a node that still cannot be read is skipped. An
  * evaluate failure other than a syntax or type error is thrown, so the loader asks again. Kept as plain text so no

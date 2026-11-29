@@ -52,6 +52,20 @@ describe('extraction script', () => {
       results: { file: ['https://cdn.example.com/original.jpg', '/preferred.jpg', '/child.jpg'] },
     });
   });
+
+  it('reads stylesheet backgrounds and ignores gradients or multiple layers', () => {
+    const style = document.createElement('style');
+    style.textContent = '.original { background-image: url("https://cdn.example.com/full%20size.jpg") }';
+    document.head.append(style);
+    document.body.innerHTML = `<div class="original"></div>
+      <div style='background-image:linear-gradient(red, blue)'></div>
+      <div style='background-image:url("/one.jpg"), url("/two.jpg")'></div>`;
+    try {
+      expect(run({ file: '//div' })).toMatchObject({ results: { file: ['https://cdn.example.com/full%20size.jpg'] } });
+    } finally {
+      style.remove();
+    }
+  });
   it('takes href, else src, an attribute value or a text node, and ignores anything else', () => {
     const raw = run({
       thumbnails: '//a[@class="thumb"] | //img[@class="lone"] | //span[@class="plain"] | //comment()',

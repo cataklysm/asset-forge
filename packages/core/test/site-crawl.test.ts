@@ -129,7 +129,10 @@ describe('crawlSite', () => {
     const d = deps({ [`${G}/g`]: ok({ thumbnails: ['/d/1'] }), [`${G}/d/1`]: ok({ file: ['/original.jpg'] }) });
     const load = d.pages.load;
     const requests: Parameters<typeof load>[1][] = [];
-    d.pages.load = (url, options) => { requests.push(options); return load(url, options); };
+    d.pages.load = (url, options) => {
+      requests.push(options);
+      return load(url, options);
+    };
     expect((await run(d, profile({ fileRules }))).files).toEqual([`${G}/original.jpg`]);
     expect(requests[0]).not.toHaveProperty('fileRules');
     expect(requests[1]).toMatchObject({ fileRules });
