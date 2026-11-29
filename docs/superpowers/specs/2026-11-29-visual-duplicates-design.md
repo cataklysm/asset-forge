@@ -1,6 +1,6 @@
 # Visual duplicate detection
 
-Status: implementing on `feature/visual-duplicates`; keep separate from main until reviewed.
+Status: implemented and verified on `feature/visual-duplicates`; not merged into main.
 
 ## Capability
 

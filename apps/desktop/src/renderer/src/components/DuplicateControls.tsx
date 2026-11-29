@@ -51,7 +51,7 @@ export function DuplicateIndexStatus({
 }) {
   const processed = (status?.indexed ?? 0) + (status?.unavailable ?? 0);
   const label = !status
-    ? 'Loading index?'
+    ? 'Loading index…'
     : status.paused
       ? 'Image indexing paused'
       : status.pending
@@ -67,7 +67,7 @@ export function DuplicateIndexStatus({
           <p className="text-sm">{label}</p>
           {status && (
             <p className="mt-1 text-xs text-muted">
-              {status.indexed.toLocaleString()} indexed ? {status.pending.toLocaleString()} pending ?{' '}
+              {status.indexed.toLocaleString()} indexed &middot; {status.pending.toLocaleString()} pending &middot;{' '}
               {status.unavailable.toLocaleString()} unavailable
             </p>
           )}

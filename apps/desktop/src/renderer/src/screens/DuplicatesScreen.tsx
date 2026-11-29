@@ -191,7 +191,7 @@ export function DuplicatesScreen({
             className="flex w-72 shrink-0 flex-col border-r border-line bg-surface min-[1500px]:w-80"
           >
             <div className="border-b border-line px-4 py-3 text-xs font-medium uppercase tracking-wider text-muted">
-              {data.groups.total} groups to review
+              {data.groups.total} {data.groups.total === 1 ? 'group' : 'groups'} to review
             </div>
             <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" aria-busy={data.loading}>
               {data.groups.items.map((group) => (
