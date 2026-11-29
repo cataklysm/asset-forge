@@ -8,7 +8,7 @@ export class DuplicateReader {
   private closed = false;
   private pending = new Map<
     number,
-    { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+    { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
   >();
   constructor(
     private readonly databaseFilePath: string,

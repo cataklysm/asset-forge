@@ -40,8 +40,8 @@ function install() {
       total: 2,
       reference,
       items: [
-        { file: reference, distance: 0, ignored: false },
-        { file: variant, distance: 2, ignored: false },
+        { file: reference, distance: 0, ignored: false, ignoredReferenceId: null },
+        { file: variant, distance: 2, ignored: false, ignoredReferenceId: null },
       ],
     }),
     'duplicates:dismiss': () => ({}),

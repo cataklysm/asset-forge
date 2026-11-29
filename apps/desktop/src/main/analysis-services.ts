@@ -195,14 +195,8 @@ export function createAnalysisServices(options: AnalysisServiceOptions): Analysi
       ...(options.siteWait === undefined ? {} : { wait: options.siteWait }),
       log: options.log,
     }),
-    workspaceOpened: async () => {
-      await workspaceOpened(describe, host);
-      indexer?.start();
-    },
-    workspaceClosing: async () => {
-      await indexer?.stop();
-      await workspaceClosing(describe, host);
-    },
+    workspaceOpened: () => workspaceOpened(describe, host, indexer),
+    workspaceClosing: () => workspaceClosing(describe, host, indexer),
     sweepSitePartitions: (partitions) =>
       sweepOwnerlessSitePartitions({
         userData: options.userDataPath,
@@ -333,9 +327,10 @@ async function countActiveProviderJobs(session: WorkspaceSession, id: string): P
  * @param describe the describe controller
  * @param host the job host
  */
-async function workspaceOpened(describe: DescribeController, host: JobHost): Promise<void> {
+async function workspaceOpened(describe: DescribeController, host: JobHost, indexer?: DuplicateIndexer): Promise<void> {
   describe.unblock();
   await host.workspaceOpened();
+  indexer?.start();
 }
 
 /**
@@ -344,7 +339,12 @@ async function workspaceOpened(describe: DescribeController, host: JobHost): Pro
  * @param describe the describe controller
  * @param host the job host
  */
-async function workspaceClosing(describe: DescribeController, host: JobHost): Promise<void> {
+async function workspaceClosing(
+  describe: DescribeController,
+  host: JobHost,
+  indexer?: DuplicateIndexer,
+): Promise<void> {
+  await indexer?.stop();
   // No new describe request starts until the lifecycle step is over: `workspaceOpened` follows
   // when a workspace is open afterwards, and without one the request answers no_workspace_open.
   describe.block();

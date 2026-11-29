@@ -19,15 +19,23 @@ export function createImageFingerprintHandler(
   return {
     resourceClass: 'cpu',
     onInterrupted: 'requeue',
-    async run(_job, signal) {
-      if ((await repository.stats()).paused) return;
-      for (const file of await repository.pending()) {
-        signal.throwIfAborted();
-        const path = await storage.absolutePath(file.relativePath);
-        const fingerprint = await source.fingerprint(path, signal);
-        signal.throwIfAborted();
-        await repository.put(file.sha256, fingerprint);
-      }
-    },
+    run: (_job, signal) => fingerprintBatch(repository, storage, source, signal),
   };
+}
+
+/** Processes one batch; an aborted result stays pending rather than becoming unavailable. */
+async function fingerprintBatch(
+  repository: DuplicateRepository,
+  storage: Pick<Storage, 'absolutePath'>,
+  source: ImageFingerprintSource,
+  signal: AbortSignal,
+): Promise<void> {
+  if ((await repository.stats()).paused) return;
+  for (const file of await repository.pending()) {
+    signal.throwIfAborted();
+    const path = await storage.absolutePath(file.relativePath);
+    const fingerprint = await source.fingerprint(path, signal);
+    signal.throwIfAborted();
+    await repository.put(file.sha256, fingerprint);
+  }
 }

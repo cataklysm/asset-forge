@@ -1,6 +1,5 @@
 import {
   buildDuplicateGroups,
-  duplicatePair,
   fingerprintDistance,
   type DuplicateCandidate,
   type DuplicateMatches,
@@ -23,6 +22,7 @@ export class DuplicateSearch {
   private revision = -1;
   private rows: DuplicateCandidate[] = [];
   private ignored: string[][] = [];
+  private ignoredByContent = new Map<string, string[]>();
   private cache = new Map<string, DuplicateMatches[]>();
   constructor(private readonly sqlite: Database.Database) {}
   private groups(query: DuplicateQuery): DuplicateMatches[] {
@@ -37,6 +37,16 @@ export class DuplicateSearch {
       this.ignored = (
         this.sqlite.prepare('select low,high from duplicate_ignored').all() as { low: string; high: string }[]
       ).map((row) => [row.low, row.high]);
+      this.ignoredByContent.clear();
+      for (const pair of this.ignored)
+        for (const [left, right] of [
+          [pair[0]!, pair[1]!],
+          [pair[1]!, pair[0]!],
+        ]) {
+          const targets = this.ignoredByContent.get(left!) ?? [];
+          targets.push(right!);
+          this.ignoredByContent.set(left!, targets);
+        }
       this.revision = revision;
       this.cache.clear();
     }
@@ -69,18 +79,22 @@ export class DuplicateSearch {
   group(query: DuplicateQuery & { id: string }): DuplicateDetail {
     const group = this.groups(query).find((group) => group.id === query.id);
     const reference = group?.files[0];
-    const ignored = new Set(this.ignored.map((pair) => duplicatePair(pair[0]!, pair[1]!)));
+    const locations = new Map(group?.files.map((file) => [file.sha256, file]) ?? []);
     return {
       total: group?.files.length ?? 0,
       reference: reference ? publicFile(reference) : null,
       items:
-        group?.files
-          .slice(query.offset, query.offset + query.limit)
-          .map((file) => ({
+        group?.files.slice(query.offset, query.offset + query.limit).map((file) => {
+          const dismissed = (this.ignoredByContent.get(file.sha256) ?? [])
+            .map((hash) => locations.get(hash))
+            .find(Boolean);
+          return {
             file: publicFile(file),
             distance: reference?.phash && file.phash ? fingerprintDistance(reference.phash, file.phash) : null,
-            ignored: !!reference && ignored.has(duplicatePair(reference.sha256, file.sha256)),
-          })) ?? [],
+            ignored: !!dismissed,
+            ignoredReferenceId: dismissed?.id ?? null,
+          };
+        }) ?? [],
     };
   }
 }

@@ -1,6 +1,6 @@
 import type { DuplicateFile, DuplicateQuery } from '@assetforge/contracts';
 import { FingerprintIndex, fingerprintDistance } from './fingerprint-index.js';
-export {fingerprintDistance} from './fingerprint-index.js';
+export { fingerprintDistance } from './fingerprint-index.js';
 
 /** Catalog row used only inside the search worker. */
 export interface DuplicateCandidate extends DuplicateFile {
@@ -18,12 +18,10 @@ export type DuplicateOptions = Pick<DuplicateQuery, 'mode' | 'sensitivity' | 'as
   ignored: string[][];
 };
 
-
 /** Stable key for a decision about two contents, regardless of their location. */
 export function duplicatePair(left: string, right: string): string {
   return [left, right].sort().join(':');
 }
-
 
 function colors(left: string, right: string): number {
   let difference = 0;
@@ -54,7 +52,17 @@ function similar(left: DuplicateCandidate, right: DuplicateCandidate, options: D
 
 /** Builds indexed reference groups, preserving all locations of every exact copy. Run in a worker for large catalogs. */
 export function buildDuplicateGroups(rows: DuplicateCandidate[], options: DuplicateOptions): DuplicateMatches[] {
-  const ignored = new Set(options.ignored.map((pair) => duplicatePair(pair[0]!, pair[1]!)));
+  const ignored = new Map<string, Set<string>>();
+  for (const pair of options.ignored) {
+    for (const [left, right] of [
+      [pair[0]!, pair[1]!],
+      [pair[1]!, pair[0]!],
+    ]) {
+      const values = ignored.get(left!) ?? new Set<string>();
+      values.add(right!);
+      ignored.set(left!, values);
+    }
+  }
   const copies = new Map<string, DuplicateCandidate[]>();
   for (const row of rows) {
     const bucket = copies.get(row.sha256) ?? [];
@@ -76,7 +84,9 @@ export function buildDuplicateGroups(rows: DuplicateCandidate[], options: Duplic
             .filter((group) => {
               const reference = group.files[0]!;
               return (
-                (options.includeIgnored || !ignored.has(duplicatePair(file.sha256, reference.sha256))) &&
+                (options.includeIgnored ||
+                  !ignored.get(file.sha256) ||
+                  !group.files.some((member) => ignored.get(file.sha256)!.has(member.sha256))) &&
                 similar(reference, file, options)
               );
             })
@@ -92,7 +102,7 @@ export function buildDuplicateGroups(rows: DuplicateCandidate[], options: Duplic
     } else {
       const group: DuplicateMatches = { id: file.sha256, kind: 'exact', files: [...files] };
       groups.push(group);
-      if (file.phash) references.add(file.phash,group);
+      if (file.phash) references.add(file.phash, group);
     }
   }
   return groups.filter(

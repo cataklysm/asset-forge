@@ -3,23 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
+import { DEFAULT_LIMITS, type PreviewLimits } from './preview-limits.js';
+export { DEFAULT_LIMITS, type PreviewLimits } from './preview-limits.js';
 export { fingerprintImage } from './image-fingerprint.js';
 import type { ImageSize, PreviewJob, PreviewResult } from './messages.js';
 
 // libvips keeps opened files locked on Windows when it caches them; the pool provides parallelism.
 sharp.cache(false);
 sharp.concurrency(1);
-
-/** The decoder limits of one source. */
-export interface PreviewLimits {
-  /** Largest pixel count the decoder accepts. */
-  maxPixels: number;
-  /** Largest source file in bytes. */
-  maxBytes: number;
-}
-
-/** The limits the worker uses. */
-export const DEFAULT_LIMITS: PreviewLimits = { maxPixels: 100_000_000, maxBytes: 256 * 1024 ** 2 };
 
 /**
  * Renders a bounded WebP or PNG preview. Never throws; any failure yields `none` and leaves no target.

@@ -346,7 +346,13 @@ function screenFor(
     case 'jobs':
       return <JobsScreen />;
     case 'duplicates':
-      return <DuplicatesScreen initialAsset={view.asset} onOpenAsset={(id) => setView({ name: 'asset', id })} />;
+      return (
+        <DuplicatesScreen
+          key={view.asset?.id ?? 'all'}
+          initialAsset={view.asset}
+          onOpenAsset={(id) => setView({ name: 'asset', id })}
+        />
+      );
     case 'extractions':
       return <ExtractionsScreen onOpenJobs={() => setView({ name: 'jobs' })} />;
     case 'settings':

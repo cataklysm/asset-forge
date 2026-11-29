@@ -1,6 +1,6 @@
-import { Copy, Pause, Play, RefreshCw, ScanSearch, Trash2, X } from 'lucide-react';
+import { Copy, RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import type { DuplicateQuery, DuplicateStatus } from '@assetforge/contracts';
+import type { DuplicateQuery } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { useDuplicates } from '../hooks/useDuplicates';
 import { useTrash } from '../trash-context';
@@ -10,104 +10,34 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DuplicateFileCard, DuplicatePicture } from '../components/DuplicateFileCard';
 import { DuplicateViewer } from '../components/DuplicateViewer';
 import { Page } from '../components/Page';
+import { DuplicatePager, DuplicateIndexStatus } from '../components/DuplicateControls';
 
-/** Consistent, explicitly paginated controls for the master list and comparison. */
-function Pager({
-  offset,
-  total,
-  size,
-  onChange,
-}: {
-  offset: number;
-  total: number;
-  size: number;
-  onChange(offset: number): void;
-}) {
-  return (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line p-3 text-xs text-muted">
-      <button
-        type="button"
-        className={BUTTON}
-        disabled={offset === 0}
-        onClick={() => onChange(Math.max(0, offset - size))}
-      >
-        Previous
-      </button>
-      <span>{total ? `${offset + 1}–${Math.min(offset + size, total)} of ${total}` : '0 results'}</span>
-      <button
-        type="button"
-        className={BUTTON}
-        disabled={offset + size >= total}
-        onClick={() => onChange(offset + size)}
-      >
-        Next
-      </button>
-    </div>
-  );
+/** Runs an explicit review action, reporting a failure without discarding the user's context. */
+async function performAction(
+  work: () => Promise<unknown>,
+  setBusy: (value: boolean) => void,
+  setError: (value: string | null) => void,
+  refresh: () => void,
+): Promise<void> {
+  setBusy(true);
+  setError(null);
+  try {
+    await work();
+    refresh();
+  } catch (cause) {
+    setError(describeError(cause));
+  } finally {
+    setBusy(false);
+  }
 }
 
-function IndexStatus({
-  status,
-  busy,
-  onToggle,
-  onRetry,
-}: {
-  status: DuplicateStatus | null;
-  busy: boolean;
-  onToggle(): void;
-  onRetry(): void;
-}) {
-  const processed = (status?.indexed ?? 0) + (status?.unavailable ?? 0);
-  return (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface px-4 py-3">
-      <div className="flex min-w-64 flex-1 items-center gap-4">
-        <span className="rounded-lg bg-raised p-2 text-accent">
-          <ScanSearch size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex items-center justify-between gap-5 text-sm">
-            <span>
-              {!status
-                ? 'Loading index…'
-                : status.paused
-                  ? 'Image indexing paused'
-                  : status.pending
-                    ? 'Indexing images in the background'
-                    : 'Image index up to date'}
-            </span>
-            {status && (
-              <span className="text-xs text-muted">
-                {processed.toLocaleString()} / {status.total.toLocaleString()} unique images
-              </span>
-            )}
-          </div>
-          <progress
-            aria-label="Image indexing progress"
-            className="block h-1 w-full accent-accent"
-            value={processed}
-            max={Math.max(1, status?.total ?? 1)}
-          />
-          {!!status?.unavailable && (
-            <p className="mt-1.5 text-xs text-muted">
-              {status.unavailable} images unavailable or unsupported. Exact copies can still be found.
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="flex gap-2">
-        {!!status?.unavailable && (
-          <button type="button" className={BUTTON} disabled={busy} onClick={onRetry}>
-            <RefreshCw size={15} />
-            Retry unavailable
-          </button>
-        )}
-        <button type="button" className={BUTTON} disabled={!status || busy} onClick={onToggle}>
-          {status?.paused ? <Play size={15} /> : <Pause size={15} />}{' '}
-          {status?.paused ? 'Resume indexing' : 'Pause indexing'}
-        </button>
-      </div>
-    </div>
-  );
+/** Trashes just the explicitly selected files and reports partial failures. */
+async function trashSelected(selected: string[], clear: () => void, refresh: () => void): Promise<void> {
+  const result = await call('files:trashMany', { fileIds: selected });
+  const failures = result.items.filter((item) => item.error);
+  clear();
+  refresh();
+  if (failures.length) throw new Error(`${failures.length} files could not be moved to the trash.`);
 }
 
 /** Workspace-wide duplicate groups with independent, bounded scrolling panes and explicit review actions. */
@@ -129,10 +59,11 @@ export function DuplicatesScreen({
   const [token, setToken] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<string[] | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
   const query: DuplicateQuery = { mode, sensitivity, assetId: asset?.id ?? null, includeIgnored, offset, limit: 25 };
   const data = useDuplicates(query, groupId, detailOffset, token);
+  const visibleSelected = selected.filter((id) => data.detail?.items.some((member) => member.file.id === id));
   const trash = useTrash();
   function reset() {
     setOffset(0);
@@ -145,44 +76,49 @@ export function DuplicatesScreen({
     setDetailOffset(0);
     setSelected([]);
   }
-  async function action(work: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await work();
-      setToken((value) => value + 1);
-    } catch (cause) {
-      setError(describeError(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function remove() {
-    const result = await call('files:trashMany', { fileIds: selected });
-    const failures = result.items.filter((item) => item.error);
-    setSelected([]);
-    setConfirm(false);
-    trash.refresh();
-    if (failures.length) throw new Error(`${failures.length} files could not be moved to the trash.`);
-  }
+  const action = (work: () => Promise<unknown>) =>
+    performAction(work, setBusy, setError, () => setToken((value) => value + 1));
+  const remove = () =>
+    trashSelected(
+      confirm ?? [],
+      () => {
+        setSelected([]);
+        setConfirm(null);
+      },
+      trash.refresh,
+    );
   return (
     <Page
       title="Duplicates"
       count={data.groups.total}
       actions={
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={busy || data.loading}
-          onClick={() => setToken((value) => value + 1)}
-        >
-          <RefreshCw size={16} />
-          Refresh
-        </button>
+        <>
+          <label className="flex items-center gap-2 text-sm text-muted" title="Show dismissed matches to restore them">
+            <input
+              type="checkbox"
+              aria-label="Show dismissed matches"
+              checked={includeIgnored}
+              onChange={(event) => {
+                setIncludeIgnored(event.target.checked);
+                reset();
+              }}
+            />
+            Dismissed
+          </label>
+          <button
+            type="button"
+            className={BUTTON}
+            disabled={busy || data.loading}
+            onClick={() => setToken((value) => value + 1)}
+          >
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+        </>
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <IndexStatus
+        <DuplicateIndexStatus
           status={data.status}
           busy={busy}
           onToggle={() => void action(() => call('duplicates:setPaused', { paused: !data.status?.paused }))}
@@ -243,17 +179,6 @@ export function DuplicatesScreen({
               />
             )}
           </div>
-          <label className="ml-auto flex items-center gap-2 text-sm text-muted">
-            <input
-              type="checkbox"
-              checked={includeIgnored}
-              onChange={(event) => {
-                setIncludeIgnored(event.target.checked);
-                reset();
-              }}
-            />
-            Show dismissed matches
-          </label>
         </div>
         {(error || data.error) && (
           <p role="alert" className={ALERT}>
@@ -302,7 +227,7 @@ export function DuplicatesScreen({
                 </li>
               )}
             </ul>
-            <Pager
+            <DuplicatePager
               offset={offset}
               total={data.groups.total}
               size={25}
@@ -328,19 +253,19 @@ export function DuplicatesScreen({
                 <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
                   <div>
                     <h3 className="font-medium">{data.detail?.total ?? '…'} files in this group</h3>
-                    <p className="mt-1 text-xs text-muted">
-                      Reference: largest image. Every visual match is compared to it.
+                    <p className="mt-1 hidden text-xs text-muted min-[1280px]:block">
+                      Every visual match is compared directly to the reference.
                     </p>
                   </div>
                   <button
                     type="button"
                     aria-label="Move selected to trash"
                     className={BUTTON}
-                    disabled={!selected.length || busy || !data.detail}
-                    onClick={() => setConfirm(true)}
+                    disabled={!visibleSelected.length || busy || !data.detail}
+                    onClick={() => setConfirm(visibleSelected)}
                   >
                     <Trash2 size={16} />
-                    Move selected to trash{selected.length ? ` (${selected.length})` : ''}
+                    Move selected to trash{visibleSelected.length ? ` (${visibleSelected.length})` : ''}
                   </button>
                 </header>
                 <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -351,7 +276,7 @@ export function DuplicatesScreen({
                   ) : !data.detail.total ? (
                     <p className="text-sm text-muted">This group has been resolved. Choose another group.</p>
                   ) : (
-                    <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-2 min-[1750px]:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 min-[1280px]:grid-cols-2 min-[1750px]:grid-cols-3">
                       {data.detail.items.map((member, index) => (
                         <DuplicateFileCard
                           key={member.file.id}
@@ -371,7 +296,7 @@ export function DuplicatesScreen({
                           onDismiss={() =>
                             void action(() =>
                               call('duplicates:dismiss', {
-                                referenceId: data.detail!.reference!.id,
+                                referenceId: member.ignoredReferenceId ?? data.detail!.reference!.id,
                                 fileId: member.file.id,
                                 ignored: !member.ignored,
                               }),
@@ -382,7 +307,7 @@ export function DuplicatesScreen({
                     </div>
                   )}
                 </div>
-                <Pager
+                <DuplicatePager
                   offset={detailOffset}
                   total={data.detail?.total ?? 0}
                   size={50}
@@ -397,12 +322,12 @@ export function DuplicatesScreen({
         </div>
       </div>
       <ConfirmDialog
-        open={confirm}
-        title={`Move ${selected.length} selected files to trash?`}
+        open={confirm !== null}
+        title={`Move ${confirm?.length ?? 0} selected files to trash?`}
         description="Only the selected files will be moved. You can restore them from Trash."
         confirmLabel="Move to trash"
         busy={busy}
-        onCancel={() => setConfirm(false)}
+        onCancel={() => setConfirm(null)}
         onConfirm={() => void action(remove)}
       />
       {viewer !== null && groupId && data.detail && (

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { createDuplicateRepository } from './duplicate-repository.js';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BackupError, type WorkspaceDatabase } from '@assetforge/core';
+import { BackupError, type WorkspaceDatabase, type DuplicateRepository } from '@assetforge/core';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { BackupChecker } from './backup-check.js';
@@ -164,11 +164,19 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
       return ownChanges + (sqlite.pragma('data_version', { simple: true }) as number) - initialVersion;
     },
     snapshot: ({ signal }) => snapshots.track(signal, (combined) => snapshotOf(opened, combined)),
-    close: async () => {
-      await repositories.duplicates.dispose();
-      await closeAfterWrites(sqlite, snapshots, writes);
-    },
+    close: () => closeIndexedDatabase(repositories.duplicates, sqlite, snapshots, writes),
   };
+}
+
+/** Stops read workers before snapshots/writes and the main database are closed. */
+async function closeIndexedDatabase(
+  duplicates: DuplicateRepository,
+  sqlite: Database.Database,
+  snapshots: RunningSnapshots,
+  writes: DatabaseWrites,
+): Promise<void> {
+  await duplicates.dispose();
+  await closeAfterWrites(sqlite, snapshots, writes);
 }
 
 /**

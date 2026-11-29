@@ -22,6 +22,33 @@ const signature = {
   colorHistogram: 'ff' + '00'.repeat(63),
 };
 
+it('keeps transport bounded for a 12,001-file group while the main event loop continues', async () => {
+  const source = await addFile(fixture, 'large.png');
+  const statement = fixture.handle
+    .prepare(`insert into file(id,storage_id,relative_path,original_name,mime_type,size_bytes,sha256,kind,width,height,status,imported_at)
+    select ?,storage_id,?,'copy.png',mime_type,size_bytes,sha256,kind,width,height,status,imported_at from file where id=?`);
+  fixture.handle.transaction(() => {
+    for (let index = 0; index < 12000; index++) {
+      const id = uuid(100000 + index);
+      statement.run(id, `inbox/${id}/copy.png`, source);
+    }
+  })();
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 1);
+  try {
+    const query = { mode: 'all', sensitivity: 'strict', includeIgnored: false, offset: 0, limit: 25 };
+    const page = await repository().search(query);
+    expect(page.items[0].count).toBe(12001);
+    expect(JSON.stringify(page).length).toBeLessThan(8000);
+    expect(ticks).toBeGreaterThan(0);
+    const detail = await repository().group({ ...query, id: page.items[0].id, limit: 50 });
+    expect(detail.items).toHaveLength(50);
+    expect(detail.total).toBe(12001);
+  } finally {
+    clearInterval(timer);
+  }
+});
+
 it('indexes one pending image per content hash, persists unavailable and pause state', async () => {
   await addFile(fixture, 'a.png');
   await addFile(fixture, 'b.png');

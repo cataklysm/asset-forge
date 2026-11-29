@@ -99,8 +99,17 @@ it('filters groups to an asset while keeping the other live locations visible', 
   expect(group(rows, { assetId: 'oak' })[0]?.files.map((file) => file.assetId)).toEqual(['oak', 'rock']);
 });
 
-it('keeps dismissed contents apart after a larger reference image is imported',()=>{
-  const rows=[row('1',third,'0000000000000000',{width:2000,height:1500}),row('2',first,'0000000000000001'),row('3',second,'0000000000000002')];
-  const groups=group(rows,{ignored:[[first,second]]});
-  expect(groups.some(group=>group.files.some(file=>file.sha256===first)&&group.files.some(file=>file.sha256===second))).toBe(false);
+it('keeps dismissed contents apart after a larger reference image is imported', () => {
+  const rows = [
+    row('1', third, '0000000000000000', { width: 2000, height: 1500 }),
+    row('2', first, '0000000000000001'),
+    row('3', second, '0000000000000002'),
+  ];
+  const groups = group(rows, { ignored: [[first, second]] });
+  expect(
+    groups.some(
+      (group) =>
+        group.files.some((file) => file.sha256 === first) && group.files.some((file) => file.sha256 === second),
+    ),
+  ).toBe(false);
 });

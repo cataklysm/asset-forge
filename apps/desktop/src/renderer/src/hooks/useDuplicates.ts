@@ -2,6 +2,32 @@ import { useEffect, useState } from 'react';
 import type { DuplicateDetail, DuplicatePage, DuplicateQuery, DuplicateStatus } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 
+/** Status polling never overlaps requests and stops publishing when the page unmounts. */
+class DuplicatePoller {
+  private alive = true;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  constructor(
+    private readonly publish: (status: DuplicateStatus) => void,
+    private readonly report: (message: string) => void,
+  ) {}
+  start(): void {
+    void this.poll();
+  }
+  stop(): void {
+    this.alive = false;
+    clearTimeout(this.timer);
+  }
+  private async poll(): Promise<void> {
+    try {
+      const status = await call('duplicates:status', {});
+      if (this.alive) this.publish(status);
+    } catch (cause) {
+      if (this.alive) this.report(describeError(cause));
+    }
+    if (this.alive) this.timer = setTimeout(() => void this.poll(), 2000);
+  }
+}
+
 /** Bounded catalog pages, with stale-response guards and polling only while mounted. */
 export function useDuplicates(query: DuplicateQuery, groupId: string | null, detailOffset: number, token: number) {
   const [status, setStatus] = useState<DuplicateStatus | null>(null);
@@ -11,22 +37,9 @@ export function useDuplicates(query: DuplicateQuery, groupId: string | null, det
   const [loading, setLoading] = useState(true);
   const key = JSON.stringify(query);
   useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const next = await call('duplicates:status', {});
-        if (alive) setStatus(next);
-      } catch (cause) {
-        if (alive) setError(describeError(cause));
-      }
-      if (alive) timer = setTimeout(() => void poll(), 2000);
-    }
-    void poll();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
+    const poller = new DuplicatePoller(setStatus, setError);
+    poller.start();
+    return () => poller.stop();
   }, [token]);
   useEffect(() => {
     let alive = true;

@@ -33,6 +33,10 @@ it('indexes new imports through the production job host, validates job/list cont
   expect(await harness.ok('duplicates:status', {})).toMatchObject({ total: 2, indexed: 2, pending: 0 });
   const query = { offset: 0, limit: 25, mode: 'all' as const, sensitivity: 'strict' as const, includeIgnored: false };
   const groups = await harness.ok('duplicates:list', query);
+  expect(await harness.call('duplicates:list', { ...query, limit: 5000 })).toMatchObject({
+    ok: false,
+    error: { code: 'invalid_request' },
+  });
   expect(groups.total).toBe(1);
   expect(groups.items[0]?.count).toBe(2);
   const detail = await harness.ok('duplicates:group', { ...query, id: groups.items[0]!.id });
@@ -52,4 +56,12 @@ it('indexes new imports through the production job host, validates job/list cont
   const resumed = Date.now() + 10_000;
   while ((await harness.ok('duplicates:status', {})).pending && Date.now() < resumed) await delay(50);
   expect(await harness.ok('duplicates:status', {})).toMatchObject({ indexed: 3, pending: 0 });
+  await harness.ok('files:trashMany', { fileIds: [detail.items[1]!.file.id] });
+  expect(
+    await harness.call('duplicates:dismiss', {
+      referenceId: detail.reference!.id,
+      fileId: detail.items[1]!.file.id,
+      ignored: true,
+    }),
+  ).toMatchObject({ ok: false, error: { code: 'not_found' } });
 }, 20_000);

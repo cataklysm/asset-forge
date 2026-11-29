@@ -1,4 +1,4 @@
-import { IMAGE_FINGERPRINT_JOB, type WorkspaceManager } from '@assetforge/core';
+import { IMAGE_FINGERPRINT_JOB, type WorkspaceManager, type WorkspaceSession } from '@assetforge/core';
 import type { JobHost } from './job-host.js';
 
 /** Debounced queue coordinator, scoped to the open workspace. The index itself survives app restarts. */
@@ -6,19 +6,24 @@ export class DuplicateIndexer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private stopped = true;
+  private fastPending = false;
   constructor(
     private readonly manager: WorkspaceManager,
     private readonly host: JobHost,
     private readonly log: (line: string) => void,
   ) {}
   start(): void {
+    if (!this.manager.current()) return;
     this.stopped = false;
     this.request();
   }
   request(): void {
-    if (this.stopped || this.timer) return;
+    if (this.stopped || this.fastPending) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.fastPending = true;
     this.timer = setTimeout(() => {
       this.timer = undefined;
+      this.fastPending = false;
       void this.tick();
     }, 250);
   }
@@ -39,26 +44,7 @@ export class DuplicateIndexer {
     }
   }
   private async pump(): Promise<void> {
-    const inserted = await this.manager.read(async (session) => {
-      const repository = session.database.duplicates;
-      if ((await repository.stats()).paused) return [];
-      await repository.prepare();
-      if (!(await repository.pending()).length) return [];
-      return session.database.jobs.enqueue({
-        now: session.now().toISOString(),
-        jobs: [
-          {
-            id: session.newId(),
-            type: IMAGE_FINGERPRINT_JOB,
-            resourceClass: 'cpu',
-            fileId: null,
-            lane: null,
-            dedupeKey: 'duplicates:index:v1',
-            payload: { v: 1 },
-          },
-        ],
-      });
-    });
+    const inserted = await this.manager.read(enqueueFingerprintBatch);
     if (inserted.length) {
       this.host.changed();
       this.host.wake();
@@ -68,6 +54,29 @@ export class DuplicateIndexer {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    await this.running;
+    this.fastPending = false;
+    await this.running?.catch(() => {});
   }
+}
+
+/** Enqueues at most one scanner, using the queue's persistent active-key constraint. */
+async function enqueueFingerprintBatch(session: WorkspaceSession): Promise<string[]> {
+  const repository = session.database.duplicates;
+  if ((await repository.stats()).paused) return [];
+  await repository.prepare();
+  if (!(await repository.pending()).length) return [];
+  return session.database.jobs.enqueue({
+    now: session.now().toISOString(),
+    jobs: [
+      {
+        id: session.newId(),
+        type: IMAGE_FINGERPRINT_JOB,
+        resourceClass: 'cpu',
+        fileId: null,
+        lane: null,
+        dedupeKey: 'duplicates:index:v1',
+        payload: { v: 1 },
+      },
+    ],
+  });
 }

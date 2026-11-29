@@ -15,6 +15,20 @@ interface Props {
   total: number;
   onClose(): void;
 }
+
+/** @param query current match options @param groupId content reference @param index position in the group @returns just the current viewer record and its comparison metadata */
+async function loadViewerFile(
+  query: DuplicateQuery,
+  groupId: string,
+  index: number,
+): Promise<{ file: FileRecord; metadata: DuplicateFile }> {
+  const page = await call('duplicates:group', { ...query, id: groupId, offset: index, limit: 1 });
+  const metadata = page.items[0]?.file;
+  if (!metadata) throw new Error('This match is no longer available.');
+  const files = await call('files:list', { scope: { kind: 'all' }, ids: [metadata.id], offset: 0, limit: 1 });
+  if (!files.items[0]) throw new Error('This file is no longer available.');
+  return { metadata, file: files.items[0] };
+}
 /** One record at a time, with the existing zoom/pan/rotation stage and keyboard navigation across the entire group. */
 export function DuplicateViewer({ query, groupId, initialIndex, total, onClose }: Props) {
   const [index, setIndex] = useState(initialIndex);
@@ -26,22 +40,19 @@ export function DuplicateViewer({ query, groupId, initialIndex, total, onClose }
   useEffect(() => {
     let alive = true;
     setFile(null);
+    setMetadata(null);
     setControls(null);
     setError(null);
-    async function load() {
-      const page = await call('duplicates:group', { ...query, id: groupId, offset: index, limit: 1 });
-      const metadata = page.items[0]?.file;
-      if (!metadata) throw new Error('This match is no longer available.');
-      const files = await call('files:list', { scope: { kind: 'all' }, ids: [metadata.id], offset: 0, limit: 1 });
-      if (!files.items[0]) throw new Error('This file is no longer available.');
-      if (alive) {
-        setMetadata(metadata);
-        setFile(files.items[0]);
-      }
-    }
-    void load().catch((cause) => {
-      if (alive) setError(describeError(cause));
-    });
+    void loadViewerFile(query, groupId, index)
+      .then((result) => {
+        if (alive) {
+          setMetadata(result.metadata);
+          setFile(result.file);
+        }
+      })
+      .catch((cause) => {
+        if (alive) setError(describeError(cause));
+      });
     return () => {
       alive = false;
     };

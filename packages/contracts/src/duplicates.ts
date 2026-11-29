@@ -29,6 +29,7 @@ export const DuplicateFileSchema = z.object({
 export type DuplicateFile = z.infer<typeof DuplicateFileSchema>;
 /** Review heuristics, not probabilities of a match. */
 export const DuplicateQuerySchema = PageRequestSchema.extend({
+  limit: z.number().int().min(1).max(50),
   mode: z.enum(['all', 'exact', 'visual']).default('all'),
   sensitivity: z.enum(['strict', 'balanced', 'broad']).default('strict'),
   assetId: IdSchema.nullable().optional(),
@@ -49,6 +50,8 @@ export const DuplicateMemberSchema = z.object({
   file: DuplicateFileSchema,
   distance: z.number().int().min(0).max(64).nullable(),
   ignored: z.boolean(),
+  /** The dismissed pair may refer to another member after a larger reference was imported. */
+  ignoredReferenceId: IdSchema.nullable(),
 });
 export const DuplicateDetailSchema = pageOf(DuplicateMemberSchema).extend({
   reference: DuplicateFileSchema.nullable(),

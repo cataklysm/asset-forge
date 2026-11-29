@@ -50,7 +50,7 @@ export function DuplicateFileCard({
           className={`block w-full ${FOCUS}`}
           onClick={onOpen}
         >
-          <DuplicatePicture file={file} className="h-44" />
+          <DuplicatePicture file={file} className="h-32 min-[1280px]:h-44" />
           <span className="absolute bottom-2 right-2 rounded bg-raised p-1.5 text-muted">
             <Maximize2 size={15} aria-hidden />
           </span>
@@ -71,7 +71,7 @@ export function DuplicateFileCard({
         <h3 className="truncate font-medium" title={file.originalName}>
           {file.originalName}
         </h3>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-muted">
+        <dl className="relative grid grid-cols-2 gap-x-3 gap-y-1 text-muted">
           <dt className="sr-only">Resolution</dt>
           <dd className="text-text">
             {file.width && file.height ? `${file.width} × ${file.height}` : 'No image dimensions'}
@@ -81,7 +81,7 @@ export function DuplicateFileCard({
           <dt className="sr-only">Format</dt>
           <dd>{formatLabel(file.originalName)}</dd>
           <dt className="sr-only">Match</dt>
-          <dd className="text-right">{exact ? 'Same SHA-256' : `${member.distance ?? '—'} / 64 hash difference`}</dd>
+          <dd className="text-right">{exact ? 'Identical content' : 'Similar image'}</dd>
         </dl>
         <div className="flex min-w-0 items-center justify-between gap-3 border-t border-line pt-3">
           {file.assetId ? (
