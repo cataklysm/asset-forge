@@ -95,7 +95,8 @@ it('validates existing and new performance settings and converts display units',
   });
   for (const patch of [
     { maxPages: '0' },
-    { maxFiles: '5001' },
+    { maxFiles: '20001' },
+    { maxPages: '1001' },
     { kinds: [] },
     { thumbnails: ' ' },
     { detailConcurrency: '0' },
@@ -132,6 +133,23 @@ it('creates a profile with extraction settings and exposes deletion after saving
   await waitFor(() => expect(button('Delete').disabled).toBe(false));
   expect(screen.queryByRole('textbox', { name: 'Site address' })).toBeNull();
   expect(button('Save').disabled).toBe(true);
+});
+
+it('saves 1000-page / 20000-file profiles and refuses either limit plus one', async () => {
+  const saved = profileOf();
+  const { api, user } = setup([saved]);
+  await waitFor(() => expect(field('Name').value).toBe('Shop'));
+  await retype(user, 'Max. pages', '1000');
+  await retype(user, 'Max. files', '20000');
+  expect(button('Save').disabled).toBe(false);
+  await user.click(button('Save'));
+  await waitFor(() => expect(requests(api, 'sites:save')[0]).toMatchObject({ id: saved.id, maxPages: 1000, maxFiles: 20000 }));
+  await retype(user, 'Max. pages', '1001');
+  expect(button('Save').disabled).toBe(true);
+  await retype(user, 'Max. pages', '1000');
+  await retype(user, 'Max. files', '20001');
+  expect(button('Save').disabled).toBe(true);
+  expect(newDraft()).toMatchObject({ maxPages: '20', maxFiles: '1000' });
 });
 
 it('edits and switches profiles without rewriting their sites', async () => {

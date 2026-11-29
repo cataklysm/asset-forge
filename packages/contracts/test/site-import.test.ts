@@ -93,8 +93,8 @@ describe('site profile schemas', () => {
     expect(MAX_SITE_PROFILES).toBe(50);
     expect(SITE_XPATH_MAX).toBe(1000);
     expect(SITE_URL_CONTAINS_MAX).toBe(200);
-    expect(SITE_MAX_PAGES).toEqual({ min: 1, max: 200, default: 20 });
-    expect(SITE_MAX_FILES).toEqual({ min: 1, max: 5000, default: 1000 });
+    expect(SITE_MAX_PAGES).toEqual({ min: 1, max: 1000, default: 20 });
+    expect(SITE_MAX_FILES).toEqual({ min: 1, max: 20000, default: 1000 });
   });
 
   test('a profile within the bounds parses', () => {
@@ -109,8 +109,8 @@ describe('site profile schemas', () => {
         kinds: ['image', 'video', 'model', 'document', 'other'],
         minBytes: 524288000,
         urlContains: 'x'.repeat(200),
-        maxPages: 200,
-        maxFiles: 5000,
+        maxPages: 1000,
+        maxFiles: 20000,
       }).success,
     ).toBe(true);
     expect(SiteProfileSchema.safeParse({ ...profile, maxPages: 1, maxFiles: 1 }).success).toBe(true);
@@ -131,9 +131,9 @@ describe('site profile schemas', () => {
     ['fractional minBytes', { minBytes: 1.5 }],
     ['urlContains too long', { urlContains: 'x'.repeat(201) }],
     ['maxPages 0', { maxPages: 0 }],
-    ['maxPages 201', { maxPages: 201 }],
+    ['maxPages 1001', { maxPages: 1001 }],
     ['maxFiles 0', { maxFiles: 0 }],
-    ['maxFiles 5001', { maxFiles: 5001 }],
+    ['maxFiles 20001', { maxFiles: 20001 }],
     ['id not a uuid', { id: 'x' }],
   ])('refuses %s', (_label, patch) => {
     expect(SiteProfileSchema.safeParse({ ...profile, ...patch }).success).toBe(false);
@@ -188,6 +188,10 @@ describe('site profile schemas', () => {
     expect(SiteCrawlResultSchema.safeParse({ ...result, truncated: 'pages' }).success).toBe(true);
     expect(SiteCrawlResultSchema.safeParse({ ...result, truncated: 'files' }).success).toBe(true);
     expect(SiteCrawlResultSchema.safeParse({ ...result, truncated: 'other' }).success).toBe(false);
+    const urls = Array.from({ length: 20_000 }, (_, index) => `https://example.com/${index}.jpg`);
+    expect(SiteCrawlResultSchema.safeParse({ ...result, files: urls }).success).toBe(true);
+    expect(ipcContract['sites:import'].request.safeParse({ crawlId: uuid, selectedUrls: urls, includeExistingUrls: urls }).success).toBe(true);
+    expect(ipcContract['sites:import'].request.safeParse({ crawlId: uuid, selectedUrls: [...urls, 'https://example.com/one-more.jpg'] }).success).toBe(false);
     expect(SiteCrawlProgressSchema.safeParse({ pages: 1, files: 2, cancelling: false }).success).toBe(true);
   });
 

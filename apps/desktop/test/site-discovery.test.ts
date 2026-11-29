@@ -73,7 +73,7 @@ describe('durable gallery discovery', () => {
     throw new Error('Discovery did not finish');
   }
 
-  it.each([1001, 5000])(
+  it.each([1001, 5000, 20000])(
     'queues every selected URL of a %i-file extraction before it can become completed',
     async (count) => {
       const saved = await open();
@@ -102,7 +102,7 @@ describe('durable gallery discovery', () => {
       });
       expect(await h!.ok('sites:clearCompletedCrawls', {})).toEqual({ removed: 0 });
     },
-    15_000,
+    30_000,
   );
 
   it.each([1246, 1774])(

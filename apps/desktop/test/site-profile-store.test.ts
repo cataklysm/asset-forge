@@ -132,7 +132,7 @@ describe('site profile store', () => {
     const s = store();
     expect(errorOf(() => s.save(input({ thumbnails: '' })))?.code).toBe('validation_failed');
     expect(errorOf(() => s.save(input({ kinds: [] })))?.code).toBe('validation_failed');
-    expect(errorOf(() => s.save(input({ maxPages: 201 })))?.code).toBe('validation_failed');
+    expect(errorOf(() => s.save(input({ maxPages: 1001 })))?.code).toBe('validation_failed');
     expect(s.list()).toEqual([]);
   });
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { SiteCrawlProgress, SiteCrawlResult, SiteProfile } from '@assetforge/contracts';
+import { SITE_MAX_FILES, type SiteCrawlProgress, type SiteCrawlResult, type SiteProfile } from '@assetforge/contracts';
 import type { NewJob, WorkspaceDatabase } from '@assetforge/core';
 import { MIGRATIONS_FOLDER, openWorkspaceDatabase } from '../src/index.js';
 
@@ -385,7 +385,7 @@ describe('durable site crawl results', () => {
     ).rejects.toThrow();
     await expect(
       db.siteCrawls.update(row.id, {
-        result: { ...result(row.id), files: Array(5001).fill('https://example.com/image.jpg') },
+        result: { ...result(row.id), files: Array(SITE_MAX_FILES.max + 1).fill('https://example.com/image.jpg') },
         now: T1,
       }),
     ).rejects.toThrow();
