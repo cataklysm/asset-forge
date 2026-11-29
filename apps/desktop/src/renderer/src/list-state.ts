@@ -52,9 +52,7 @@ export interface AssetListState {
   scrollOffset: number;
   /** The index of the asset opened last; null when the gallery was left another way. */
   openedIndex: number | null;
-  /** The asset shown in the Selection column. */
-  selectedId: string | null;
-  /** The assets selected for a batch; empty while only `selectedId` is set. */
+  /** The assets selected for a batch. */
   selection: Selection<AssetSummary>;
 }
 

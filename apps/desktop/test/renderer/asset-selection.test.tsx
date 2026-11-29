@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { AssetSummary, AssetType, IpcRequest } from '@assetforge/contracts';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { NO_GALLERY_FILES } from '../../src/renderer/src/gallery-file-view';
 import { NO_FILTERS, type AssetListState } from '../../src/renderer/src/list-state';
 import { AssetsScreen } from '../../src/renderer/src/screens/AssetsScreen';
@@ -24,7 +24,6 @@ const INITIAL: AssetListState = {
   filters: NO_FILTERS,
   scrollOffset: 0,
   openedIndex: null,
-  selectedId: null,
   selection: NO_SELECTION,
 };
 
@@ -52,7 +51,12 @@ function install(handlers: FakeHandlers) {
   });
 }
 
-function Harness(props: { initial?: AssetListState; onState?(state: AssetListState): void; busy?: boolean }) {
+function Harness(props: {
+  initial?: AssetListState;
+  onState?(state: AssetListState): void;
+  onOpen?(id: string): void;
+  busy?: boolean;
+}) {
   const [state, setState] = useState(props.initial ?? INITIAL);
   const [files, setFiles] = useState(NO_GALLERY_FILES);
   return (
@@ -66,7 +70,7 @@ function Harness(props: { initial?: AssetListState; onState?(state: AssetListSta
           setState(next);
         }}
         busy={props.busy}
-        onOpen={() => {}}
+        onOpen={(id) => props.onOpen?.(id)}
       />
     </TagsProvider>
   );
@@ -78,6 +82,10 @@ function itemOf(name: string): HTMLElement {
     .closest<HTMLElement>('[data-index]');
   if (element === null) throw new Error(`no item for ${name}`);
   return element;
+}
+
+function boxOf(name: string): HTMLElement {
+  return within(itemOf(name)).getByRole('checkbox', { name: `Select ${name}` });
 }
 
 function isSelected(name: string): boolean {
@@ -94,13 +102,15 @@ const TRASH_OK = (request: { assetIds: string[] }) => ({
   items: request.assetIds.map((assetId) => ({ assetId, error: null })),
 });
 
-it('click selects one, ctrl adds, shift selects the range from the anchor', async () => {
+it('the checkbox toggles, ctrl+click adds, shift+click and shift+checkbox select the range from the anchor', async () => {
   const user = userEvent.setup();
   install({ 'assets:list': listOf(many(6)) });
   render(<Harness />);
   await screen.findByText('Asset 0');
 
-  await user.click(itemOf('Asset 1'));
+  await user.click(boxOf('Asset 1'));
+  expect(isSelected('Asset 1')).toBe(true);
+  expect(screen.getByText('1 selected')).toBeTruthy();
   await user.keyboard('{Control>}');
   await user.click(itemOf('Asset 3'));
   await user.keyboard('{/Control}');
@@ -112,9 +122,53 @@ it('click selects one, ctrl adds, shift selects the range from the anchor', asyn
   await user.keyboard('{/Shift}');
   expect([0, 1, 2, 3, 4, 5].map((i) => isSelected(`Asset ${i}`))).toEqual([false, false, false, true, true, true]);
 
-  await user.click(itemOf('Asset 0'));
+  await user.keyboard('{Shift>}');
+  await user.click(boxOf('Asset 1'));
+  await user.keyboard('{/Shift}');
+  expect([0, 1, 2, 3, 4, 5].map((i) => isSelected(`Asset ${i}`))).toEqual([false, true, true, true, false, false]);
+
+  await user.click(boxOf('Asset 3'));
+  expect(isSelected('Asset 3')).toBe(false);
+  expect((boxOf('Asset 3') as HTMLInputElement).checked).toBe(false);
+  expect((boxOf('Asset 2') as HTMLInputElement).checked).toBe(true);
+});
+
+it('a plain click opens the asset and leaves the selection alone', async () => {
+  const user = userEvent.setup();
+  const items = many(3);
+  const opened: string[] = [];
+  const states: AssetListState[] = [];
+  install({ 'assets:list': listOf(items) });
+  render(<Harness onOpen={(id) => opened.push(id)} onState={(state) => states.push(state)} />);
+  await screen.findByText('Asset 0');
+  await user.click(boxOf('Asset 0'));
+
+  await user.click(itemOf('Asset 2'));
+  expect(opened).toEqual([items[2]!.id]);
+  expect(states.at(-1)?.openedIndex).toBe(2);
+  expect(isSelected('Asset 0') && !isSelected('Asset 2')).toBe(true);
+});
+
+it('a click on the checkbox does not open the asset', async () => {
+  const user = userEvent.setup();
+  const opened: string[] = [];
+  install({ 'assets:list': listOf(many(2)) });
+  render(<Harness onOpen={(id) => opened.push(id)} />);
+  await screen.findByText('Asset 0');
+  await user.click(boxOf('Asset 1'));
+  expect(opened).toEqual([]);
+});
+
+it('focus alone selects nothing', async () => {
+  install({ 'assets:list': listOf(many(3)) });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  itemOf('Asset 2').focus();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(isSelected('Asset 2')).toBe(false);
   expect(screen.queryByText(/ selected$/)).toBeNull();
-  expect(isSelected('Asset 0') && !isSelected('Asset 1')).toBe(true);
 });
 
 it('Space toggles the focused asset and Escape clears the selection', async () => {
@@ -123,10 +177,8 @@ it('Space toggles the focused asset and Escape clears the selection', async () =
   render(<Harness />);
   await screen.findByText('Asset 0');
 
-  await user.click(itemOf('Asset 0'));
-  await user.keyboard('{Control>}');
-  await user.click(itemOf('Asset 2'));
-  await user.keyboard('{/Control}');
+  await user.click(boxOf('Asset 0'));
+  await user.click(boxOf('Asset 2'));
   itemOf('Asset 1').focus();
   await user.keyboard(' ');
   expect(screen.getByText('3 selected')).toBeTruthy();
@@ -144,7 +196,7 @@ it('Ctrl+A loads the pages and selects every asset', async () => {
   render(<Harness />);
   await screen.findByText('Asset 0');
 
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Control>}a{/Control}');
   await waitFor(() => expect(screen.getByText('130 selected')).toBeTruthy());
   const offsets = api.calls
@@ -166,7 +218,7 @@ it('Ctrl+A asks a failed page again and selects nothing while it stays failed', 
   });
   render(<Harness />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Control>}a{/Control}');
   const pageTwoCalls = () =>
     api.calls.filter((c) => c.channel === 'assets:list' && (c.request as ListRequest).offset === 60);
@@ -189,7 +241,7 @@ it('a filter change drops the shift anchor and the selection survives a remount'
   install({ 'assets:list': listOf(many(5)) });
   const { unmount } = render(<Harness onState={(state) => states.push(state)} />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 1'));
+  await user.click(boxOf('Asset 1'));
   await user.keyboard('{Control>}');
   await user.click(itemOf('Asset 2'));
   await user.keyboard('{/Control}');
@@ -220,7 +272,7 @@ it('Delete trashes the selected assets, drops them, reads again and lists failur
   });
   render(<Harness />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 1'));
+  await user.click(boxOf('Asset 1'));
   await user.keyboard('{Shift>}');
   await user.click(itemOf('Asset 3'));
   await user.keyboard('{/Shift}');
@@ -231,8 +283,9 @@ it('Delete trashes the selected assets, drops them, reads again and lists failur
   expect(await screen.findByText('2 deleted, 1 failed')).toBeTruthy();
   expect(screen.getByText('The asset is in the trash', { exact: false })).toBeTruthy();
   await waitFor(() => expect(api.calls.filter((c) => c.channel === 'assets:list').length).toBeGreaterThan(0));
-  // Only the failed asset stays selected, so the bar is gone.
-  expect(screen.queryByText(/ selected$/)).toBeNull();
+  // Only the failed asset stays selected.
+  expect(screen.getByText('1 selected')).toBeTruthy();
+  expect(isSelected('Asset 2')).toBe(true);
 });
 
 it('the Delete key trashes the focused asset, or the whole selection when it is in it', async () => {
@@ -246,7 +299,7 @@ it('the Delete key trashes the focused asset, or the whole selection when it is 
   await user.keyboard('{Delete}');
   await waitFor(() => expect(trashed(api)).toEqual([[items[2]!.id]]));
 
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Control>}');
   await user.click(itemOf('Asset 1'));
   await user.keyboard('{/Control}');
@@ -260,7 +313,7 @@ it('while an import runs the Delete key and the bar button send no trash request
   const api = install({ 'assets:list': listOf(many(3)), 'assets:trashMany': TRASH_OK });
   render(<Harness busy />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Control>}');
   await user.click(itemOf('Asset 1'));
   await user.keyboard('{/Control}');
@@ -271,14 +324,28 @@ it('while an import runs the Delete key and the bar button send no trash request
   expect(trashed(api)).toEqual([]);
 });
 
-it('the Selection column actions are disabled while an import runs', async () => {
+it('one selected asset shows the batch bar, whose Delete trashes it', async () => {
+  const user = userEvent.setup();
+  const items = many(2);
+  const api = install({ 'assets:list': listOf(items), 'assets:trashMany': TRASH_OK });
+  render(<Harness />);
+  await screen.findByText('Asset 0');
+  expect(screen.queryByRole('group', { name: 'Selected assets' })).toBeNull();
+  await user.click(boxOf('Asset 0'));
+  const bar = screen.getByRole('group', { name: 'Selected assets' });
+  expect(within(bar).getByText('1 selected')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Merge into…' })).toBeNull();
+  await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(trashed(api)).toEqual([[items[0]!.id]]));
+});
+
+it('the bar Delete is disabled for one selected asset while an import runs', async () => {
   const user = userEvent.setup();
   install({ 'assets:list': listOf(many(2)) });
   render(<Harness busy />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   expect(((await screen.findByRole('button', { name: 'Delete' })) as HTMLButtonElement).disabled).toBe(true);
-  expect((screen.getByRole('button', { name: 'Merge into…' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it('the Delete key does nothing with Shift or on key repeat', async () => {
@@ -305,7 +372,7 @@ it('a failure of the whole call shows its message and keeps the selection', asyn
   });
   render(<Harness />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Shift>}');
   await user.click(itemOf('Asset 2'));
   await user.keyboard('{/Shift}');
@@ -319,7 +386,7 @@ it('Meta+click toggles and Escape clears a selection', async () => {
   install({ 'assets:list': listOf(many(4)) });
   render(<Harness />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Meta>}');
   await user.click(itemOf('Asset 2'));
   await user.keyboard('{/Meta}');
@@ -348,69 +415,6 @@ it('the Delete key does nothing in a text field or from inside an item', async (
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(trashed(api)).toEqual([]);
-});
-
-it('a press that never becomes a click does not mute the next keyboard focus', async () => {
-  install({ 'assets:list': listOf(many(3)) });
-  render(<Harness />);
-  await screen.findByText('Asset 0');
-  fireEvent.mouseDown(itemOf('Asset 0'));
-  fireEvent.mouseUp(document.body);
-  itemOf('Asset 2').focus();
-  await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
-});
-
-it('a press ended by the window losing focus does not mute the next keyboard focus', async () => {
-  install({ 'assets:list': listOf(many(3)) });
-  render(<Harness />);
-  await screen.findByText('Asset 0');
-  fireEvent.mouseDown(itemOf('Asset 0'));
-  fireEvent.blur(window);
-  itemOf('Asset 2').focus();
-  await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
-});
-
-it('a key pressed after a press that never ended does not mute the next keyboard focus', async () => {
-  install({ 'assets:list': listOf(many(3)) });
-  render(<Harness />);
-  await screen.findByText('Asset 0');
-  fireEvent.mouseDown(itemOf('Asset 0'));
-  fireEvent.keyDown(itemOf('Asset 0'), { key: 'ArrowRight' });
-  itemOf('Asset 2').focus();
-  await waitFor(() => expect(isSelected('Asset 2')).toBe(true));
-});
-
-it('a pointer focus still selects nothing while the press is under way', async () => {
-  install({ 'assets:list': listOf(many(3)) });
-  render(<Harness />);
-  await screen.findByText('Asset 0');
-  fireEvent.mouseDown(itemOf('Asset 0'));
-  itemOf('Asset 2').focus();
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  expect(isSelected('Asset 2')).toBe(false);
-  fireEvent.mouseUp(document.body);
-});
-
-it('presses do not pile up listeners', async () => {
-  install({ 'assets:list': listOf(many(3)) });
-  render(<Harness />);
-  await screen.findByText('Asset 0');
-  const added = vi.spyOn(document, 'addEventListener');
-  const removed = vi.spyOn(document, 'removeEventListener');
-  const windowAdded = vi.spyOn(window, 'addEventListener');
-  const windowRemoved = vi.spyOn(window, 'removeEventListener');
-  const own = (spy: { mock: { calls: unknown[][] } }, type: string) =>
-    spy.mock.calls.filter((call) => call[0] === type).length;
-  fireEvent.mouseDown(itemOf('Asset 0'));
-  fireEvent.mouseDown(itemOf('Asset 1'));
-  fireEvent.blur(window);
-  fireEvent.mouseDown(itemOf('Asset 1'));
-  fireEvent.keyDown(document.body, { key: 'a' });
-  for (const type of ['mouseup', 'keydown']) expect(own(removed, type)).toBe(own(added, type));
-  expect(own(windowRemoved, 'blur')).toBe(own(windowAdded, 'blur'));
-  vi.restoreAllMocks();
 });
 
 it('the Delete key does nothing when it comes from inside the item, such as an open menu', async () => {
@@ -446,7 +450,7 @@ it('selected records are refreshed against reloaded pages', async () => {
   });
   render(<Harness onState={(state) => states.push(state)} />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 1'));
+  await user.click(boxOf('Asset 1'));
   renamed = true;
   await user.type(screen.getByRole('searchbox', { name: 'Search assets' }), 'a');
   await waitFor(() => expect(states.at(-1)?.selection.selected.get(items[1]!.id)?.name).toBe('Renamed'));
@@ -457,7 +461,7 @@ it('Ctrl+A that settles while the list is still loading selects once the list is
   install({ 'assets:list': listOf(many(130)) });
   render(<Harness />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
+  await user.click(boxOf('Asset 0'));
   await user.keyboard('{Control>}a{/Control}');
   await user.keyboard('{Control>}a{/Control}');
   await waitFor(() => expect(screen.getByText('130 selected')).toBeTruthy());

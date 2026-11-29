@@ -93,7 +93,7 @@ const title = () => screen.getByRole('heading', { level: 2, name: /Trash/ }).tex
 
 async function selectTwo(user: ReturnType<typeof userEvent.setup>, first: string, last: string) {
   await screen.findByText(first);
-  await user.click(tile(first));
+  await user.click(within(tile(first)).getByRole('checkbox', { name: `Select ${first}` }));
   fireEvent.click(tile(last), { shiftKey: true });
   await screen.findByText('2 selected');
 }
@@ -126,7 +126,6 @@ it('a trashed file with a tag proposal shows no proposal marker in the grid, the
   await screen.findByText('proposed.png');
   expect(document.querySelector('[data-proposal-marker]')).toBeNull();
   await user.click(tile('proposed.png'));
-  await user.keyboard('{Enter}');
   await screen.findByRole('dialog', { name: 'proposed.png' });
   expect(document.querySelector('[data-proposal-marker]')).toBeNull();
   await user.keyboard('{Escape}');
@@ -380,7 +379,6 @@ it('the detail dialog offers Restore and moves on to the next file', async () =>
   render(<Harness />);
   await screen.findByText('hero.png');
   await user.click(tile('hero.png'));
-  await user.keyboard('{Enter}');
   const dialog = await screen.findByRole('dialog', { name: 'hero.png' });
   await user.click(within(dialog).getByRole('button', { name: 'More' }));
   expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Restore', 'Delete permanently']);
@@ -393,7 +391,6 @@ it('the detail dialog offers Restore and moves on to the next file', async () =>
 async function purgeInDialog(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
   await screen.findByText('hero.png');
   await user.click(tile('hero.png'));
-  await user.keyboard('{Enter}');
   const dialog = await screen.findByRole('dialog', { name: 'hero.png' });
   await user.click(within(dialog).getByRole('button', { name: 'More' }));
   await user.click(screen.getByRole('menuitem', { name: 'Delete permanently' }));

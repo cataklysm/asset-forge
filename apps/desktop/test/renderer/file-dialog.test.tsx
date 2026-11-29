@@ -804,7 +804,6 @@ async function openInInbox(name: string) {
     await within(await screen.findByRole('listbox', { name: 'Files' })).findByText(name)
   ).closest<HTMLElement>('[data-index]')!;
   await user.click(tile);
-  await user.keyboard('{Enter}');
   return { user, dialog: await screen.findByRole('dialog', { name }) };
 }
 

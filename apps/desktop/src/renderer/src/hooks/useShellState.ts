@@ -36,7 +36,7 @@ export interface ShellState {
 
 /** The state of a newly opened workspace. */
 const INITIAL_SHELL: ShellState = {
-  assetList: { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null, selection: NO_SELECTION },
+  assetList: { filters: NO_FILTERS, scrollOffset: 0, openedIndex: null, selection: NO_SELECTION },
   galleryFiles: NO_GALLERY_FILES,
   projectList: { filters: NO_PROJECT_FILTERS, scrollOffset: 0, openedIndex: null, selectedId: null },
   inboxList: { filters: NO_FILE_FILTERS, scrollOffset: 0 },

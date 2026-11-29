@@ -102,36 +102,67 @@ function selectedNames(): string[] {
   );
 }
 
-it('click selects one, Ctrl+click toggles, Shift+click selects the range', async () => {
+/** The selection checkbox of the item that shows `name`. */
+function boxOf(name: string): HTMLInputElement {
+  return within(itemOf(name)).getByRole('checkbox', { name: `Select ${name}` }) as HTMLInputElement;
+}
+
+it('the checkbox and Ctrl+click toggle, Shift+click and Shift+checkbox select the range', async () => {
   const user = userEvent.setup();
+  const onOpen = vi.fn();
   install({ 'files:list': listOf(many(6)) });
-  render(<Harness />);
+  render(<Harness onOpen={onOpen} />);
   await screen.findByText('File 0.png');
   const listbox = screen.getByRole('listbox', { name: 'Files' });
   expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
   expect(itemOf('File 0.png').getAttribute('role')).toBe('option');
   expect(itemOf('File 0.png').hasAttribute('data-file-tile')).toBe(true);
 
-  await user.click(itemOf('File 0.png'));
-  expect(selectedNames()).toEqual(['File 0.png']);
-  await user.click(itemOf('File 1.png'));
+  await user.click(boxOf('File 1.png'));
   expect(selectedNames()).toEqual(['File 1.png']);
+  expect(boxOf('File 1.png').checked).toBe(true);
+  expect(boxOf('File 1.png').tabIndex).toBe(-1);
 
   fireEvent.click(itemOf('File 3.png'), { ctrlKey: true });
   expect(selectedNames()).toEqual(['File 1.png', 'File 3.png']);
-  const box = within(itemOf('File 3.png')).getByRole('checkbox', { name: 'Select File 3.png' }) as HTMLInputElement;
-  expect(box.checked).toBe(true);
-  expect(box.tabIndex).toBe(-1);
 
   fireEvent.click(itemOf('File 5.png'), { shiftKey: true });
   expect(selectedNames()).toEqual(['File 3.png', 'File 4.png', 'File 5.png']);
 
-  fireEvent.click(itemOf('File 3.png'), { ctrlKey: true });
+  fireEvent.click(itemOf('File 3.png'), { metaKey: true });
   expect(selectedNames()).toEqual(['File 4.png', 'File 5.png']);
 
-  // The checkbox toggles like Ctrl+click.
-  await user.click(within(itemOf('File 0.png')).getByRole('checkbox', { name: 'Select File 0.png' }));
+  await user.click(boxOf('File 0.png'));
   expect(selectedNames()).toEqual(['File 0.png', 'File 4.png', 'File 5.png']);
+  await user.click(boxOf('File 0.png'));
+  expect(selectedNames()).toEqual(['File 4.png', 'File 5.png']);
+
+  await user.click(boxOf('File 0.png'));
+  await user.keyboard('{Shift>}');
+  await user.click(boxOf('File 2.png'));
+  await user.keyboard('{/Shift}');
+  expect(selectedNames()).toEqual(['File 0.png', 'File 1.png', 'File 2.png']);
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
+it('a plain click opens the file and leaves the selection alone, in the grid and the table', async () => {
+  const user = userEvent.setup();
+  const onOpen = vi.fn();
+  const files = many(3);
+  install({ 'files:list': listOf(files) });
+  render(<Harness onOpen={onOpen} />);
+  await screen.findByText('File 0.png');
+  await user.click(boxOf('File 0.png'));
+
+  await user.click(itemOf('File 1.png'));
+  expect(onOpen).toHaveBeenLastCalledWith(files[1]);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(selectedNames()).toEqual(['File 0.png']);
+
+  await user.click(screen.getByRole('button', { name: 'Show as table' }));
+  await user.click(itemOf('File 2.png'));
+  expect(onOpen).toHaveBeenLastCalledWith(files[2]);
+  expect(selectedNames()).toEqual(['File 0.png']);
 });
 
 it('Space toggles the focused file and Esc clears the selection', async () => {
@@ -139,7 +170,7 @@ it('Space toggles the focused file and Esc clears the selection', async () => {
   install({ 'files:list': listOf(many(6)) });
   render(<Harness />);
   await screen.findByText('File 0.png');
-  await user.click(itemOf('File 0.png'));
+  await user.click(boxOf('File 0.png'));
   await user.keyboard('{ArrowRight}');
   expect(document.activeElement).toBe(itemOf('File 1.png'));
   // Arrow keys move focus only.
@@ -223,7 +254,7 @@ it('Ctrl+A after a failed page asks for it again and selects nothing while it st
   });
   render(<Harness onSelection={onSelection} />);
   await screen.findByText('File 0.png');
-  await user.click(itemOf('File 0.png'));
+  await user.click(boxOf('File 0.png'));
   await user.keyboard('{Control>}a{/Control}');
   await waitFor(() => expect(listRequests(api).filter((r) => r.offset === 120)).toHaveLength(1));
   await settleQueued();
@@ -249,7 +280,7 @@ it('Enter and the magnifier open the detail; the tile menu offers only allowed a
   render(<Harness onOpen={onOpen} />);
   await screen.findByText('ok.png');
 
-  await user.click(itemOf('ok.png'));
+  await user.click(boxOf('ok.png'));
   await user.keyboard('{Enter}');
   expect(onOpen).toHaveBeenLastCalledWith(ok);
 
@@ -377,7 +408,7 @@ it('the table view shows the columns and keeps the selection rules', async () =>
   expect(within(row).getByText('Reference')).toBeTruthy();
   expect(within(row).getByText('PNG')).toBeTruthy();
 
-  await user.click(row);
+  await user.click(within(row).getByRole('checkbox', { name: 'Select File 0.png' }));
   fireEvent.click(itemOf('File 2.png'), { shiftKey: true });
   expect(selectedNames()).toEqual(['File 0.png', 'File 1.png', 'File 2.png']);
   await user.keyboard('{Escape}');

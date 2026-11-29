@@ -204,7 +204,13 @@ function FileCells(props: FileViewProps & { file: FileRecord; index: number; isS
   return (
     <>
       <span role="gridcell" className="flex items-center">
-        <SelectBox file={file} index={index} checked={isSelected} onToggle={props.onToggle} />
+        <SelectBox
+          name={file.originalName}
+          index={index}
+          checked={isSelected}
+          onToggle={props.onToggle}
+          onRange={(at) => props.onClickItem(at, { ctrl: true, shift: true })}
+        />
       </span>
       <span role="gridcell" className="flex min-w-0 items-center gap-2">
         <span className="truncate font-medium">{file.originalName}</span>

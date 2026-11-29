@@ -178,6 +178,11 @@ function tile(name: string): HTMLElement {
   return element;
 }
 
+/** Clicks the selection checkbox of a file's tile; held Shift selects the range. */
+async function check(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(within(tile(name)).getByRole('checkbox', { name: `Select ${name}` }));
+}
+
 /** The Delete button of the file selection bar, not the one of the asset. */
 function fileSelectionDelete(): HTMLElement {
   const bar = screen.getByText(/ selected$/).parentElement!;
@@ -667,9 +672,9 @@ async function selectThree(asset: AssetDetail, handlers: FakeHandlers = {}) {
   const api = install(asset, { 'files:list': listOf([c1, c2, bad]), ...handlers });
   render(<Harness id={asset.id} />);
   await screen.findByText('c1.png');
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   await user.keyboard('{Shift>}');
-  await user.click(tile('bad.png'));
+  await check(user, 'bad.png');
   await user.keyboard('{/Shift}');
   expect(await screen.findByText('3 selected')).toBeTruthy();
   return { user, api, c1, c2, bad };
@@ -773,7 +778,6 @@ it('the file dialog returns focus to the same file after the list reloaded while
   render(<Harness id={asset.id} />);
   await screen.findByText('leaf.png');
   await user.click(tile('leaf.png'));
-  await user.keyboard('{Enter}');
   const dialog = await screen.findByRole('dialog', { name: 'leaf.png | Oak tree' });
   const before = callsOf(api, 'files:list').length;
   await user.type(within(dialog).getByRole('combobox', { name: 'Add image tag' }), 'Green{Enter}');
@@ -799,7 +803,6 @@ function threeFiles(asset: AssetDetail) {
 async function openFile(user: ReturnType<typeof userEvent.setup>, name: string) {
   await screen.findByText(name);
   await user.click(tile(name));
-  await user.keyboard('{Enter}');
   return screen.findByRole('dialog', { name: `${name} | Oak tree` });
 }
 
@@ -1323,9 +1326,9 @@ it('files tab: Analyse in the selection bar opens the start dialog for the selec
   const api = install(asset, { 'files:list': listOf([c1, c2, bad]), ...analysisHandlers() });
   renderWithProvider(asset.id);
   await screen.findByText('c1.png');
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   await user.keyboard('{Shift>}');
-  await user.click(tile('bad.png'));
+  await check(user, 'bad.png');
   await user.keyboard('{/Shift}');
   expect(await screen.findByText('3 selected')).toBeTruthy();
   await user.click(selectionAnalyse());
@@ -1350,10 +1353,10 @@ it('files tab: Analyse is disabled without images', async () => {
   install(asset, { 'files:list': listOf([doc, leaf]), ...analysisHandlers() });
   renderWithProvider(asset.id);
   await screen.findByText('notes.pdf');
-  await user.click(tile('notes.pdf'));
+  await check(user, 'notes.pdf');
   expect(selectionAnalyse().disabled).toBe(true);
   expect(selectionAnalyse().title).toBe(NONE_ANALYSABLE);
-  await user.click(tile('leaf.png'));
+  await check(user, 'leaf.png');
   expect(selectionAnalyse().disabled).toBe(false);
 });
 
@@ -1432,7 +1435,6 @@ it('files tab: Image to prompt in the detail dialog menu opens the prompt dialog
   renderWithProvider(asset.id);
   await screen.findByText('leaf.png');
   await user.click(tile('leaf.png'));
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'leaf.png | Oak tree' });
   await user.click(within(detail).getByRole('button', { name: 'More' }));
   await user.click(screen.getByRole('menuitem', { name: 'Image to prompt' }));
@@ -1533,9 +1535,9 @@ it('a partly failing batch shows "1 deleted, 1 failed" and keeps the failed file
   const api = install(asset, { 'files:list': listOf(files), 'files:trashMany': trashAnswer(files, new Set([b.id])) });
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
-  await user.click(tile('a.png'));
+  await check(user, 'a.png');
   await user.keyboard('{Shift>}');
-  await user.click(tile('b.png'));
+  await check(user, 'b.png');
   await user.keyboard('{/Shift}');
   await user.click(fileSelectionDelete());
   const strip = await screen.findByRole('alert');
@@ -1554,7 +1556,7 @@ it('pressing Delete twice sends one request', async () => {
   const api = install(asset, { 'files:list': listOf(files), 'files:trashMany': () => pending.promise });
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
-  await user.click(tile('a.png'));
+  await check(user, 'a.png');
   await user.keyboard('{Delete}');
   await user.keyboard('{Delete}');
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [files[0]!.id] }]);
@@ -1584,9 +1586,9 @@ it.each([
   const api = install(asset, { 'files:list': listOf(files), 'files:trashMany': () => pending.promise });
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
-  await user.click(tile('a.png'));
+  await check(user, 'a.png');
   await user.keyboard('{Shift>}');
-  await user.click(tile('b.png'));
+  await check(user, 'b.png');
   await user.keyboard('{/Shift}');
   expect(batchButtons().map((button) => button.disabled)).toEqual([false, false, false, false]);
   await user.click(within(tile('c.png')).getByRole('button', { name: 'File actions' }));
@@ -1608,7 +1610,7 @@ it('the tile menu Delete is disabled while a batch delete runs', async () => {
   install(asset, { 'files:list': listOf(files), 'files:trashMany': () => pending.promise });
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
-  await user.click(tile('a.png'));
+  await check(user, 'a.png');
   await user.click(fileSelectionDelete());
   await user.click(within(tile('c.png')).getByRole('button', { name: 'File actions' }));
   for (const name of ['Detach', 'Delete'])
@@ -1626,7 +1628,7 @@ it('no dialog opens on Delete', async () => {
   const api = install(asset, { 'files:list': listOf(files), 'files:trashMany': trashAnswer(files) });
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
-  await user.click(tile('a.png'));
+  await check(user, 'a.png');
   await user.keyboard('{Delete}');
   await waitFor(() => expect(callsOf(api, 'files:trashMany')).toHaveLength(1));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -1694,9 +1696,9 @@ it('files tab: a rename from the Add tags dialog rewrites the shared tags before
     </TagsProvider>,
   );
   await screen.findByText('c1.png');
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   await user.keyboard('{Shift>}');
-  await user.click(tile('c2.png'));
+  await check(user, 'c2.png');
   await user.keyboard('{/Shift}');
   expect(await screen.findByText('2 selected')).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Add tags' }));
@@ -2180,7 +2182,7 @@ it('files tab: the tile menu Caption and the selection bar Caption open the capt
   expect(callsOf(api, 'captions:preview')[0]).toMatchObject({ target: { kind: 'files', fileIds: [leaf.id] } });
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-  await user.click(tile('leaf.png'));
+  await check(user, 'leaf.png');
   expect(selectionCaption().disabled).toBe(false);
   await user.click(selectionCaption());
   await screen.findByRole('dialog', { name: 'Caption' });
@@ -2273,7 +2275,7 @@ it('selection bar: Add to training set is disabled with a reason when only a fai
   install(asset, { 'files:list': listOf([bad]), ...TRAINING_HANDLERS });
   render(<Harness id={asset.id} />);
   await screen.findByText('bad.png');
-  await user.click(tile('bad.png'));
+  await check(user, 'bad.png');
   const button = await screen.findByRole('button', { name: 'Add to training set' });
   expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(button.title).toBe('None of the selected files is completely imported');

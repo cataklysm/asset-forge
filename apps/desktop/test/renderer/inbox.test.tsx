@@ -137,11 +137,16 @@ function files() {
   return { c1, c2, f1 };
 }
 
+/** Toggles a file's selection through its checkbox. */
+async function check(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(within(tile(name)).getByRole('checkbox', { name: `Select ${name}` }));
+}
+
 async function selectRange(user: ReturnType<typeof userEvent.setup>, first: string, last: string) {
   await screen.findByText(first);
-  await user.click(tile(first));
+  await check(user, first);
   await user.keyboard('{Shift>}');
-  await user.click(tile(last));
+  await check(user, last);
   await user.keyboard('{/Shift}');
 }
 
@@ -232,13 +237,13 @@ it('the assign failure strip goes once no failed file is selected any more', asy
   expect((await within(column()).findByRole('alert')).textContent).toContain('c2.png');
   await waitFor(() => expect(screen.getByText('1 selected')).toBeTruthy());
 
-  await user.click(tile('c3.png'));
-  await waitFor(() =>
-    expect(within(within(column()).getByRole('list', { name: 'Selected files' })).getByText('c3.png')).toBeTruthy(),
-  );
+  await check(user, 'c3.png');
+  await check(user, 'c2.png');
+  await waitFor(() => expect(screen.getByText('1 selected')).toBeTruthy());
+  expect(within(within(column()).getByRole('list', { name: 'Selected files' })).getByText('c3.png')).toBeTruthy();
   expect(within(column()).queryByRole('alert')).toBeNull();
   // Selecting the failed file again does not bring the old strip back.
-  await user.click(tile('c2.png'));
+  await check(user, 'c2.png');
   await waitFor(() =>
     expect(within(within(column()).getByRole('list', { name: 'Selected files' })).getByText('c2.png')).toBeTruthy(),
   );
@@ -252,13 +257,13 @@ it('an assign that runs still blocks the Assign button after the column was clos
   const api = install([c1], { 'files:assignMany': () => answer.promise });
   render(<Harness />);
   await screen.findByText('c1.png');
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   await pickAsset(user);
   await user.click(within(column()).getByRole('button', { name: 'Assign 1 file' }));
   // Clearing the selection unmounts the column; selecting again mounts a new one.
   await user.click(screen.getByRole('button', { name: 'Clear selection' }));
   await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   await pickAsset(user);
   const again = within(column()).getByRole('button', { name: 'Assign 1 file' }) as HTMLButtonElement;
   expect(again.disabled).toBe(true);
@@ -335,7 +340,7 @@ it('"n images" when every selected file is an image, else "n files"', async () =
   await selectRange(user, 'a.png', 'b.png');
   expect(within(column()).getByText('2 images')).toBeTruthy();
   await user.keyboard('{Control>}');
-  await user.click(tile('m.glb'));
+  await check(user, 'm.glb');
   await user.keyboard('{/Control}');
   expect(within(column()).getByText('3 files')).toBeTruthy();
   expect(within(column()).getByRole('heading', { name: 'Selection' })).toBeTruthy();
@@ -358,7 +363,8 @@ it('filters and scroll offset survive navigation; the selection does not', async
   await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'image');
   const expected = { limit: 60, offset: 0, scope: { kind: 'inbox' }, query: 'file', kind: 'image' };
   await waitFor(() => expect(callsOf(api, 'files:list').at(-1)).toEqual(expected));
-  await user.click(await screen.findByText('File 1.png'));
+  await screen.findByText('File 1.png');
+  await check(user, 'File 1.png');
   expect(screen.getByText('1 selected')).toBeTruthy();
 
   const grid = screen.getByRole('listbox', { name: 'Files' });
@@ -578,7 +584,6 @@ it('assigning in the detail dialog moves on to the following file; assigning the
   render(<Harness />);
   await screen.findByText('c1.png');
   await user.click(tile('c1.png'));
-  await user.keyboard('{Enter}');
   const first = await screen.findByRole('dialog', { name: 'c1.png' });
   expect(within(first).getByText('1 / 2')).toBeTruthy();
   await assignInDialog(user, first);
@@ -611,7 +616,6 @@ it('after an assign that moves on to a file without an assign control, the focus
   render(<Harness />);
   await screen.findByText('c1.png');
   await user.click(tile('c1.png'));
-  await user.keyboard('{Enter}');
   await assignInDialog(user, await screen.findByRole('dialog', { name: 'c1.png' }));
 
   const next = await screen.findByRole('dialog', { name: 'f1.png' });
@@ -686,7 +690,6 @@ it('Settings in the result dialog closes it and the detail dialog beneath before
   );
   await screen.findByText('proposed.png');
   await user.click(tile('proposed.png'));
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'proposed.png' });
   await user.click(within(detail).getByRole('button', { name: 'More' }));
   await user.click(screen.getByRole('menuitem', { name: 'Review tags' }));
@@ -726,7 +729,6 @@ it('the detail dialog Analyse opens the result dialog above it', async () => {
   renderWithProvider();
   await screen.findByText('c1.png');
   await user.click(tile('c1.png'));
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'c1.png' });
   await user.click(within(detail).getByRole('button', { name: 'More' }));
   await user.click(screen.getByRole('menuitem', { name: 'Analyse' }));
@@ -785,7 +787,7 @@ it('a single selected image keeps the single-image title and opens the result di
   const api = install([c1], analysisHandlers());
   renderWithProvider();
   await screen.findByText('c1.png');
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   const analyse = screen.getByRole('button', { name: 'Analyse' });
   expect(analyse.title).toBe(ANALYSE_TITLE);
   await user.click(analyse);
@@ -800,13 +802,14 @@ it('Analyse is disabled for a selection without images; one image adds Image to 
   const api = install([doc, proposed], analysisHandlers());
   renderWithProvider();
   await screen.findByText('notes.pdf');
-  await user.click(tile('notes.pdf'));
+  await check(user, 'notes.pdf');
   const analyse = screen.getByRole('button', { name: 'Analyse' }) as HTMLButtonElement;
   expect(analyse.disabled).toBe(true);
   expect(analyse.title).toBe(NONE_ANALYSABLE);
   expect(screen.queryByRole('button', { name: 'Image to prompt' })).toBeNull();
 
-  await user.click(tile('proposed.png'));
+  await check(user, 'proposed.png');
+  await check(user, 'notes.pdf');
   expect(analyse.disabled).toBe(false);
   expect(screen.getByRole('button', { name: 'Image to prompt' })).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Review tags' }));
@@ -820,7 +823,7 @@ it('Image to prompt in the selection bar opens the prompt dialog', async () => {
   install([c1], analysisHandlers());
   renderWithProvider();
   await screen.findByText('c1.png');
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   await user.click(screen.getByRole('button', { name: 'Image to prompt' }));
   expect(await screen.findByRole('dialog', { name: 'Image to prompt' })).toBeTruthy();
 });
@@ -941,7 +944,7 @@ it('without a configured provider the analysis entries are disabled with the rea
     expect((screen.getByRole('button', { name: 'Analyse all' }) as HTMLButtonElement).title).toBe(reason),
   );
   expect((screen.getByRole('button', { name: 'Analyse all' }) as HTMLButtonElement).disabled).toBe(true);
-  await user.click(tile('c1.png'));
+  await check(user, 'c1.png');
   const analyse = screen.getByRole('button', { name: 'Analyse' }) as HTMLButtonElement;
   expect([analyse.disabled, analyse.title]).toEqual([true, reason]);
   await openMenu(user, 'c1.png');
@@ -1043,7 +1046,6 @@ it('a changed record of the feed reaches the open detail dialog', async () => {
     );
     await screen.findByText('c1.png');
     await user.click(tile('c1.png'));
-    await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'c1.png' });
     expect(within(dialog).queryByText('Moss')).toBeNull();
 
@@ -1399,7 +1401,8 @@ it('a running import shows its progress, reloads the list while done changes and
       },
     });
     render(<Harness />);
-    await user.click(await screen.findByText('File 0.png'));
+    await screen.findByText('File 0.png');
+    await check(user, 'File 0.png');
     expect(screen.getByText('1 selected')).toBeTruthy();
     const grid = screen.getByRole('listbox', { name: 'Files' });
     Object.defineProperty(grid, 'scrollTop', { configurable: true, value: 4800 });
@@ -1537,7 +1540,7 @@ it('the selection bar adds the addable selected files to a training set', async 
   render(<Harness />);
   await selectRange(user, 'a.png', 'b.png');
   await user.keyboard('{Control>}');
-  await user.click(tile('m.glb'));
+  await check(user, 'm.glb');
   await user.keyboard('{/Control}');
   await user.click(screen.getByRole('button', { name: 'Add to training set' }));
   await screen.findByRole('dialog', { name: 'Add 2 files to a training set' });
@@ -1553,7 +1556,7 @@ it('the selection bar button is disabled with a reason when no selected file can
   install([m], SET_HANDLERS);
   render(<Harness />);
   await screen.findByText('m.glb');
-  await user.click(tile('m.glb'));
+  await check(user, 'm.glb');
   const button = await screen.findByRole('button', { name: 'Add to training set' });
   expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(button.title).toBe('None of the selected files is completely imported');

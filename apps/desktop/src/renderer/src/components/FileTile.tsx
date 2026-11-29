@@ -1,5 +1,5 @@
 import { Film } from 'lucide-react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react';
 import type { FileRecord } from '@assetforge/contracts';
 import { formatBytes } from '../format';
 import type { ViewHandle, ViewRestore, VirtualRows, VisibleRows } from '../hooks/useVirtualRows';
@@ -106,7 +106,7 @@ export interface FileViewProps {
   coverFileId: string | null;
   /** The selected files by id. */
   selected: ReadonlyMap<string, FileRecord>;
-  /** A click on an item, with Ctrl (or Meta) and Shift. */
+  /** A click on an item with Ctrl (or Meta) or Shift, or a Shift+click on its checkbox. */
   onClickItem(index: number, modifiers: { ctrl: boolean; shift: boolean }): void;
   /** Toggles an item's selection. */
   onToggle(index: number): void;
@@ -139,7 +139,7 @@ export const ITEM_CONTROL = { 'data-item-control': '' } as const;
  * @param event the pointer event on the item
  * @returns true when its target lies in an ITEM_CONTROL of the item
  */
-function fromControl(event: MouseEvent): boolean {
+export function fromControl(event: MouseEvent): boolean {
   const control = (event.target as Element).closest('[data-item-control]');
   return control !== null && event.currentTarget.contains(control);
 }
@@ -155,10 +155,10 @@ function plainKey(event: KeyboardEvent): boolean {
 }
 
 /**
- * Pointer and keyboard handling of one item of a file view: click, Ctrl+click and Shift+click
- * select, Space toggles, Ctrl+A selects all, Esc clears, Enter and double click open, Delete
- * calls `onDeleteKey` where the host offers it. Events
- * of the controls inside the item are left to them.
+ * Pointer and keyboard handling of one item of a file view: a click and Enter open, Ctrl+click
+ * toggles and Shift+click selects a range, the checkbox and Space toggle, Ctrl+A selects all, Esc
+ * clears, Delete calls `onDeleteKey` where the host offers it. Events of the controls inside the
+ * item are left to them.
  *
  * @param props the view's props
  * @param rows the row windowing, which moves the focus
@@ -170,10 +170,10 @@ export function fileItemHandlers(props: FileViewProps, rows: VirtualRows, index:
   return {
     onClick: (event: MouseEvent) => {
       if (file === null || fromControl(event)) return;
-      props.onClickItem(index, { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey });
-    },
-    onDoubleClick: (event: MouseEvent) => {
-      if (file !== null && !fromControl(event)) props.onOpen(file);
+      // A modified click never replaces the selection: Shift without an anchor toggles like Ctrl.
+      if (event.ctrlKey || event.metaKey || event.shiftKey)
+        props.onClickItem(index, { ctrl: true, shift: event.shiftKey });
+      else props.onOpen(file);
     },
     onKeyDown: (event: KeyboardEvent) => onItemKey(event, props, rows, index, file),
     onFocus: () => rows.onItemFocus(index),
@@ -228,31 +228,48 @@ function onItemKey(
 }
 
 /**
- * The selection checkbox of an item; reached by Space on the item, so not a tab stop of its own.
+ * Whether the click that changed a checkbox held Shift.
  *
- * @param props the file, its index, whether it is selected and the toggle
+ * @param event the change event of the checkbox
+ * @returns true for a Shift+click
+ */
+function shiftHeld(event: ChangeEvent<HTMLInputElement>): boolean {
+  const native = event.nativeEvent;
+  return 'shiftKey' in native && native.shiftKey === true;
+}
+
+/** The props of a selection checkbox. */
+export interface SelectBoxProps {
+  /** The item's accessible name. */
+  name: string;
+  /** The item's list index. */
+  index: number;
+  /** Whether the item is selected. */
+  checked: boolean;
+  /** Toggles the item. */
+  onToggle(index: number): void;
+  /** Selects the range from the anchor to the item (Shift+click). */
+  onRange(index: number): void;
+}
+
+/**
+ * The selection checkbox of an item; reached by Space on the item, so not a tab stop of its own. A click toggles the
+ * item, a Shift+click selects the range from the anchor.
+ *
+ * @param props the item's name and index, whether it is selected and the actions
  * @returns the checkbox
  */
-export function SelectBox({
-  file,
-  index,
-  checked,
-  onToggle,
-}: {
-  file: FileRecord;
-  index: number;
-  checked: boolean;
-  onToggle(index: number): void;
-}) {
+export function SelectBox({ name, index, checked, onToggle, onRange }: SelectBoxProps) {
   return (
     <input
       {...ITEM_CONTROL}
       type="checkbox"
       tabIndex={-1}
-      aria-label={`Select ${file.originalName}`}
+      aria-label={`Select ${name}`}
       checked={checked}
       onChange={(event) => {
-        onToggle(index);
+        if (shiftHeld(event)) onRange(index);
+        else onToggle(index);
         // Keyboard handling stays with the item.
         event.currentTarget.closest<HTMLElement>('[data-index]')?.focus({ preventScroll: true });
       }}

@@ -7,7 +7,7 @@ import { label, RETRY_LABEL } from '../labels';
 import { retryIndex, slotAt } from '../paged-list';
 import { formatProgress } from '../progress';
 import { BORDER, BUTTON_INLINE, ITEM_HOVER, MUTED } from '../ui';
-import { itemHandlers, matchedNames, type AssetViewProps } from './AssetGrid';
+import { AssetSelectBox, itemHandlers, matchedNames, type AssetViewProps } from './AssetGrid';
 import { CoverImage } from './CoverImage';
 import { PageFailureText } from './PageFailure';
 import { TagList } from './TagList';
@@ -22,7 +22,7 @@ const ROW_HEIGHT = 48;
 const ROW_FOCUS = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent';
 /** The column layout of every row. */
 const COLUMNS =
-  'grid grid-cols-[3rem_minmax(8rem,1.4fr)_8rem_7rem_4.5rem_minmax(6rem,1fr)_minmax(6rem,1fr)_10rem] items-center gap-3 px-2';
+  'grid grid-cols-[1.5rem_3rem_minmax(8rem,1.4fr)_8rem_7rem_4.5rem_minmax(6rem,1fr)_minmax(6rem,1fr)_10rem] items-center gap-3 px-2';
 /** The headers after the cover column. */
 const HEADERS = ['Name', 'Type', 'Status', 'Progress', 'Asset tags', 'Image tags', 'Last change'];
 
@@ -82,6 +82,7 @@ function TableRows(props: TableRowsProps) {
         className={`sticky top-0 z-10 border-b bg-surface ${BORDER} ${MUTED} ${COLUMNS}`}
         style={{ height: HEADER_HEIGHT }}
       >
+        <span role="columnheader" aria-label="Selection" />
         <span role="columnheader" aria-label="Cover" />
         {HEADERS.map((header) => (
           <span key={header} role="columnheader" className="truncate">
@@ -154,7 +155,14 @@ function tableRow(props: TableRowsProps, rows: VirtualRows, index: number, start
       style={style}
       {...itemHandlers(props, rows, index, asset)}
     >
-      {asset !== null && <AssetCells asset={asset} typeName={typeName(asset.typeId)} />}
+      {asset !== null && (
+        <>
+          <span role="gridcell" className="flex items-center">
+            <AssetSelectBox props={props} index={index} asset={asset} />
+          </span>
+          <AssetCells asset={asset} typeName={typeName(asset.typeId)} />
+        </>
+      )}
     </div>
   );
 }

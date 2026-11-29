@@ -1,12 +1,11 @@
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import type { AssetSummary } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { call } from '../api';
 import { useAnalysisDialogs } from '../components/AnalysisDialogs';
 import { AssetBatchBar } from '../components/AssetBatchBar';
 import { AssetGrid, type AssetViewProps } from '../components/AssetGrid';
-import { AssetSelection } from '../components/AssetSelection';
 import { AssetTable } from '../components/AssetTable';
 import { AssetToolbar } from '../components/AssetToolbar';
 import { NewAssetDialog } from '../components/NewAssetDialog';
@@ -32,15 +31,14 @@ import {
   type AssetListState,
   type AssetView,
 } from '../list-state';
-import { findLoaded, PAGE_SIZE } from '../paged-list';
+import { PAGE_SIZE } from '../paged-list';
 import { failedFirstEntry, isListBusy } from '../paged-view';
-import { useRenamed, useTags } from '../tags-context';
+import { useTags } from '../tags-context';
 import { BUTTON, MUTED } from '../ui';
 import { GalleryFiles, type FileViewAnalysisHandlers } from './GalleryFiles';
 import { applyFilterChange, fileViewFiltersOf, galleryTarget } from './gallery-filter-change';
-import { renameInSummary } from './summary-rename';
 
-// The asset gallery: filters, a virtualised grid or table with endless paging, and the Selection column.
+// The asset gallery: filters, a virtualised grid or table with endless paging, and the batch bar of the selection.
 
 const SKELETON_TILES = 6;
 
@@ -175,37 +173,8 @@ export function AssetsScreen(props: Props) {
     [],
   );
 
-  // The selected asset as last seen, for when no loaded page holds it (any more).
-  const lastSelected = useRef<AssetSummary | null>(null);
-  // Renders a changed copy at once, not only with the next render of the reload; the ref holds no state.
-  const [, showRenamedCopy] = useReducer((renders: number) => renders + 1, 0);
-  // The reload reaches the loaded pages; this copy follows the rename here.
-  useRenamed((change) => {
-    const asset = lastSelected.current;
-    if (asset === null) return;
-    const renamed = renameInSummary(asset, change);
-    if (renamed === asset) return;
-    lastSelected.current = renamed;
-    showRenamedCopy();
-  });
-  const loadedSelection = findLoaded(paged.state, state.selectedId);
-  // A loaded page holds the newest copy, also of an asset selected before this mount.
-  const loadedItem = loadedSelection?.item ?? null;
-  useLayoutEffect(() => {
-    if (loadedItem !== null) lastSelected.current = loadedItem;
-  }, [loadedItem]);
-  const selectedAsset =
-    loadedSelection?.item ?? (lastSelected.current?.id === state.selectedId ? lastSelected.current : null);
-
-  const picks = useAssetSelection({
-    state,
-    onStateChange,
-    paged,
-    filterKey: listKey(assetFilters, ''),
-    selectedAsset,
-  });
-  const remove = useAssetDelete({ picks, paged, lastSelected, onOpen, busy });
-  const several = picks.selection.selected.size > 1;
+  const picks = useAssetSelection({ state, onStateChange, paged, filterKey: key });
+  const remove = useAssetDelete({ picks, paged, busy });
 
   const typeItems = types.data ?? [];
   const typeName = (id: string) => typeItems.find((type) => type.id === id)?.name ?? '–';
@@ -245,23 +214,14 @@ export function AssetsScreen(props: Props) {
   /**
    * Opens an asset; the shell keeps where the gallery was.
    *
-   * @param index the asset's list index; null when unknown
+   * @param index the asset's list index
    * @param asset the asset
    * @param scrollOffset the gallery's scroll position
    */
-  function openAsset(index: number | null, asset: AssetSummary, scrollOffset: number) {
+  function openAsset(index: number, asset: AssetSummary, scrollOffset: number) {
     opened.current = true;
-    lastSelected.current = asset;
-    onStateChange({ ...state, scrollOffset, openedIndex: index, selectedId: asset.id });
+    onStateChange({ ...state, scrollOffset, openedIndex: index });
     onOpen(asset.id);
-  }
-
-  /** Opens the selected asset from the Selection column. */
-  function openSelected() {
-    if (selectedAsset === null) return;
-    const scrollOffset =
-      position.current?.viewKey === viewKey ? position.current.get().scrollOffset : state.scrollOffset;
-    openAsset(loadedSelection?.index ?? null, selectedAsset, scrollOffset);
   }
 
   const failedPage = failedFirstEntry(paged.state);
@@ -278,8 +238,6 @@ export function AssetsScreen(props: Props) {
           selection: picks.selection,
           onClickItem: picks.onClickItem,
           onToggle: picks.onToggle,
-          onFocusItem: picks.onFocusItem,
-          onPointerDown: picks.onPointerDown,
           onSelectAll: picks.onSelectAll,
           onClear: picks.onClear,
           onDeleteKey: remove.deleteKey,
@@ -329,21 +287,6 @@ export function AssetsScreen(props: Props) {
         </button>
       }
       toolbar={toolbar}
-      detail={
-        fileView || several ? undefined : (
-          <AssetSelection
-            asset={selectedAsset}
-            typeName={typeName}
-            onOpen={openSelected}
-            analyseBlocked={analysis.blocked}
-            onAnalyse={(assetId) => analysis.start({ kind: 'asset', assetId })}
-            onCaption={(assetId) => analysis.captionStart({ kind: 'asset', assetId })}
-            onTrashed={remove.afterTrashed}
-            onMerged={remove.afterMerged}
-            busy={busy}
-          />
-        )
-      }
     >
       {fileView ? (
         <GalleryFiles

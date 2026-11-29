@@ -36,7 +36,6 @@ const INITIAL: AssetListState = {
   filters: NO_FILTERS,
   scrollOffset: 0,
   openedIndex: null,
-  selectedId: null,
   selection: NO_SELECTION,
 };
 const OAK = assetSummary({ name: 'Oak', typeId: TYPE.id });
@@ -140,6 +139,10 @@ function tile(name: string): HTMLElement {
   const element = within(fileList()).getByText(name).closest<HTMLElement>('[data-index]');
   if (element === null) throw new Error(`no tile for ${name}`);
   return element;
+}
+
+function boxOf(name: string): HTMLElement {
+  return within(tile(name)).getByRole('checkbox', { name: `Select ${name}` });
 }
 
 it('a chosen kind shows file tiles and no asset tiles, without the Selection column', async () => {
@@ -345,7 +348,7 @@ it('a run started from the selection and one started by Analyse all are reported
     </ProviderSettingsProvider>,
   );
   await screen.findByText('File 0.png');
-  await user.click(tile('File 0.png'));
+  await user.click(boxOf('File 0.png'));
   await user.keyboard('{Control>}a{/Control}');
   await screen.findByText('2 selected');
   await user.click(screen.getByRole('button', { name: 'Analyse' }));
@@ -415,7 +418,7 @@ it('the file view state survives a remount of the screen', async () => {
   await screen.findByText('File 0.png');
   await user.click(screen.getByRole('button', { name: 'Show as table' }));
   const table = await screen.findByRole('grid', { name: 'Files' });
-  await user.click(within(table).getByText('File 1.png'));
+  await user.click(within(table).getByRole('checkbox', { name: 'Select File 1.png' }));
   expect(screen.getByText('1 selected')).toBeTruthy();
   unmount();
 
@@ -621,9 +624,9 @@ it('the selection bar adds the selected files to a training set', async () => {
   const api = install({ ...TRAINING_HANDLERS, 'files:list': filesOf(files) });
   render(<Harness initial={withFilters({ fileKind: 'image' })} />);
   await screen.findByText('File 0.png');
-  await user.click(tile('File 0.png'));
+  await user.click(boxOf('File 0.png'));
   await user.keyboard('{Shift>}');
-  await user.click(tile('File 1.png'));
+  await user.click(boxOf('File 1.png'));
   await user.keyboard('{/Shift}');
   await user.click(await screen.findByRole('button', { name: 'Add to training set' }));
   await screen.findByRole('dialog', { name: 'Add 2 files to a training set' });
@@ -647,7 +650,7 @@ it('the selection bar button is disabled with a reason when no selected file can
   install({ ...TRAINING_HANDLERS, 'files:list': filesOf([model]) });
   render(<Harness initial={withFilters({ fileKind: 'model' })} />);
   await screen.findByText('tree.glb');
-  await user.click(tile('tree.glb'));
+  await user.click(boxOf('tree.glb'));
   const button = await screen.findByRole('button', { name: 'Add to training set' });
   expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(button.title).toBe('None of the selected files is completely imported');

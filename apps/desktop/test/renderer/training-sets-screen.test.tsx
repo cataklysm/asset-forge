@@ -154,7 +154,7 @@ it('Remove from set sends the selected ids', async () => {
     const text = await within(await screen.findByRole('listbox', { name: 'Files' })).findByText(name);
     return text.closest<HTMLElement>('[data-index]')!;
   };
-  await user.click(await tileOf('one.png'));
+  await user.click(within(await tileOf('one.png')).getByRole('checkbox', { name: 'Select one.png' }));
   fireEvent.click(await tileOf('two.png'), { shiftKey: true });
   await screen.findByText('2 selected');
   await user.click(screen.getByRole('button', { name: 'Remove from set' }));

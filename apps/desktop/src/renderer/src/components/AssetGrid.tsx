@@ -15,6 +15,7 @@ import { retryIndex, slotAt, type PagedState } from '../paged-list';
 import { formatProgress } from '../progress';
 import { BUTTON, FOCUS, ITEM_HOVER, MUTED, TILE_TITLE } from '../ui';
 import { CoverImage } from './CoverImage';
+import { fromControl, SelectBox } from './FileTile';
 import { PageFailureText } from './PageFailure';
 import { TagList } from './TagList';
 
@@ -34,14 +35,10 @@ export interface AssetViewProps {
   typeName(id: string): string;
   /** The selected assets. */
   selection: Selection<AssetSummary>;
-  /** A click on an asset, with the held modifier keys. */
-  onClickItem(index: number, asset: AssetSummary, modifiers: { ctrl: boolean; shift: boolean }): void;
-  /** Toggles one asset (Space). */
+  /** A ctrl or shift click on an asset, or a shift click on its checkbox. */
+  onClickItem(index: number, modifiers: { ctrl: boolean; shift: boolean }): void;
+  /** Toggles one asset (its checkbox or Space). */
   onToggle(index: number): void;
-  /** Focus reached an asset. */
-  onFocusItem(index: number, asset: AssetSummary): void;
-  /** A pointer went down on an asset. */
-  onPointerDown(): void;
   /** Selects every asset (Ctrl+A). */
   onSelectAll(): void;
   /** Clears the selection (Escape); true when there was one. */
@@ -73,9 +70,9 @@ export function matchedNames(asset: AssetSummary, where: 'asset' | 'files'): Rea
 }
 
 /**
- * Pointer and keyboard handling of one item of an asset view: a click selects (with ctrl or shift it extends), a
- * double click or Enter opens, Space toggles, Ctrl+A selects all, Escape clears, Delete trashes, focus selects while at
- * most one asset is selected (so arrow keys move focus and selection together).
+ * Pointer and keyboard handling of one item of an asset view: a click or Enter opens, ctrl+click toggles and
+ * shift+click selects a range, the checkbox and Space toggle, Ctrl+A selects all, Escape clears, Delete trashes.
+ * Events of the controls inside the item are left to them.
  *
  * @param props the selection and open actions
  * @param rows the view's rows
@@ -85,19 +82,34 @@ export function matchedNames(asset: AssetSummary, where: 'asset' | 'files'): Rea
  */
 export function itemHandlers(props: AssetViewProps, rows: VirtualRows, index: number, asset: AssetSummary | null) {
   return {
-    onMouseDown: () => props.onPointerDown(),
     onClick: (event: MouseEvent) => {
-      if (asset) props.onClickItem(index, asset, { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey });
-    },
-    onDoubleClick: () => {
-      if (asset) props.onOpen(index, asset, rows.scrollOffset());
+      if (asset === null || fromControl(event)) return;
+      // A modified click never replaces the selection: shift without an anchor toggles like ctrl.
+      if (event.ctrlKey || event.metaKey || event.shiftKey)
+        props.onClickItem(index, { ctrl: true, shift: event.shiftKey });
+      else props.onOpen(index, asset, rows.scrollOffset());
     },
     onKeyDown: (event: KeyboardEvent) => onItemKey(event, props, rows, index, asset),
-    onFocus: () => {
-      rows.onItemFocus(index);
-      if (asset) props.onFocusItem(index, asset);
-    },
+    onFocus: () => rows.onItemFocus(index),
   };
+}
+
+/**
+ * The selection checkbox of an asset item.
+ *
+ * @param props the view's props, the item's index and asset
+ * @returns the checkbox
+ */
+export function AssetSelectBox({ props, index, asset }: { props: AssetViewProps; index: number; asset: AssetSummary }) {
+  return (
+    <SelectBox
+      name={asset.name}
+      index={index}
+      checked={props.selection.selected.has(asset.id)}
+      onToggle={props.onToggle}
+      onRange={(at) => props.onClickItem(at, { ctrl: true, shift: true })}
+    />
+  );
 }
 
 /**
@@ -319,7 +331,12 @@ function gridCell(props: GridRowsProps, rows: VirtualRows, index: number) {
       {asset === null ? (
         <div className="animate-pulse bg-raised" style={{ height: FRAME_HEIGHT }} />
       ) : (
-        <AssetTile asset={asset} typeName={typeName(asset.typeId)} />
+        <>
+          <AssetTile asset={asset} typeName={typeName(asset.typeId)} />
+          <span className="absolute left-2 top-2 flex rounded-control bg-surface/85 p-1">
+            <AssetSelectBox props={props} index={index} asset={asset} />
+          </span>
+        </>
       )}
     </div>
   );

@@ -675,7 +675,6 @@ async function inboxWithProposal(handlers: FakeHandlers = {}) {
 it('Settings in a dialog closes it and the detail dialog beneath, then shows the settings screen', async () => {
   const { user, tile } = await inboxWithProposal();
   await user.click(tile);
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'fox.png' });
   await user.click(within(detail).getByRole('button', { name: 'More' }));
   await user.click(screen.getByRole('menuitem', { name: 'Review tags' }));
@@ -704,7 +703,6 @@ it('a training set link in the detail dialog opens that set on the Training sets
     }),
   }).then(async (opened) => {
     await opened.user.click(opened.tile);
-    await opened.user.keyboard('{Enter}');
     return opened;
   });
   const detail = await screen.findByRole('dialog', { name: 'fox.png' });
@@ -737,7 +735,6 @@ async function typeCaption(user: ReturnType<typeof userEvent.setup>, detail: HTM
 it('Settings in a dialog over unsaved caption text asks first; Cancel keeps the detail dialog and the text', async () => {
   const { user, tile } = await inboxWithProposal(fakeCaptions().handlers);
   await user.click(tile);
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'fox.png' });
   const field = await typeCaption(user, detail);
   const settingsOfResult = async () => {
@@ -832,7 +829,6 @@ it('the library prompt link of a generated file closes the dialogs and shows tha
   await user.click(screen.getByRole('link', { name: /Inbox/ }));
   const listbox = await screen.findByRole('listbox', { name: 'Files' });
   await user.click(within(listbox).getByText('oak edit 1.png').closest<HTMLElement>('[data-index]')!);
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'oak edit 1.png' });
   const block = await within(detail).findByRole('region', { name: 'Generated from' });
   await user.click(within(block).getByRole('link', { name: 'Turnaround v3' }));
@@ -866,7 +862,6 @@ it('the library prompt link over unsaved caption text asks first; Cancel stays, 
   await user.click(screen.getByRole('link', { name: /Inbox/ }));
   const listbox = await screen.findByRole('listbox', { name: 'Files' });
   await user.click(within(listbox).getByText('oak edit 1.png').closest<HTMLElement>('[data-index]')!);
-  await user.keyboard('{Enter}');
   const detail = await screen.findByRole('dialog', { name: 'oak edit 1.png' });
   const field = await typeCaption(user, detail);
   const block = await within(detail).findByRole('region', { name: 'Generated from' });
@@ -1097,7 +1092,7 @@ it('a rename on the asset screen rewrites the gallery filter that is not mounted
   await user.type(await screen.findByRole('combobox', { name: 'Tags' }), 'front view{Enter}');
   expect(await screen.findByRole('button', { name: 'Remove front view' })).toBeTruthy();
   const grid = await screen.findByRole('grid', { name: 'Assets' });
-  await user.dblClick((await within(grid).findByText('Oak tree')).closest<HTMLElement>('[data-index]')!);
+  await user.click((await within(grid).findByText('Oak tree')).closest<HTMLElement>('[data-index]')!);
   await screen.findByRole('group', { name: 'Asset tags' });
   await renameThroughDialog(user, 'Front View', 'Front');
   await user.click(screen.getAllByRole('link', { name: 'Assets' })[0]!);
@@ -1231,8 +1226,9 @@ it('merging an asset opened from the gallery shows the target and leaves no sele
       'assets:findByName': () => ({ matches: [] }),
     },
   );
-  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
-  await user.dblClick(screen.getByText('Oak tree', { selector: '[data-index] *' }));
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Oak tree' }));
+  expect(screen.getByText('1 selected')).toBeTruthy();
+  await user.click(screen.getByText('Oak tree', { selector: '[data-index] *' }));
   await user.click(await screen.findByRole('button', { name: 'Merge into…' }));
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('combobox'));
@@ -1240,6 +1236,6 @@ it('merging an asset opened from the gallery shows the target and leaves no sele
   await user.click(within(dialog).getByRole('button', { name: 'Merge' }));
   await screen.findByRole('heading', { name: 'Pine' });
   await user.click(screen.getAllByRole('link', { name: 'Assets' })[0]!);
-  await screen.findByRole('grid', { name: 'Assets' });
-  expect(screen.queryByRole('complementary')?.textContent ?? '').not.toContain('Oak tree');
+  await screen.findByText('Pine', { selector: '[data-index] *' });
+  expect(screen.queryByText('1 selected')).toBeNull();
 });

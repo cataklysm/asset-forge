@@ -273,16 +273,14 @@ function screenFor(
   const { shell } = state;
 
   /**
-   * Takes an asset out of the gallery's kept selection and Selection column.
+   * Takes an asset out of the gallery's kept selection.
    *
    * @param id the asset that is gone or merged away
    */
   function dropAssetSelection(id: string) {
     const { assetList } = shell;
-    const kept = assetList.selection.selected.has(id) ? dropSelected(assetList.selection, [id]) : assetList.selection;
-    const selectedId = assetList.selectedId === id ? null : assetList.selectedId;
-    if (kept === assetList.selection && selectedId === assetList.selectedId) return;
-    state.setAssetList({ ...assetList, selection: kept, selectedId });
+    if (!assetList.selection.selected.has(id)) return;
+    state.setAssetList({ ...assetList, selection: dropSelected(assetList.selection, [id]) });
   }
 
   switch (view.name) {
@@ -395,7 +393,6 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
       filters: { ...NO_FILTERS, ...filters },
       scrollOffset: 0,
       openedIndex: null,
-      selectedId: null,
       selection: NO_SELECTION,
     });
     setView({ name: 'assets' });

@@ -1,13 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import {
-  JOB_ERROR_MESSAGES,
-  type AssetAssignment,
-  type AssetSummary,
-  type AssetType,
-  type IpcRequest,
-} from '@assetforge/contracts';
+import { JOB_ERROR_MESSAGES, type AssetSummary, type AssetType, type IpcRequest } from '@assetforge/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NO_FILTERS, renameInFilters, type AssetListState } from '../../src/renderer/src/list-state';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
@@ -37,7 +31,6 @@ const INITIAL: AssetListState = {
   filters: NO_FILTERS,
   scrollOffset: 0,
   openedIndex: null,
-  selectedId: null,
   selection: NO_SELECTION,
 };
 
@@ -53,29 +46,6 @@ function listOf(items: AssetSummary[], libraryTotal: number = items.length) {
 
 function many(count: number): AssetSummary[] {
   return Array.from({ length: count }, (_, i) => assetSummary({ name: `Asset ${i}`, typeId: TYPE.id }));
-}
-
-function assignment(assetId: string, projectName: string): AssetAssignment {
-  const project = projectSummary({ name: projectName });
-  return {
-    projectId: project.id,
-    assetId,
-    priority: 'normal',
-    intendedUse: '',
-    approvalStatus: 'pending',
-    notes: '',
-    assignedAt: project.createdAt,
-    updatedAt: project.createdAt,
-    project: {
-      id: project.id,
-      name: project.name,
-      description: '',
-      status: project.status,
-      createdAt: project.createdAt,
-      updatedAt: project.updatedAt,
-      deletedAt: null,
-    },
-  };
 }
 
 function install(handlers: FakeHandlers) {
@@ -116,10 +86,6 @@ function itemOf(name: string): HTMLElement {
     .closest<HTMLElement>('[data-index]');
   if (element === null) throw new Error(`no item for ${name}`);
   return element;
-}
-
-function selectionColumn(): HTMLElement {
-  return screen.getByRole('complementary');
 }
 
 it('the title count comes from an unfiltered limit-1 call', async () => {
@@ -165,76 +131,45 @@ it('typing searches after 250 ms and old tiles stay until the new page arrives',
   ).toEqual(['pine']);
 });
 
-it('a single click selects and fills the Selection column; double-click and Enter open', async () => {
+it('a single click and Enter open an asset; there is no Selection column', async () => {
   const user = userEvent.setup();
-  const oak = assetSummary({
-    name: 'Oak tree',
-    typeId: TYPE.id,
-    status: 'in_review',
-    fileCount: 4,
-    tags: [tagOf('Oak')],
-  });
+  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
   const pine = assetSummary({ name: 'Pine', typeId: TYPE.id });
   const onOpen = vi.fn();
-  const api = install({
-    'assets:list': listOf([oak, pine]),
-    'assignments:listByAsset': ({ assetId }) =>
-      assetId === oak.id ? [assignment(oak.id, 'P1'), assignment(oak.id, 'P2')] : [],
-  });
+  install({ 'assets:list': listOf([oak, pine]) });
   render(<Harness onOpen={onOpen} />);
   await screen.findByText('Oak tree');
-  const column = selectionColumn();
-  expect(within(column).getByRole('heading', { name: 'Selection' })).toBeTruthy();
-  expect(within(column).queryByText('Oak tree')).toBeNull();
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Selection' })).toBeNull();
 
   await user.click(itemOf('Oak tree'));
-  expect(itemOf('Oak tree').getAttribute('aria-selected')).toBe('true');
-  expect(itemOf('Pine').getAttribute('aria-selected')).toBe('false');
-  expect(onOpen).not.toHaveBeenCalled();
-  expect(within(column).getByText('Oak tree')).toBeTruthy();
-  expect(within(column).getByText('Tree')).toBeTruthy();
-  expect(within(column).getByText('In review')).toBeTruthy();
-  expect(within(column).getByText('4')).toBeTruthy();
-  expect(within(column).getByLabelText('Asset tags').textContent).toContain('Oak');
-  expect(await within(column).findByText('P1, P2')).toBeTruthy();
-  expect(api.calls.filter((c) => c.channel === 'assignments:listByAsset').map((c) => c.request)).toEqual([
-    { assetId: oak.id },
-  ]);
-
-  await user.dblClick(itemOf('Oak tree'));
+  expect(onOpen).toHaveBeenCalledTimes(1);
   expect(onOpen).toHaveBeenLastCalledWith(oak.id);
+  expect(itemOf('Oak tree').getAttribute('aria-selected')).toBe('false');
 
-  await user.click(itemOf('Pine'));
-  expect(await within(column).findByText('–', { selector: '[data-projects]' })).toBeTruthy();
+  itemOf('Pine').focus();
   await user.keyboard('{Enter}');
-  expect(onOpen).toHaveBeenLastCalledWith(pine.id);
-
-  await user.click(within(column).getByRole('button', { name: 'Open asset' }));
-  expect(onOpen).toHaveBeenCalledTimes(3);
+  expect(onOpen).toHaveBeenCalledTimes(2);
   expect(onOpen).toHaveBeenLastCalledWith(pine.id);
 });
 
-it('arrow keys move focus and selection together', async () => {
+it('arrow keys move the focus and leave the selection alone', async () => {
   const user = userEvent.setup();
   const items = many(20);
-  const onState = vi.fn();
   install({ 'assets:list': listOf(items) });
-  render(<Harness onState={onState} />);
+  render(<Harness />);
   await screen.findByText('Asset 0');
-  await user.click(itemOf('Asset 0'));
-  expect(document.activeElement).toBe(itemOf('Asset 0'));
+  itemOf('Asset 0').focus();
 
   await user.keyboard('{ArrowRight}');
   expect(document.activeElement).toBe(itemOf('Asset 1'));
-  expect(itemOf('Asset 1').getAttribute('aria-selected')).toBe('true');
-  expect(itemOf('Asset 0').getAttribute('aria-selected')).toBe('false');
-  expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: items[1]!.id }));
+  expect(itemOf('Asset 1').getAttribute('aria-selected')).toBe('false');
 
   // 1280 px wide: five columns of 240 + 16.
   await user.keyboard('{ArrowDown}');
   expect(document.activeElement).toBe(itemOf('Asset 6'));
-  expect(itemOf('Asset 6').getAttribute('aria-selected')).toBe('true');
-  expect(within(selectionColumn()).getByText('Asset 6')).toBeTruthy();
+  expect(itemOf('Asset 6').getAttribute('aria-selected')).toBe('false');
+  expect(screen.queryByText(/ selected$/)).toBeNull();
 
   // Roving tab index: only the active tile is reachable with Tab.
   const tabbable = screen.getAllByRole('gridcell').filter((cell) => cell.tabIndex === 0);
@@ -317,24 +252,7 @@ it('Analyse all carries every gallery filter into the asset filter target', asyn
   });
 });
 
-it('Analyse in the Selection column starts the selected asset', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
-  const api = install({ 'assets:list': listOf([oak]), ...ANALYSIS });
-  renderWithProvider();
-  await user.click(await screen.findByText('Oak tree'));
-  await user.click(within(selectionColumn()).getByRole('button', { name: 'Analyse' }));
-  await screen.findByRole('dialog', { name: 'Analyse' });
-  await waitFor(() => expect(api.calls.some((c) => c.channel === 'analysis:preview')).toBe(true));
-  expect(api.calls.find((c) => c.channel === 'analysis:preview')?.request).toEqual({
-    target: { kind: 'asset', assetId: oak.id },
-    model: 'vision-a',
-    providerId: PROVIDER.id,
-  });
-});
-
-it('without a configured provider Analyse all and the Selection Analyse are disabled', async () => {
-  const user = userEvent.setup();
+it('without a configured provider Analyse all is disabled', async () => {
   const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
   install({
     'assets:list': listOf([oak]),
@@ -342,13 +260,10 @@ it('without a configured provider Analyse all and the Selection Analyse are disa
     ...fakeProviders().handlers,
   });
   renderWithProvider();
-  await user.click(await screen.findByText('Oak tree'));
+  await screen.findByText('Oak tree');
   const all = screen.getByRole('button', { name: 'Analyse all' }) as HTMLButtonElement;
   await waitFor(() => expect(all.title).toBe(JOB_ERROR_MESSAGES.provider_not_configured));
   expect(all.disabled).toBe(true);
-  const one = within(selectionColumn()).getByRole('button', { name: 'Analyse' }) as HTMLButtonElement;
-  expect(one.disabled).toBe(true);
-  expect(one.title).toBe(JOB_ERROR_MESSAGES.provider_not_configured);
 });
 
 it('the table view shows the columns and keeps the selection rules', async () => {
@@ -369,16 +284,19 @@ it('the table view shows the columns and keeps the selection rules', async () =>
     expect(screen.getByRole('button', { name: 'Show as table' }).getAttribute('aria-pressed')).toBe('true');
     expect(window.localStorage.getItem('assetforge.assets.view')).toBe('table');
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual(['', 'Name', 'Type', 'Status', 'Progress', 'Asset tags', 'Image tags', 'Last change']);
+    expect(headers).toEqual(['', '', 'Name', 'Type', 'Status', 'Progress', 'Asset tags', 'Image tags', 'Last change']);
     const row = itemOf('Oak tree');
     expect(row.getAttribute('role')).toBe('row');
     expect(within(row).getByText('2 / 5')).toBeTruthy();
     expect(within(row).getByLabelText('Asset tags').textContent).toContain('Oak');
     expect(within(row).getByRole('img', { name: 'Image tags' }).parentElement!.textContent).toContain('Bark');
-    await user.click(row);
+    await user.click(within(row).getByRole('checkbox', { name: 'Select Oak tree' }));
     expect(row.getAttribute('aria-selected')).toBe('true');
+    expect(onOpen).not.toHaveBeenCalled();
     await user.keyboard('{Enter}');
     expect(onOpen).toHaveBeenCalledWith(oak.id);
+    await user.click(row);
+    expect(onOpen).toHaveBeenCalledTimes(2);
   } finally {
     window.localStorage.clear();
   }
@@ -434,7 +352,8 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
   // The last request only proves it was sent: wait until the list has settled on the new page,
   // so the click cannot hit a stale tile that is about to be replaced.
   await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull());
-  await user.click(await screen.findByText('Asset 2'));
+  await screen.findByText('Asset 2');
+  await user.click(within(itemOf('Asset 2')).getByRole('checkbox', { name: 'Select Asset 2' }));
   await waitFor(() => expect(itemOf('Asset 2').getAttribute('aria-selected')).toBe('true'));
 
   const grid = screen.getByRole('grid', { name: 'Assets' });
@@ -446,7 +365,6 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
     filters: { ...NO_FILTERS, query: 'oak', tagNames: ['bark'], tagLabels: { bark: 'Bark' } },
     scrollOffset: 4400,
     openedIndex: null,
-    selectedId: items[2]!.id,
     selection: { selected: new Map([[items[2]!.id, items[2]!]]), anchor: 2 },
   });
 
@@ -456,7 +374,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
   expect(listRequests(api)).toContainEqual(expected);
   expect((screen.getByRole('searchbox', { name: 'Search assets' }) as HTMLInputElement).value).toBe('oak');
   expect(screen.getByText('Bark')).toBeTruthy();
-  expect(await within(selectionColumn()).findByText('Asset 2')).toBeTruthy();
+  expect(await screen.findByText('1 selected')).toBeTruthy();
   // Row 13 of 336 px is at the top: tile 65 is rendered, tile 2 is not.
   expect(screen.getByText('Asset 65')).toBeTruthy();
   expect(screen.queryByText('Asset 2', { selector: '[role=gridcell] *' })).toBeNull();
@@ -469,16 +387,16 @@ it('opening an asset keeps its index and focuses it on return', async () => {
   install({ 'assets:list': listOf(items) });
   const { unmount } = render(<Harness onState={onState} onOpen={() => {}} />);
   await screen.findByText('Asset 7');
-  await user.dblClick(itemOf('Asset 7'));
+  await user.click(itemOf('Asset 7'));
   const saved = onState.mock.lastCall![0] as AssetListState;
   expect(saved.openedIndex).toBe(7);
-  expect(saved.selectedId).toBe(items[7]!.id);
+  expect(saved.selection.selected.size).toBe(0);
   unmount();
   expect(onState.mock.lastCall![0]).toEqual(saved);
 
   render(<Harness initial={saved} />);
   await waitFor(() => expect(document.activeElement).toBe(itemOf('Asset 7')));
-  expect(itemOf('Asset 7').getAttribute('aria-selected')).toBe('true');
+  expect(itemOf('Asset 7').getAttribute('aria-selected')).toBe('false');
 });
 
 it('empty library, no result and boot failure states', async () => {
@@ -550,21 +468,6 @@ it('a failed page in the table view names the failure beside Retry', async () =>
   } finally {
     window.localStorage.clear();
   }
-});
-
-it('project names that fail to load show an alert inside the column', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
-  install({
-    'assets:list': listOf([oak]),
-    'assignments:listByAsset': () => {
-      throw fakeError('invalid_operation');
-    },
-  });
-  render(<Harness />);
-  await user.click(await screen.findByText('Oak tree'));
-  const alert = await within(selectionColumn()).findByRole('alert');
-  expect(alert.textContent).toBe('invalid_operation');
 });
 
 it('a failing library count shows its error in the toolbar', async () => {
@@ -748,75 +651,6 @@ it('a rename of a tag outside the filter still reloads the gallery', async () =>
   expect(screen.getByText('Asset 0')).toBeTruthy();
 });
 
-it('the Selection column follows a rename when no loaded page holds the selected asset any more', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id, tags: [tagOf('Front View')] });
-  const pine = assetSummary({ name: 'Pine', typeId: TYPE.id });
-  const rename = renameHandlers({ 'front view': 'Front View' });
-  const api = install({
-    'assets:list': listOf([oak, pine]),
-    ...rename,
-    'tags:rename': (request) => {
-      // After the rename the reloaded list no longer holds the selected asset.
-      api.set('assets:list', listOf([pine]));
-      return rename['tags:rename'](request);
-    },
-  });
-  render(<RenamingHarness initial={INITIAL} />);
-  await screen.findByText('Oak tree');
-  await user.click(itemOf('Oak tree'));
-  const column = selectionColumn();
-  expect(within(column).getByText('Front View')).toBeTruthy();
-  await renameThroughDialog(user, 'Front View', 'Side');
-  await waitFor(() => expect(screen.queryByText('Oak tree', { selector: '[data-index] *' })).toBeNull());
-  expect(within(column).getByText('Oak tree')).toBeTruthy();
-  expect(within(column).getByText('Side')).toBeTruthy();
-  expect(within(column).queryByText('Front View')).toBeNull();
-});
-
-it('the Selection column keeps the filter highlight of a renamed tag when no loaded page holds the asset', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({
-    name: 'Oak tree',
-    typeId: TYPE.id,
-    tags: [tagOf('Front View')],
-    matchedTags: [{ name: 'front view', displayName: 'Front View', onAsset: true, onFiles: false }],
-  });
-  const rename = renameHandlers({ 'front view': 'Front View' });
-  const api = install({
-    'assets:list': listOf([oak]),
-    ...rename,
-    'tags:rename': (request) => {
-      // After the rename the reloaded list no longer holds the selected asset.
-      api.set('assets:list', listOf([]));
-      return rename['tags:rename'](request);
-    },
-  });
-  render(<RenamingHarness initial={{ ...INITIAL, filters: { ...NO_FILTERS, tagNames: ['front view'] } }} />);
-  await screen.findByText('Oak tree');
-  await user.click(itemOf('Oak tree'));
-  const column = selectionColumn();
-  await renameThroughDialog(user, 'Front View', 'Side');
-  await waitFor(() => expect(screen.queryByText('Oak tree', { selector: '[data-index] *' })).toBeNull());
-  const chip = within(column).getByText('Side');
-  expect(chip.closest('[data-matched]')).not.toBeNull();
-});
-
-it('an asset selected before a remount stays in the Selection column when a filter hides it', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
-  const pine = assetSummary({ name: 'Pine', typeId: TYPE.id });
-  install({
-    'assets:list': (request) => (request.status === 'in_review' ? pageOf([pine]) : listOf([oak, pine])(request)),
-  });
-  // The selection comes from the kept list state, not from a click in this mount.
-  render(<Harness initial={{ ...INITIAL, selectedId: oak.id }} />);
-  expect(await within(selectionColumn()).findByText('Oak tree')).toBeTruthy();
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'in_review');
-  await waitFor(() => expect(screen.queryByText('Oak tree', { selector: '[data-index] *' })).toBeNull());
-  expect(within(selectionColumn()).getByText('Oak tree')).toBeTruthy();
-});
-
 it('the file type filter offers Video and lists the video files of all assets', async () => {
   const api = install({ 'assets:list': listOf(many(2)), 'files:list': () => pageOf([]) });
   render(<Harness />);
@@ -935,58 +769,4 @@ it('Caption all opens the caption start dialog for the current asset filter', as
     target: { kind: 'assetFilter', filter: { status: 'in_review', tagNames: ['oak'] } },
     providerId: PROVIDER.id,
   });
-});
-
-it('Caption in the Selection column opens the caption start dialog for the selected asset', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
-  const api = install({ 'assets:list': listOf([oak]), ...CAPTIONS });
-  renderWithProvider();
-  await user.click(await screen.findByText('Oak tree'));
-  await user.click(within(selectionColumn()).getByRole('button', { name: 'Caption' }));
-  await screen.findByRole('dialog', { name: 'Caption' });
-  await waitFor(() => expect(captionPreviewOf(api)).toBeDefined());
-  expect(captionPreviewOf(api)).toMatchObject({ target: { kind: 'asset', assetId: oak.id } });
-});
-
-it('merging the selected asset from the Selection column drops the selection and opens the target', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id, fileCount: 2 });
-  const pine = assetSummary({ name: 'Pine', typeId: TYPE.id });
-  const onOpen = vi.fn();
-  const states: AssetListState[] = [];
-  install({
-    'assets:list': listOf([oak, pine]),
-    'assets:merge': () => ({ merged: true, moved: 2, failed: 0, cancelled: false }),
-  });
-  render(<Harness onOpen={onOpen} onState={(next) => states.push(next)} />);
-  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
-  await user.click(within(selectionColumn()).getByRole('button', { name: 'Merge into…' }));
-  const dialog = await screen.findByRole('dialog');
-  await user.click(within(dialog).getByRole('combobox'));
-  await user.click(await screen.findByRole('option', { name: /Pine/ }));
-  await user.click(within(dialog).getByRole('button', { name: 'Merge' }));
-  await waitFor(() => expect(onOpen).toHaveBeenCalledWith(pine.id));
-  expect(states.at(-1)?.selectedId).toBeNull();
-  expect(within(selectionColumn()).queryByText('Oak tree')).toBeNull();
-});
-
-it('a failed delete from the Selection column shows its message on a row of its own and keeps the selection', async () => {
-  const user = userEvent.setup();
-  const oak = assetSummary({ name: 'Oak tree', typeId: TYPE.id });
-  install({
-    'assets:list': listOf([oak]),
-    'assets:trash': () => {
-      throw fakeError('invalid_operation', 'The asset is in the trash');
-    },
-  });
-  render(<Harness />);
-  await user.click(await screen.findByText('Oak tree', { selector: '[data-index] *' }));
-  await user.click(within(selectionColumn()).getByRole('button', { name: 'Delete' }));
-  const alert = await within(selectionColumn()).findByRole('alert');
-  expect(alert.textContent).toBe('The asset is in the trash');
-  // The buttons sit in a wrapping row, so `basis-full` puts the line below them.
-  expect(alert.className).toContain('basis-full');
-  expect(alert.parentElement?.className).toContain('flex-wrap');
-  expect(within(selectionColumn()).getByText('Oak tree')).toBeTruthy();
 });

@@ -180,7 +180,13 @@ function GridItem(props: GridItemProps) {
           </div>
           <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: FRAME_HEIGHT }}>
             <span className="pointer-events-auto absolute left-2 top-2 flex rounded-control bg-surface/85 p-1">
-              <SelectBox file={file} index={index} checked={isSelected} onToggle={props.onToggle} />
+              <SelectBox
+                name={file.originalName}
+                index={index}
+                checked={isSelected}
+                onToggle={props.onToggle}
+                onRange={(at) => props.onClickItem(at, { ctrl: true, shift: true })}
+              />
             </span>
             {menuItems.length > 0 && (
               <span {...ITEM_CONTROL} className="pointer-events-auto absolute right-2 top-2">
