@@ -25,6 +25,7 @@ beforeEach(async () => {
     manager,
     {
       pickDirectory: async () => null,
+      pickExportDirectory: async () => null,
       pickFiles: async () => [],
       confirmRemoveWorkspace: async () => 'cancel',
       confirmRemoveWithoutBackup: async () => false,

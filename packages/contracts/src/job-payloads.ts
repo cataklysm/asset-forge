@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { IdSchema } from './ipc-shared';
+import { CountSchema, IdSchema } from './ipc-shared';
 import { AnalysisModeSchema, type AnalysisMode } from './analysis';
 import { AnalysisPromptNameSchema, AnalysisPromptTextSchema, AnalysisTagLimitSchema } from './analysis-prompts';
 import { FileTargetSchema } from './files';
 import { ModelNameSchema, ProviderIdSchema, ProviderNameSchema } from './provider-ref';
 import { SiteFilterSchema } from './site-import';
+import { MAX_TRAINING_SET_MEMBERS, MissingCaptionSchema } from './training-sets';
 
 /** The job type of the tag analysis of one file. */
 export const ANALYZE_FILE_JOB = 'vision.analyze_file';
@@ -16,6 +17,36 @@ export const VISION_JOB_TYPES = [ANALYZE_FILE_JOB, CAPTION_FILE_JOB] as const;
 export const IMAGE_GENERATE_JOB = 'image.generate';
 /** The job type of one download of the URL or site import. */
 export const FILE_DOWNLOAD_JOB = 'file.download';
+
+/** The job type of the export of one training set. */
+export const TRAINING_SET_EXPORT_JOB = 'training_set.export';
+/** The lane of every training set export; a colon followed by a non-digit can never be a URL host. */
+export const TRAINING_SET_EXPORT_LANE = 'export:training-sets';
+
+/**
+ * The dedupe key of a training set export: one active export per set.
+ *
+ * @param setId the training set
+ * @returns the key
+ */
+export const trainingSetExportDedupeKey = (setId: string): string => `${TRAINING_SET_EXPORT_JOB}:${setId}`;
+
+/**
+ * The payload of a training set export: the snapshot taken when it was queued. `withoutCaption` is the number of
+ * members left out at enqueue (always 0 under `empty`), so a recovered run can recompute its counts.
+ */
+export const TrainingSetExportPayloadSchema = z.object({
+  v: z.literal(1),
+  setId: IdSchema,
+  setName: z.string(),
+  directory: z.string().min(1),
+  folderName: z.string().min(1),
+  missingCaption: MissingCaptionSchema,
+  withoutCaption: CountSchema,
+  members: z.array(z.object({ fileId: IdSchema, number: z.number().int().min(1) })).max(MAX_TRAINING_SET_MEMBERS),
+});
+/** The payload of a training set export. */
+export type TrainingSetExportPayload = z.infer<typeof TrainingSetExportPayloadSchema>;
 
 /** The fields every download payload version has. */
 const downloadFields = {

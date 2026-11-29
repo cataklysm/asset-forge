@@ -41,6 +41,7 @@ const view = {
   url: null,
   host: null,
   result: null,
+  trainingSetExport: null,
 };
 
 describe('job contracts', () => {
@@ -87,6 +88,9 @@ describe('job contracts', () => {
       download_login_not_sent: "The server refused the file; the login is only sent to the profile's site",
       download_browser_check: 'The site asks for a browser check',
       download_duplicate_gone: 'The file with the same content was deleted meanwhile',
+      storage_unreachable: 'The storage is not reachable',
+      export_location_unreachable: 'The export folder cannot be reached',
+      export_no_space: 'There is not enough free space for the export',
     });
   });
 
@@ -134,6 +138,7 @@ describe('job contracts', () => {
       'download_unavailable',
       'download_throttled',
       'download_duplicate_gone',
+      'storage_unreachable',
     ]);
   });
 

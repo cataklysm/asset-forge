@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { ProviderView } from '@assetforge/contracts';
 import {
   builtInAnalysisPrompt,
+  createExportProgressTracker,
+  type ExportFolders,
   type GenerationImageSource,
   type ImageProviderDirectory,
   type RemoteFileSource,
@@ -10,6 +12,7 @@ import {
 import { createOllamaVision, createOpenAiVision, createVeniceImage } from '@assetforge/providers';
 import { createAnalysisPromptHandlers } from '../src/main/analysis-prompt-handlers.js';
 import { createAnalysisPromptStore } from '../src/main/analysis-prompts.js';
+import type { ExportJobDependencies } from '../src/main/export-job-wiring.js';
 import type { HostActions } from '../src/main/host-actions.js';
 import type { AppServices } from '../src/main/workspace-handlers.js';
 import type { JobHost } from '../src/main/job-host.js';
@@ -83,6 +86,10 @@ export const idleServices: AppServices = {
     resolve: notUsed,
     markUsed: () => {},
   },
+  trainingSets: {
+    folders: new Proxy({} as ExportFolders, { get: notUsed }),
+    progress: createExportProgressTracker(),
+  },
   describe: {
     describe: async () => ({ ok: false, code: 'provider_not_configured' }),
     cancel: () => {},
@@ -113,15 +120,22 @@ export const idleServices: AppServices = {
 
 /**
  * The idle services with a real analysis prompt store in `userData`, for tests that enqueue analyses; with
- * `providerStore`, analyses resolve their provider entry there.
+ * `providerStore`, analyses resolve their provider entry there; `trainingSets` replaces the unused export folders.
  */
 export function servicesWithPrompts(
   userData: string,
   log: (line: string) => void = () => {},
   providerStore: ProviderStore = idleServices.providerStore,
+  trainingSets: AppServices['trainingSets'] = idleServices.trainingSets,
 ): AppServices {
   const prompts = createAnalysisPromptStore({ userData, newId: randomUUID, builtIn: builtInAnalysisPrompt, log });
-  return { ...idleServices, prompts, analysisPrompts: createAnalysisPromptHandlers(prompts), providerStore };
+  return {
+    ...idleServices,
+    prompts,
+    analysisPrompts: createAnalysisPromptHandlers(prompts),
+    providerStore,
+    trainingSets,
+  };
 }
 
 /** A real provider store in `userData` with one entry named `Mock` for `url` without a key, and its gateway. */
@@ -145,6 +159,7 @@ export const noopHost: HostActions = {
   openPath: async () => '',
   showItemInFolder: () => {},
   openExternal: async () => {},
+  openFolder: async () => {},
   workspaceOpened: async () => {},
   workspaceClosing: async () => {},
 };
@@ -161,9 +176,18 @@ export function noImageProviders(): ImageProviderDirectory {
 }
 
 /** What `createJobHost` needs for generation jobs in tests that never start one. */
-export const noGenerations: { imageProviders: ImageProviderDirectory; generationImages: GenerationImageSource } = {
+export const noGenerations: {
+  imageProviders: ImageProviderDirectory;
+  generationImages: GenerationImageSource;
+  exportJobs: ExportJobDependencies;
+} = {
   imageProviders: noImageProviders(),
   generationImages: { read: async () => null },
+  exportJobs: {
+    folders: new Proxy({} as ExportFolders, { get: notUsed }),
+    images: { fullRendition: async () => null },
+    progress: createExportProgressTracker(),
+  },
 };
 
 /** A remote source for tests that never fetch: every open waits until its job is aborted. */

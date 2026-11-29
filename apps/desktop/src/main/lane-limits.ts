@@ -1,4 +1,4 @@
-import { isVisionKind, type ResourceClass } from '@assetforge/contracts';
+import { isVisionKind, TRAINING_SET_EXPORT_LANE, type ResourceClass } from '@assetforge/contracts';
 import type { ProviderStore } from './provider-store.js';
 import type { SiteProfileStore } from './site-profile-store.js';
 
@@ -31,4 +31,30 @@ export function providerLaneLimit(store: Pick<ProviderStore, 'get'>): LaneLimit 
 export function siteLaneLimit(sites: Pick<SiteProfileStore, 'list'>): LaneLimit {
   return (resourceClass, lane) =>
     resourceClass === 'io' && lane !== null && sites.list().some((profile) => profile.site === lane) ? 1 : undefined;
+}
+
+/**
+ * Training set exports run one at a time: they share the lane named TRAINING_SET_EXPORT_LANE, which takes one job.
+ * No URL host can carry that name, so a download never shares it.
+ *
+ * @returns the scheduler's laneLimit for the export lane: 1 there, otherwise undefined
+ */
+export function exportLaneLimit(): LaneLimit {
+  return (resourceClass, lane) => (resourceClass === 'io' && lane === TRAINING_SET_EXPORT_LANE ? 1 : undefined);
+}
+
+/**
+ * Combines lane limits: the first one that answers a number wins.
+ *
+ * @param limits the lane limits in order of precedence
+ * @returns the scheduler's laneLimit asking each in turn
+ */
+export function combinedLaneLimit(...limits: LaneLimit[]): LaneLimit {
+  return (resourceClass, lane) => {
+    for (const limit of limits) {
+      const answer = limit(resourceClass, lane);
+      if (answer !== undefined) return answer;
+    }
+    return undefined;
+  };
 }

@@ -73,6 +73,19 @@ export const JobViewSchema = z.object({
   /** The host lane of a download job; null for any other job. */
   host: z.string().nullable(),
   result: JobResultSchema.nullable(),
+  /**
+   * The set name, the folder name and the counts of a training set export job; null for any other job. The counts
+   * are null until the job has a result. The directory is never part of the view.
+   */
+  trainingSetExport: z
+    .object({
+      setName: z.string(),
+      folderName: z.string(),
+      exported: CountSchema.nullable(),
+      skippedUnavailable: CountSchema.nullable(),
+      skippedNoCaption: CountSchema.nullable(),
+    })
+    .nullable(),
 });
 /** A job as the Jobs screen shows it. */
 export type JobView = z.infer<typeof JobViewSchema>;

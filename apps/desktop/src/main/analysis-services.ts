@@ -2,13 +2,17 @@ import { randomUUID } from 'node:crypto';
 import {
   builtInAnalysisPrompt,
   countActiveAnalysisJobs,
+  createExportProgressTracker,
   createRobotsReader,
   InvalidOperationError,
+  type ExportFolders,
+  type ExportProgressTracker,
   type GenerationImageSource,
   type ImageProviderDirectory,
   type ModelImageSource,
   type RemoteFileSource,
   type SiteCrawlDependencies,
+  type TrainingImageSource,
   type WorkspaceManager,
   type WorkspaceSession,
 } from '@assetforge/core';
@@ -22,7 +26,7 @@ import { createChangeFeed } from './change-feed.js';
 import { createDescribeController, type DescribeController } from './describe-controller.js';
 import { createImageProviderDirectory } from './image-provider-directory.js';
 import { createJobHost, PROVIDER_CLASSES, type JobHost, type SchedulerClock } from './job-host.js';
-import { providerLaneLimit, siteLaneLimit } from './lane-limits.js';
+import { combinedLaneLimit, exportLaneLimit, providerLaneLimit, siteLaneLimit } from './lane-limits.js';
 import { createProviderGateway, type ProviderGateway } from './provider-gateway.js';
 import { createProviderHandlers } from './provider-handlers.js';
 import { createProviderStore, type ProviderStore } from './provider-store.js';
@@ -87,6 +91,10 @@ export interface AnalysisServiceOptions {
   images: ModelImageSource;
   /** Reads the image a generation sends. */
   generationImages: GenerationImageSource;
+  /** The renditions of originals the training set export cannot stream. */
+  trainingImages: TrainingImageSource;
+  /** The file system side of the training set export. */
+  exportFolders: ExportFolders;
   /** One main-console line per provider failure: code and HTTP status only. */
   log: (line: string) => void;
   /** The app's version, sent in the download user agent `AssetForge/<version>`. */
@@ -133,7 +141,16 @@ export function createAnalysisServices(options: AnalysisServiceOptions): Analysi
   const remote = options.remote ?? createUrlSource({ userAgent: `AssetForge/${options.appVersion}` });
   const siteStore = createSiteProfileStore({ userData: options.userDataPath });
   const siteSessions = options.siteSessions ?? noSiteSessions;
-  const { host, pause } = createJobs(options, { store, gateway, imageProviders, remote, siteStore, siteSessions });
+  const exportProgress = createExportProgressTracker();
+  const { host, pause } = createJobs(options, {
+    store,
+    gateway,
+    imageProviders,
+    remote,
+    siteStore,
+    siteSessions,
+    exportProgress,
+  });
   // A saved or deleted entry may fix what paused its lane, or change its parallel requests; the other lanes and every
   // download host stay as they are.
   store.onChange((id) => host.resume(id, PROVIDER_CLASSES));
@@ -163,6 +180,7 @@ export function createAnalysisServices(options: AnalysisServiceOptions): Analysi
     analysisPrompts: createAnalysisPromptHandlers(prompts),
     prompts,
     describe,
+    trainingSets: { folders: options.exportFolders, progress: exportProgress },
     isSiteLane: (lane) => siteStore.list().some((profile) => profile.site === lane),
     sites: createSiteHandlers({
       store: siteStore,
@@ -200,6 +218,8 @@ interface JobParts {
   siteStore: SiteProfileStore;
   /** The browser sessions of the site profiles. */
   siteSessions: SiteSessions;
+  /** The progress of the running training set export. */
+  exportProgress: ExportProgressTracker;
 }
 
 /**
@@ -210,9 +230,7 @@ interface JobParts {
  * @returns the job host and the pause gate
  */
 function createJobs(options: AnalysisServiceOptions, parts: JobParts): { host: JobHost; pause: PauseGate } {
-  const { store, gateway, imageProviders, remote, siteStore, siteSessions } = parts;
-  const providerLimit = providerLaneLimit(store);
-  const siteLimit = siteLaneLimit(siteStore);
+  const { store, gateway, imageProviders, remote, siteStore, siteSessions, exportProgress } = parts;
   // The pause gate exists before the job host it reports to.
   const created: { host: JobHost | null } = { host: null };
   const pause = createPauseGate({
@@ -236,6 +254,7 @@ function createJobs(options: AnalysisServiceOptions, parts: JobParts): { host: J
     firstEntry: () => store.first(),
     imageProviders,
     generationImages: options.generationImages,
+    exportJobs: { folders: options.exportFolders, images: options.trainingImages, progress: exportProgress },
     remote,
     sites: createSiteAccess(siteStore, siteSessions, { remote }),
     discovery: {
@@ -247,7 +266,7 @@ function createJobs(options: AnalysisServiceOptions, parts: JobParts): { host: J
     ...(options.limits === undefined ? {} : { limits: options.limits }),
     ...(options.totals === undefined ? {} : { totals: options.totals }),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
-    laneLimit: (resourceClass, lane) => providerLimit(resourceClass, lane) ?? siteLimit(resourceClass, lane),
+    laneLimit: combinedLaneLimit(providerLaneLimit(store), siteLaneLimit(siteStore), exportLaneLimit()),
     log: options.log,
   });
   created.host = host;

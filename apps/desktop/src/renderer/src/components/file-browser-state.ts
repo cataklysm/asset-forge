@@ -82,6 +82,9 @@ export function addsTo(scope: FileScope, assetId: string | null, acrossAssets: b
     case 'trash':
     case 'trashedAsset':
       return false;
+    case 'trainingSet':
+      // Members are added by the training set channels, not by an import into an asset or the inbox.
+      return false;
   }
 }
 

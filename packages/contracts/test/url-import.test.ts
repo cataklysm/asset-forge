@@ -59,6 +59,7 @@ const view = {
   url: 'https://example.com/a.png',
   host: 'example.com',
   result: null,
+  trainingSetExport: null,
 };
 
 describe('download job contracts', () => {

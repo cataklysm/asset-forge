@@ -7,7 +7,9 @@ import { FileBrowser, type ViewerList } from '../components/FileBrowser';
 import { FileDetailDialog } from '../components/FileDetailDialog';
 import { FileRoleSelect } from '../components/FileRoleControls';
 import { ResultStrip, type BatchResult } from '../components/ResultStrip';
+import { AddToTrainingSetButton } from '../components/AddToTrainingSetButton';
 import { SelectionBar } from '../components/SelectionBar';
+import { useAddToTrainingSet, type AddToTrainingSet } from '../use-add-to-training-set';
 import { fileMenuItems, type FileActionContext } from '../file-actions';
 import { ALL_FILES, galleryAssetFilter, galleryFileFilters, type GalleryFilesState } from '../gallery-file-view';
 import { useExclusiveGuard } from '../hooks/useExclusiveGuard';
@@ -70,6 +72,7 @@ interface Model extends GalleryFileActionDependencies {
   opened: MutableRefObject<boolean>;
   detail: ReturnType<typeof useFileDialog>;
   analysis: AnalysisDialogs;
+  addToSet: AddToTrainingSet;
   studio: ReturnType<typeof useStudio>;
   /** The own tags of the shown file's asset. */
   assetTags: readonly TagAssignment[];
@@ -146,7 +149,16 @@ function useGalleryFiles(props: Props): Model {
       selection: typeof change === 'function' ? change(current.selection) : change,
     }));
   const model: Model = {
-    ...{ props, containerRef, positionRef, opened, detail, analysis: props.analysis, studio: useStudio() },
+    ...{
+      props,
+      containerRef,
+      positionRef,
+      opened,
+      detail,
+      analysis: props.analysis,
+      addToSet: useAddToTrainingSet(),
+      studio: useStudio(),
+    },
     assetTags: useAssetTags(detail.file?.assetId ?? null),
     ...{ error, result, reloadToken, acting, setSelection, reload, setResult, setError },
     refreshTrash: trash.refresh,
@@ -188,6 +200,7 @@ function fileActionsOf(model: Model, file: FileRecord): FileActionContext {
     onReviewTags: () => analysis.review(file),
     onImageToPrompt: () => analysis.prompt(file),
     onCaption: () => analysis.captionFiles([file]),
+    onAddToTrainingSet: () => model.addToSet.start([file]),
     analysisBlocked: analysis.blocked,
     studio: model.studio,
     onError: model.setError,
@@ -228,6 +241,7 @@ function GalleryFileDialog({ model, file, list }: { model: Model; file: FileReco
   return (
     <FileDetailDialog
       file={file}
+      setsToken={model.addToSet.addedToken}
       asset={file.assetId === null ? null : { id: file.assetId, name: file.assetName ?? '', tags: model.assetTags }}
       onOpenAsset={(assetId) => openAsset(model, list.index, assetId)}
       actions={{ ...fileActionsOf(model, file), onDelete: () => trashOne(model, file) }}
@@ -264,6 +278,7 @@ function GallerySelectionBar({ model }: { model: Model }) {
           Add tags
         </button>
         <SelectionAnalysisButtons analysis={model.analysis} selection={selection} />
+        <AddToTrainingSetButton action={model.addToSet} files={[...selection.selected.values()]} />
         <button
           type="button"
           className={BUTTON}
@@ -274,6 +289,7 @@ function GallerySelectionBar({ model }: { model: Model }) {
           {DELETE_LABEL}
         </button>
       </SelectionBar>
+      {model.addToSet.dialog}
       <AddTagsDialog
         open={tagging}
         files={eligible}

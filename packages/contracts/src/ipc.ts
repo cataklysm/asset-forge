@@ -16,6 +16,7 @@ import { promptChannels } from './ipc-prompts';
 import { providerChannels } from './ipc-providers';
 import { siteChannels } from './ipc-sites';
 import { tagChannels } from './ipc-tags';
+import { trainingSetChannels } from './ipc-training-sets';
 import { trashChannels } from './ipc-trash';
 import { workflowChannels } from './ipc-workflows';
 import { workspaceChannels } from './ipc-workspace';
@@ -46,6 +47,7 @@ export const ipcContract = {
   ...analysisPromptChannels,
   ...analysisChannels,
   ...captionChannels,
+  ...trainingSetChannels,
   ...jobChannels,
   ...changeChannels,
   ...dialogChannels,

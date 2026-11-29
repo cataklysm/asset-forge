@@ -2240,3 +2240,41 @@ it('renaming: the stored name asks nothing and shows no hint', async () => {
     true,
   );
 });
+
+const TRAINING_SET = { id: 'set-1', name: 'Oak set', description: '', memberCount: 0, updatedAt: NOW };
+const TRAINING_HANDLERS: FakeHandlers = {
+  'trainingSets:list': () => pageOf([TRAINING_SET]),
+  'trainingSets:addFiles': ({ fileIds }) => ({
+    items: fileIds.map((fileId) => ({ fileId, error: null })),
+    added: fileIds.length,
+  }),
+};
+
+it('selection bar: Add to training set sends the addable files only', async () => {
+  const { user, api, c1, c2 } = await selectThree(assetDetail(), TRAINING_HANDLERS);
+  await user.click(screen.getByRole('button', { name: 'Add to training set' }));
+  await screen.findByRole('dialog', { name: 'Add 2 files to a training set' });
+  await user.click(screen.getByRole('combobox', { name: 'Search training sets' }));
+  await user.click(await screen.findByRole('option', { name: 'Oak set' }));
+  await waitFor(() => expect(callsOf(api, 'trainingSets:addFiles')).toHaveLength(1));
+  expect(callsOf(api, 'trainingSets:addFiles')[0]).toEqual({ setId: 'set-1', fileIds: [c1.id, c2.id] });
+});
+
+it('selection bar: Add to training set is disabled with a reason when only a failed file is selected', async () => {
+  const user = userEvent.setup();
+  const asset = assetDetail();
+  const bad = fileRecord({
+    originalName: 'bad.png',
+    assetId: asset.id,
+    role: 'reference',
+    status: 'failed',
+    sha256: null,
+  });
+  install(asset, { 'files:list': listOf([bad]), ...TRAINING_HANDLERS });
+  render(<Harness id={asset.id} />);
+  await screen.findByText('bad.png');
+  await user.click(tile('bad.png'));
+  const button = await screen.findByRole('button', { name: 'Add to training set' });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(button.title).toBe('None of the selected files is completely imported');
+});

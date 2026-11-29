@@ -312,4 +312,15 @@ describe('query plans', () => {
       expect.stringContaining('generation_prompt_version_id_idx'),
     ]);
   });
+
+  test('the training set page reaches its members by the set key and never scans the file table', async () => {
+    const statements = await ranSelects(() =>
+      db.files.list({ scope: { kind: 'trainingSet', setId: uuid(12) }, offset: 0, limit: 100 }),
+    );
+    const page = statements.find((statement) => /order by/i.test(statement.source));
+    expect(page).toBeDefined();
+    const lines = planOf(page!);
+    expect(lines.filter((line) => /^SCAN file/.test(line))).toEqual([]);
+    expect(lines.some((line) => line.includes('training_set_member'))).toBe(true);
+  });
 });

@@ -7,6 +7,11 @@ export const dialogChannels = {
     request: EmptyRequestSchema,
     response: z.string().nullable(),
   },
+  /** Picks a folder for an export, starting in the folder used for the last one. */
+  'dialog:pickExportDirectory': {
+    request: EmptyRequestSchema,
+    response: z.string().nullable(),
+  },
   'dialog:pickFiles': {
     request: EmptyRequestSchema,
     response: z.array(z.string()),

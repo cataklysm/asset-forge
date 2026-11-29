@@ -31,6 +31,7 @@ import { createProjectRepository } from './project-repository.js';
 import { createPromptRepository } from './prompt-repository.js';
 import { registerSqlFunctions } from './sql-functions.js';
 import { createStorageRepository } from './storage-repository.js';
+import { createTrainingSetRepository } from './training-set-repository.js';
 import { createTagRepository } from './tag-repository.js';
 import { createAssetWorkflowRepository } from './asset-workflow-repository.js';
 import { createWorkflowTemplateRepository } from './workflow-template-repository.js';
@@ -145,6 +146,7 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
     captionTargets: createCaptionTargetReader(database),
     generations: createGenerationRepository(database),
     prompts: createPromptRepository(database),
+    trainingSets: createTrainingSetRepository(database),
   };
   configureQueueWorker(repositories, opened, writes);
   const initialVersion = sqlite.pragma('data_version', { simple: true }) as number;

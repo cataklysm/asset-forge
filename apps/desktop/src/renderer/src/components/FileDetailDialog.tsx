@@ -22,6 +22,7 @@ import type { ViewerList } from './FileBrowser';
 import { ImageStage, type ViewerControls } from './ImageStage';
 import { ProposalMarker } from './ProposalMarker';
 import { isReadOnlyFile } from '../read-only-file';
+import { useOpenTrainingSet } from '../training-set-navigation';
 import { VideoStage, videoControls } from './VideoStage';
 import { ViewerToolbar } from './ViewerToolbar';
 
@@ -49,6 +50,10 @@ interface Props {
   onMeasured(fileId: string, size: Measured): void;
   /** Opens the file's asset. */
   onOpenAsset?(assetId: string): void;
+  /** Opens a training set the file is in. */
+  onOpenSet?(setId: string): void;
+  /** Changes when files were added to a training set; the details column reloads the sets. */
+  setsToken?: number;
   /** The list of the file browser the dialog was opened from; steps through it. */
   list: ViewerList | null;
   /** A counter; every change brings the open dialog to the top again, without a remount. */
@@ -110,12 +115,16 @@ export function FileDetailDialog({
   onFileChange,
   onMeasured,
   onOpenAsset,
+  onOpenSet: givenOpenSet,
+  setsToken,
   list,
   raise,
   leaveQuestionRef,
   onClose,
 }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const shellOpenSet = useOpenTrainingSet();
+  const onOpenSet = givenOpenSet ?? shellOpenSet;
   // Error and viewer controls belong to the file they came from; stepping on leaves them behind.
   const [failure, setFailure] = useState<{ fileId: string; message: string } | null>(null);
   const [stage, setStage] = useState<{ fileId: string; controls: ViewerControls } | null>(null);
@@ -224,6 +233,8 @@ export function FileDetailDialog({
             items={items}
             onChangeTag={(channel, name) => changeFileTag(file.id, channel, name, onFileChange)}
             onOpenAsset={onOpenAsset && ((assetId) => leave(() => onOpenAsset(assetId)))}
+            onOpenSet={onOpenSet && ((setId) => leave(() => onOpenSet(setId)))}
+            setsToken={setsToken}
             focusFallbackRef={stageFocus.areaRef}
             caption={{
               editor: caption,

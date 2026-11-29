@@ -40,7 +40,10 @@ export async function getProposal(
   const file = job === null ? null : await session.database.files.get(fileId);
   return {
     proposal: stored === null ? null : proposalViewOf(stored),
-    job: job === null ? null : jobViewOf(job, { fileName: file?.originalName ?? null, generation: null, result: null }),
+    job:
+      job === null
+        ? null
+        : jobViewOf(job, { fileName: file?.originalName ?? null, generation: null, result: null, exportResult: null }),
   };
 }
 

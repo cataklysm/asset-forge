@@ -1,12 +1,20 @@
 import type { FileAssetFilter, FileScope } from '@assetforge/contracts';
 import { foldSearchWord, PREVIEWABLE_MIME_TYPES, searchWords, type FileQuery } from '@assetforge/core';
-import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { hasAssetTag } from './asset-filters.js';
 import { fileAssetNotTrashed, trashedAssetIds } from './asset-live.js';
 import { matchingAssetIds } from './asset-search.js';
 import { qualified } from './qualified.js';
-import { file, fileAnalysisProposal, fileCaption, fileCaptionProposal, fileTag, tag } from './schema.js';
+import {
+  file,
+  fileAnalysisProposal,
+  fileCaption,
+  fileCaptionProposal,
+  fileTag,
+  tag,
+  trainingSetMember,
+} from './schema.js';
 import { filterTags } from './tag-lookup.js';
 
 // The statements of a file list: the condition of its filters, the page and the count.
@@ -58,6 +66,9 @@ function scopeMatches(scope: FileScope) {
         isNull(file.deletedAt),
         sql`${qualified(file, file.assetId)} in ${trashedAssetIds()}`,
       );
+    case 'trainingSet':
+      // The members of the set, trashed ones included: the set lists them and marks what an export would skip.
+      return sql`${qualified(file, file.id)} in (select m.file_id from ${trainingSetMember} m where m.set_id = ${scope.setId})`;
   }
 }
 
@@ -191,7 +202,22 @@ function wordsMatch(query: string | undefined): SQL[] {
 }
 
 /**
- * The page statement: newest import first; in the trash newest deletion first.
+ * The order of a page: newest import first; in the trash newest deletion first; in a training set by position.
+ *
+ * @param scope the scope of the list
+ * @returns the order terms
+ */
+function pageOrder(scope: FileScope): SQL[] {
+  if (scope.kind === 'trash') return [desc(file.deletedAt), desc(file.id)];
+  if (scope.kind === 'trainingSet') {
+    const position = sql`(select m.position from ${trainingSetMember} m where m.set_id = ${scope.setId} and m.file_id = ${qualified(file, file.id)})`;
+    return [asc(position), asc(file.id)];
+  }
+  return [desc(file.importedAt), desc(file.id)];
+}
+
+/**
+ * The page statement: newest import first; in the trash newest deletion first; in a training set by position.
  *
  * @param reader the caller's transaction
  * @param query the scope and the page
@@ -199,8 +225,7 @@ function wordsMatch(query: string | undefined): SQL[] {
  * @returns the statement
  */
 export function pageQuery(reader: ListTransaction, query: FileQuery, where: SQL | undefined) {
-  const order =
-    query.scope.kind === 'trash' ? [desc(file.deletedAt), desc(file.id)] : [desc(file.importedAt), desc(file.id)];
+  const order = pageOrder(query.scope);
   return reader
     .select()
     .from(file)

@@ -13,17 +13,21 @@ import type {
   ProviderView,
 } from '@assetforge/contracts';
 import type {
+  ExportFolders,
   GenerationImageSource,
   ImageProbe,
   ModelImageSource,
   RemoteFileSource,
+  TrainingImageSource,
   WorkspaceManager,
 } from '@assetforge/core';
 import { DEFAULT_LIMITS } from '@assetforge/jobs';
 import { MIGRATIONS_FOLDER } from '@assetforge/persistence';
 import { startMockProvider, type MockFailure, type MockProvider } from '../../../docker/mock-provider/server.mjs';
 import { createAnalysisServices, type AnalysisServices } from '../src/main/analysis-services.js';
-import { createWorkspaceManager } from '../src/main/composition.js';
+import { createWorkspaceManager, forbiddenRootsOf } from '../src/main/composition.js';
+import { createExportFolders } from '../src/main/export-folder.js';
+import { JsonWorkspaceRegistry } from '../src/main/json-registry.js';
 import { createGenerationImageSource } from '../src/main/generation-image-source.js';
 import type { HostActions } from '../src/main/host-actions.js';
 import { dispatch, type IpcHandlers } from '../src/main/ipc.js';
@@ -90,6 +94,10 @@ export async function createHarness(
     images?: ModelImageSource;
     imageProbe?: ImageProbe;
     generationImages?: GenerationImageSource;
+    /** The renditions the training set export cannot stream; none without it. */
+    trainingImages?: TrainingImageSource;
+    /** Wraps the real export folder adapter, for tests that make the target fail. */
+    wrapExportFolders?: (folders: ExportFolders) => ExportFolders;
     /** With it, every retry delay of the scheduler passes at once (the scheduler's clock jumps ahead). */
     fastRetries?: boolean;
     /** The scheduler's clock; wins over `fastRetries`. */
@@ -130,6 +138,12 @@ export async function createHarness(
     images: o.images ?? { jpeg: (path) => readFile(path) },
     // No preview service: every test image is a small PNG, which is sent as it is.
     generationImages: o.generationImages ?? createGenerationImageSource({ get: async () => null }),
+    trainingImages: o.trainingImages ?? { fullRendition: async () => null },
+    exportFolders: (o.wrapExportFolders ?? ((folders) => folders))(
+      createExportFolders({
+        roots: () => forbiddenRootsOf(userData, new JsonWorkspaceRegistry(join(userData, 'settings.json'))),
+      }),
+    ),
     log: (line) => logs.push(line),
     limits: { ...DEFAULT_LIMITS, local_gpu: 1 },
     appVersion: 'test',
@@ -142,6 +156,7 @@ export async function createHarness(
     manager,
     {
       pickDirectory: async () => null,
+      pickExportDirectory: async () => null,
       pickFiles: async () => [],
       confirmRemoveWorkspace: async () => 'cancel',
       confirmRemoveWithoutBackup: async () => false,
@@ -151,6 +166,7 @@ export async function createHarness(
       openPath: async () => '',
       showItemInFolder: () => {},
       openExternal: async () => {},
+      openFolder: async () => {},
       workspaceOpened: () => services.workspaceOpened(),
       workspaceClosing: () => services.workspaceClosing(),
       ...o.host,

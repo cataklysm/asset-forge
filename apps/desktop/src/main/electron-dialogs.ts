@@ -15,11 +15,29 @@ export class ElectronDialogs implements Dialogs {
   /**
    * @param window the main window, or null while there is none
    * @param importDirectory the directory the file picker opens in
+   * @param exportDirectory the directory the export folder picker opens in
    */
   constructor(
     private readonly window: () => BrowserWindow | null,
     private readonly importDirectory: ImportDirectoryMemory,
+    private readonly exportDirectory: ImportDirectoryMemory,
   ) {}
+
+  /**
+   * Lets the user choose the folder of an export, starting in the folder chosen for the last one.
+   *
+   * @returns its path, or null when cancelled; a cancel remembers nothing
+   */
+  async pickExportDirectory(): Promise<string | null> {
+    const defaultPath = await this.exportDirectory.current();
+    const result = await this.showOpenDialog({
+      properties: ['openDirectory', 'createDirectory'],
+      ...(defaultPath === undefined ? {} : { defaultPath }),
+    });
+    const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (chosen !== null) this.exportDirectory.rememberDirectory(chosen);
+    return chosen;
+  }
 
   /**
    * Lets the user choose a directory.

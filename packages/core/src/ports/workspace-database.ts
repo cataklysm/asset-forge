@@ -13,6 +13,7 @@ import type { SiteCrawlRepository } from './site-crawl-repository.js';
 import type { ProjectAssetRepository, ProjectRepository } from './project-repositories.js';
 import type { PromptRepository } from './prompt-repository.js';
 import type { TagRepository } from './tag-repository.js';
+import type { TrainingSetRepository } from './training-set-repository.js';
 import type { DatabaseSnapshot } from './workspace-backups.js';
 import type { AssetWorkflowRepository, WorkflowTemplateRepository } from './workflow-repositories.js';
 
@@ -121,6 +122,8 @@ export interface WorkspaceDatabase {
   generations: GenerationRepository;
   /** The prompt library. */
   prompts: PromptRepository;
+  /** The training sets and their members. */
+  trainingSets: TrainingSetRepository;
   /**
    * Recomputes derived data (file kinds, the search index) unless the stored stamp is current;
    * the stamp is written last, so an interrupted run is redone on the next open.

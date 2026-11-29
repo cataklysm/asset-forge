@@ -1,4 +1,11 @@
-import type { JobErrorCode, JobResult, JobStatus, JobView, ResourceClass } from '@assetforge/contracts';
+import type {
+  JobErrorCode,
+  JobResult,
+  JobStatus,
+  JobView,
+  ResourceClass,
+  TrainingSetExportResult,
+} from '@assetforge/contracts';
 import type { Job, NewJob } from '../job-types.js';
 
 /** The persistent job queue of a workspace. Every transition is guarded by the status it starts from. */
@@ -81,6 +88,14 @@ export interface JobRepository {
    * @returns false when the row is not `running` or the file does not exist
    */
   setOutcome(id: string, outcome: { fileId: string | null; result: JobResult | null; now: string }): Promise<boolean>;
+  /**
+   * Stores the result of a running training set export as JSON in the result column.
+   *
+   * @param id the job
+   * @param outcome the counts and folder name, and the time
+   * @returns false when the row is not `running`
+   */
+  setExportResult(id: string, outcome: { result: TrainingSetExportResult; now: string }): Promise<boolean>;
   /**
    * queued | retry_wait jobs of these types in this lane (`null` is the jobs without one) whose run_after is null or
    * earlier than `until`: status retry_wait, run_after = until; attempt and error untouched.

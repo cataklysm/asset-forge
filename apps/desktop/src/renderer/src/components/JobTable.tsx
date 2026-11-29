@@ -1,17 +1,5 @@
-import { RotateCcw, X } from 'lucide-react';
 import { useRef, type RefObject } from 'react';
-import {
-  ACTIVE_JOB_STATUSES,
-  ANALYZE_FILE_JOB,
-  CAPTION_FILE_JOB,
-  FILE_DOWNLOAD_JOB,
-  IMAGE_GENERATE_JOB,
-  MAX_ATTEMPTS,
-  type JobStatus,
-  type JobView,
-  type ProviderList,
-} from '@assetforge/contracts';
-import { formatDateTime, shortUrl } from '../format';
+import type { JobView } from '@assetforge/contracts';
 import { rowCount } from '../gallery';
 import {
   useElementSize,
@@ -21,9 +9,6 @@ import {
   type VisibleRows,
 } from '../hooks/useVirtualRows';
 import {
-  CANCEL_JOB_LABEL,
-  JOB_RESULT_LABELS,
-  JOB_TYPE_LABELS,
   JOBS_ACTIONS_HEADER,
   JOBS_ATTEMPT_HEADER,
   JOBS_CREATED_HEADER,
@@ -33,21 +18,12 @@ import {
   JOBS_STATUS_HEADER,
   JOBS_TITLE,
   JOBS_TYPE_HEADER,
-  jobStatusLabel,
-  nextTryTitle,
-  RETRY_JOB_LABEL,
   RETRY_LABEL,
 } from '../labels';
-import { useProviders } from '../provider-context';
 import { retryIndex, slotAt, type PagedState, type Slot } from '../paged-list';
-import { BORDER, BUTTON_INLINE, ICON_BUTTON, ITEM_HOVER, MUTED } from '../ui';
-import { FileName, type FileLink } from './JobFileName';
-import { laneName } from './MoveJobsDialog';
-
-/** The statuses a job can be cancelled in. */
-const CANCELLABLE: ReadonlySet<JobStatus> = new Set(ACTIVE_JOB_STATUSES);
-/** The statuses a job can be retried in. */
-const RETRYABLE: ReadonlySet<JobStatus> = new Set(['failed', 'cancelled']);
+import { BORDER, BUTTON_INLINE, ITEM_HOVER, MUTED } from '../ui';
+import { JobCells } from './JobCells';
+import type { FileLink } from './JobFileName';
 
 /** The height of the header row in pixels. */
 const HEADER_HEIGHT = 32;
@@ -68,16 +44,6 @@ const HEADERS = [
   JOBS_CREATED_HEADER,
   JOBS_ERROR_HEADER,
 ];
-
-/**
- * The label of a job type.
- *
- * @param type the job type
- * @returns its label, or the type itself when it has none
- */
-function jobLabel(type: string): string {
-  return JOB_TYPE_LABELS[type] ?? type;
-}
 
 /** The props of {@link JobTable}. */
 export interface JobTableProps {
@@ -280,115 +246,5 @@ function jobRow({ index, slot, style, tabbable, rows, onCancel, onRetryJob, file
         />
       )}
     </div>
-  );
-}
-
-/**
- * The provider of an analysis, caption or generation job: the current entry name (or the stored one) and the
- * model when there is one (an upscale has none); the host of a download; '—' for other jobs.
- *
- * @param list the provider list; null while it is not loaded
- * @param job the job
- * @returns the text
- */
-function providerText(list: ProviderList | null, job: JobView): string {
-  if (job.type === FILE_DOWNLOAD_JOB) return job.host ?? '—';
-  if (job.type !== ANALYZE_FILE_JOB && job.type !== CAPTION_FILE_JOB && job.type !== IMAGE_GENERATE_JOB) return '—';
-  const name = laneName(list, job.providerId, job.providerName);
-  return job.model === null ? name : `${name} · ${job.model}`;
-}
-
-/** The props of {@link JobCells}. */
-interface JobCellsProps {
-  job: JobView;
-  /** The tab index of the action buttons and the file link. */
-  tabIndex: number;
-  onCancel(): void;
-  onRetry(): void;
-}
-
-/** The props of {@link JobCells}: those of its actions plus the file link. */
-interface JobCellsWithLinkProps extends JobCellsProps {
-  fileLink: FileLink;
-}
-
-/**
- * The cells of a loaded job row.
- *
- * @param props the job, the tab index, the file link and the callbacks
- * @returns the cells
- */
-function JobCells({ job, tabIndex, fileLink, onCancel, onRetry }: JobCellsWithLinkProps) {
-  const { list } = useProviders();
-  const provider = providerText(list, job);
-  // A download names its address until it has a file; the full address is in the tooltip.
-  const fileText = job.fileName ?? (job.url === null ? '—' : shortUrl(job.url));
-  const fileTitle = job.fileName ?? job.url ?? undefined;
-  const statusText =
-    job.status === 'succeeded' && job.result !== null ? JOB_RESULT_LABELS[job.result] : jobStatusLabel(job.status);
-  const waitTitle =
-    job.status === 'retry_wait' && job.runAfter !== null ? nextTryTitle(formatDateTime(job.runAfter)) : undefined;
-  return (
-    <>
-      <span role="gridcell" className="truncate">
-        {jobLabel(job.type)}
-      </span>
-      <span role="gridcell" className="truncate font-medium" title={fileTitle}>
-        <FileName job={job} text={fileText} tabIndex={tabIndex} fileLink={fileLink} />
-      </span>
-      <span role="gridcell" className="truncate" title={provider}>
-        {provider}
-      </span>
-      <span role="gridcell" className={`truncate ${job.status === 'failed' ? 'text-danger' : ''}`} title={waitTitle}>
-        {statusText}
-      </span>
-      <span role="gridcell" className="truncate tabular-nums">
-        {`${job.attempt} / ${MAX_ATTEMPTS}`}
-      </span>
-      <span role="gridcell" className="truncate">
-        {formatDateTime(job.createdAt)}
-      </span>
-      <span role="gridcell" className={`truncate ${MUTED}`} title={job.errorMessage ?? undefined}>
-        {job.errorMessage ?? ''}
-      </span>
-      <JobActions job={job} tabIndex={tabIndex} onCancel={onCancel} onRetry={onRetry} />
-    </>
-  );
-}
-
-/**
- * The actions cell: Cancel while the job is active, Retry once it failed or was cancelled.
- *
- * @param props the job, the tab index and the callbacks
- * @returns the cell
- */
-function JobActions({ job, tabIndex, onCancel, onRetry }: JobCellsProps) {
-  return (
-    <span role="gridcell" className="flex justify-end">
-      {CANCELLABLE.has(job.status) && (
-        <button
-          type="button"
-          className={ICON_BUTTON}
-          tabIndex={tabIndex}
-          title={CANCEL_JOB_LABEL}
-          aria-label={CANCEL_JOB_LABEL}
-          onClick={onCancel}
-        >
-          <X size={16} aria-hidden />
-        </button>
-      )}
-      {RETRYABLE.has(job.status) && (
-        <button
-          type="button"
-          className={ICON_BUTTON}
-          tabIndex={tabIndex}
-          title={RETRY_JOB_LABEL}
-          aria-label={RETRY_JOB_LABEL}
-          onClick={onRetry}
-        >
-          <RotateCcw size={16} aria-hidden />
-        </button>
-      )}
-    </span>
   );
 }

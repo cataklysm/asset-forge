@@ -8,6 +8,7 @@ import {
   type JobResult,
   type JobStatus,
   type JobView,
+  type TrainingSetExportResult,
 } from '@assetforge/contracts';
 import { InvalidOperationError } from '../src/errors.js';
 import type { Job, NewJob } from '../src/job-types.js';
@@ -79,6 +80,7 @@ export class InMemoryJobRepository implements JobRepository {
   readonly rows: Job[] = [];
   /** The stored `result` column by job id; a job without an entry has null. */
   readonly results = new Map<string, JobResult>();
+  readonly exportResults = new Map<string, TrainingSetExportResult>();
 
   /**
    * `fileName(id)` supplies the original name of a job's file for `list`. With `fileState`, `enqueue`
@@ -267,6 +269,12 @@ export class InMemoryJobRepository implements JobRepository {
     return true;
   }
 
+  async setExportResult(id: string, r: { result: TrainingSetExportResult; now: string }): Promise<boolean> {
+    if (!this.fromRunning(id, { updatedAt: r.now })) return false;
+    this.exportResults.set(id, r.result);
+    return true;
+  }
+
   async holdLane(r: { types: readonly string[]; lane: string | null; until: string; now: string }): Promise<number> {
     const held = this.rows.filter(
       (row) =>
@@ -401,6 +409,7 @@ export class InMemoryJobRepository implements JobRepository {
         fileName: r.fileId === null ? null : this.fileName(r.fileId),
         generation: null,
         result: this.results.get(r.id) ?? null,
+        exportResult: this.exportResults.get(r.id) ?? null,
       }),
     );
     return { items, total: matching.length };

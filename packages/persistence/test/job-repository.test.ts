@@ -503,6 +503,7 @@ describe('job repository', () => {
       url: null,
       host: null,
       result: null,
+      trainingSetExport: null,
     });
     expect(rest.items[0]).toMatchObject({ fileId: null, fileName: null });
 

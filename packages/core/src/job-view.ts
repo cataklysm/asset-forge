@@ -3,6 +3,8 @@ import {
   FILE_DOWNLOAD_JOB,
   IMAGE_GENERATE_JOB,
   SITE_CRAWL_JOB,
+  TRAINING_SET_EXPORT_JOB,
+  TrainingSetExportPayloadSchema,
   analysisJobFields,
   analysisJobMode,
   CAPTION_FILE_JOB,
@@ -10,6 +12,7 @@ import {
   downloadJobFields,
   type JobResult,
   type JobView,
+  type TrainingSetExportResult,
 } from '@assetforge/contracts';
 import type { Job } from './job-types.js';
 
@@ -23,6 +26,8 @@ export interface JobViewDetails {
   generation: { providerName: string | null; model: string | null } | null;
   /** The stored result of the job; null for none. */
   result: JobResult | null;
+  /** The stored result of a training set export job; null for other jobs and while it has none. */
+  exportResult: TrainingSetExportResult | null;
 }
 
 /**
@@ -52,9 +57,10 @@ export function jobViewOf(job: Job, details: JobViewDetails): JobView {
     finishedAt: job.finishedAt,
     runAfter: job.runAfter,
     // Download and extraction lanes identify hosts, never providers.
-    providerId: isDownload || job.type === SITE_CRAWL_JOB ? null : job.lane,
+    providerId: isDownload || isLaneWithoutProvider(job.type) ? null : job.lane,
     ...(isDownload ? downloadJobFields(job.payload) : { url: null, host: null }),
     result: details.result,
+    trainingSetExport: trainingSetExportOf(job, details),
   };
 }
 
@@ -69,7 +75,39 @@ function providerFieldsOf(job: Job, details: JobViewDetails): { providerName: st
   if (job.type === IMAGE_GENERATE_JOB) {
     return { providerName: details.generation?.providerName ?? null, model: details.generation?.model ?? null };
   }
-  if (job.type === FILE_DOWNLOAD_JOB) return { providerName: null, model: null };
+  if (job.type === FILE_DOWNLOAD_JOB || job.type === TRAINING_SET_EXPORT_JOB)
+    return { providerName: null, model: null };
   if (job.type === CAPTION_FILE_JOB) return captionJobFields(job.payload);
   return analysisJobFields(job.payload);
+}
+
+/**
+ * Whether the lane of a job names something other than a provider: an extraction or an export.
+ *
+ * @param type the job type
+ * @returns true for jobs whose lane is not a provider id
+ */
+function isLaneWithoutProvider(type: string): boolean {
+  return type === SITE_CRAWL_JOB || type === TRAINING_SET_EXPORT_JOB;
+}
+
+/**
+ * The part of a training set export a view shows: the names of its payload and the counts of its result. The
+ * directory of the payload is never part of it.
+ *
+ * @param job the job
+ * @param details the stored result read next to it
+ * @returns the names and counts; null for any other job; empty names for an unreadable payload
+ */
+function trainingSetExportOf(job: Job, details: JobViewDetails): JobView['trainingSetExport'] {
+  if (job.type !== TRAINING_SET_EXPORT_JOB) return null;
+  const payload = TrainingSetExportPayloadSchema.safeParse(job.payload);
+  const result = details.exportResult;
+  return {
+    setName: payload.success ? payload.data.setName : '',
+    folderName: payload.success ? payload.data.folderName : '',
+    exported: result?.exported ?? null,
+    skippedUnavailable: result?.skippedUnavailable ?? null,
+    skippedNoCaption: result?.skippedNoCaption ?? null,
+  };
 }

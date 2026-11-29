@@ -45,6 +45,8 @@ const READ_METHODS = new Set([
   'downloadProgress',
   'listSummaries',
   'hasActiveProfile',
+  'memberStates',
+  'setsOfFile',
 ]);
 
 /**
