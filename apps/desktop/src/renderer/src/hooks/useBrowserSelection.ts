@@ -24,7 +24,9 @@ export function useBrowserSelection(
   latest: MutableRefObject<BrowserLatest>,
   filterKey: string,
   state: PagedState<FileRecord>,
-): () => void {
+): { selectAll(): void; selecting: boolean } {
+  const [selecting, setSelecting] = useState(false);
+  const selectingRef = useRef(false);
   // A shift range is relative to the list it started in. Both upkeep steps are functional updates, so two of them in
   // one commit build on each other instead of on the selection of the last render.
   const lastFilterKey = useRef(filterKey);
@@ -46,6 +48,7 @@ export function useBrowserSelection(
   const [selectAllRequest, setSelectAllRequest] = useState(0);
   useEffect(() => {
     if (selectAllRequest === 0) return;
+    setSelecting(false);
     const { paged: current, props: currentProps } = latest.current;
     if (current.pending || current.state.total === null) return;
     // A page that failed again keeps its Retry slot, and the selection stays as it was.
@@ -53,15 +56,24 @@ export function useBrowserSelection(
     currentProps.onSelectionChange(selectAll(selectableFiles(current.state, current.state.total)));
   }, [selectAllRequest]);
 
-  return () => {
+  const selectEvery = () => {
+    if (selectingRef.current) return;
     const { paged } = latest.current;
+    selectingRef.current = true;
+    setSelecting(true);
     for (const page of failedSelectablePages(paged.state)) paged.retry(page);
-    paged.loadThrough(Number.POSITIVE_INFINITY).then(
-      () => setSelectAllRequest((count) => count + 1),
-      // The list changed or unmounted first; nothing is selected.
-      () => {},
-    );
+    paged
+      .loadThrough(Number.POSITIVE_INFINITY)
+      .then(
+        () => setSelectAllRequest((count) => count + 1),
+        // The list changed or unmounted first; nothing is selected.
+        () => setSelecting(false),
+      )
+      .finally(() => {
+        selectingRef.current = false;
+      });
   };
+  return { selectAll: selectEvery, selecting };
 }
 
 /**

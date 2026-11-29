@@ -1,6 +1,6 @@
 import type { FileRecord } from '@assetforge/contracts';
-import { ApiError, call } from './api';
-import { inChunks } from './batch-chunks';
+import { ApiError, call, describeError } from './api';
+import { chunksOf, inChunks } from './batch-chunks';
 import { assignFailures, type ResultFailure } from './components/ResultStrip';
 
 // The per-item batches of the trash (delete, restore, delete permanently) and their answers.
@@ -39,6 +39,36 @@ export async function runFileBatch(channel: FileBatchChannel, files: readonly Fi
     failures: assignFailures(items, (fileId) => names.get(fileId) ?? fileId),
     firstError: failed === null ? null : new ApiError(failed.code, failed.message),
   };
+}
+
+/** Runs a selection in short, cancellable steps while keeping the results of completed requests. */
+export async function runFileBatchInSteps(
+  channel: FileBatchChannel,
+  files: readonly FileRecord[],
+  control: { onStep(done: number, total: number, ids: string[]): void; isCancelled(): boolean },
+): Promise<FileBatchOutcome & { stopped: string | null; cancelled: boolean }> {
+  const outcome: FileBatchOutcome & { stopped: string | null; cancelled: boolean } = {
+    doneIds: [],
+    failures: [],
+    firstError: null,
+    stopped: null,
+    cancelled: false,
+  };
+  let handled = 0;
+  for (const chunk of chunksOf(files, 50)) {
+    if (control.isCancelled()) return { ...outcome, cancelled: true };
+    try {
+      const step = await runFileBatch(channel, chunk);
+      outcome.doneIds.push(...step.doneIds);
+      outcome.failures.push(...step.failures);
+      outcome.firstError ??= step.firstError;
+      handled += chunk.length;
+      control.onStep(handled, files.length, step.doneIds);
+    } catch (caught) {
+      return { ...outcome, stopped: describeError(caught) };
+    }
+  }
+  return outcome;
 }
 
 /**

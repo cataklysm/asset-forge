@@ -28,6 +28,8 @@ import { FileBrowserToolbar } from './FileBrowserToolbar';
 import { captionListRequest, captionTargetFilter, type CaptionFilterValue } from './CaptionFilter';
 import { FileListBody } from './FileListBody';
 import type { MenuItem } from './Menu';
+import { BUTTON } from '../ui';
+import { CheckCheck } from 'lucide-react';
 
 // The file list of the asset Files tab, the inbox, the trash and the gallery's file view.
 
@@ -67,6 +69,8 @@ export interface FileBrowserProps {
   menuItems(file: FileRecord): MenuItem[];
   /** The Delete key on a focused file (never from an input or an inner control). */
   onDeleteKey?(): void;
+  /** Prevents expanding a selection while the host is changing files. */
+  selectionDisabled?: boolean;
   /** Shown when the unfiltered list is empty ("No files" / "Inbox is empty"). */
   emptyText: string;
   /** Shown below `emptyText` (e.g. the inbox's "Import files"). */
@@ -258,7 +262,9 @@ export function FileBrowser(props: FileBrowserProps) {
           showOrigin,
           itemAt,
           onRows,
-          onSelectAll: selectAllLater,
+          onSelectAll: () => {
+            if (!props.selectionDisabled) selectAllLater.selectAll();
+          },
           onOpen: (file) => {
             publishPosition(latest, position);
             props.onOpen(file);
@@ -288,6 +294,9 @@ export function FileBrowser(props: FileBrowserProps) {
             onClear={() => setFilter({ ...NO_FILE_FILTERS, proposals: false, caption: '' })}
             onFilter={setFilter}
             onSwitchView={switchView}
+            onSelectAll={selectAllLater.selectAll}
+            selecting={selectAllLater.selecting}
+            selectionDisabled={props.selectionDisabled}
             analysis={
               props.analysis === undefined
                 ? undefined
@@ -304,6 +313,19 @@ export function FileBrowser(props: FileBrowserProps) {
                   }
             }
           />
+        )}
+        {across !== undefined && total !== null && total > 0 && (
+          <div>
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={props.selectionDisabled || selectAllLater.selecting || busy}
+              onClick={selectAllLater.selectAll}
+            >
+              <CheckCheck size={15} aria-hidden />
+              {selectAllLater.selecting ? 'Selecting…' : 'Select all'}
+            </button>
+          </div>
         )}
         <FileListBody
           failedPage={failedPage}

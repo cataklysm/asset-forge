@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { TrashedProject } from '@assetforge/contracts';
 import { call } from '../api';
 import { formatDateTime } from '../format';
 import { useTrashedTable } from '../hooks/useTrashedTable';
+import { useTrashBatch } from '../hooks/useTrashBatch';
 import {
   label,
   PURGE_LABEL,
@@ -23,6 +24,8 @@ import { ALERT, BUTTON_INLINE, MUTED } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ListRetry } from './PageFailure';
 import { Spinner } from './Spinner';
+import { TrashBatchBar } from './TrashBatchBar';
+import { ResultStrip } from './ResultStrip';
 
 // The projects in the trash with Restore and Delete permanently.
 
@@ -32,6 +35,20 @@ interface Props {
   reloadToken: number;
   /** Called after a restore or a purge, so the counts can be read again. */
   onChanged(): void;
+  /** Disables changes while another trash operation runs. */
+  disabled?: boolean;
+  /** Publishes whether this table is changing records. */
+  onBusyChange?(busy: boolean): void;
+}
+
+/** Restores one selected project. @param project the selected project */
+async function restoreTrashedProject(project: TrashedProject): Promise<void> {
+  await call('projects:restore', { projectId: project.id });
+}
+
+/** Permanently removes one selected project. @param project the selected project */
+async function purgeTrashedProject(project: TrashedProject): Promise<void> {
+  await call('projects:purge', { projectId: project.id });
 }
 
 /** The actions of one trashed project: Restore, and Delete permanently which asks first. */
@@ -72,14 +89,31 @@ function RowActions({ disabled, onRestore, onPurge }: ActionsProps) {
  * @param props the reload token and the change callback
  * @returns the table, or its empty or failed state
  */
-export function TrashedProjects({ reloadToken, onChanged }: Props) {
+export function TrashedProjects({ reloadToken, onChanged, disabled = false, onBusyChange }: Props) {
   const [purging, setPurging] = useState<TrashedProject | null>(null);
   const [busy, setBusy] = useState(false);
+  const [purgeSelection, setPurgeSelection] = useState<TrashedProject[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const table = useTrashedTable<TrashedProject>('trashed-projects', reloadToken, (offset, limit) =>
     call('projects:listTrashed', { offset, limit }),
   );
   const { list, items, total, failed } = table;
+  const batch = useTrashBatch(table, 'projects', onChanged);
+  const blocked = disabled || busy || batch.busy;
+  useEffect(() => {
+    onBusyChange?.(busy || batch.busy);
+    return () => onBusyChange?.(false);
+  }, [onBusyChange, busy, batch.busy]);
+  const askSelection = () => {
+    if (!blocked && batch.selection.selected.size > 0) setPurgeSelection([...batch.selection.selected.values()]);
+  };
+  const restoreSelection = () => batch.run([...batch.selection.selected.values()], 'restored', restoreTrashedProject);
+  const purgeSelected = () => {
+    const targets = purgeSelection;
+    setPurgeSelection(null);
+    if (targets === null) return;
+    void batch.run(targets, 'deleted', purgeTrashedProject);
+  };
 
   // Runs one request; both buttons wait for it, and the list and the counts are read again after it.
   const run = (action: () => Promise<unknown>) =>
@@ -104,16 +138,40 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
     return (
       <div className="flex flex-col gap-3">
         {alert}
+        {batch.result !== null && <ResultStrip {...batch.result} onDismiss={batch.dismissResult} />}
         <p className={MUTED}>{TRASH_PROJECTS_EMPTY_TEXT}</p>
       </div>
     );
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3" onKeyDown={(event) => batch.onKeyDown(event, askSelection)}>
       {alert}
+      {batch.result !== null && <ResultStrip {...batch.result} onDismiss={batch.dismissResult} />}
+      <TrashBatchBar
+        count={batch.selection.selected.size}
+        noun="projects"
+        busy={blocked}
+        selecting={batch.selecting}
+        progress={batch.progress}
+        onSelectAll={() => void batch.selectAll()}
+        onClear={batch.clear}
+        onRestore={() => void restoreSelection()}
+        onPurge={askSelection}
+        onCancel={batch.cancel}
+      />
       <div className="min-h-0 flex-1 overflow-auto" onScroll={table.onScroll}>
         <table aria-label={TRASHED_PROJECTS_LABEL} className="w-full text-left text-sm">
           <thead className={MUTED}>
             <tr>
+              <th className="w-10 p-2 font-normal">
+                <input
+                  type="checkbox"
+                  aria-label="Select all projects"
+                  checked={total !== null && total > 0 && batch.selection.selected.size === total}
+                  disabled={blocked || total === null}
+                  onChange={(event) => (event.target.checked ? void batch.selectAll() : batch.clear())}
+                  className="accent-accent"
+                />
+              </th>
               <th className="p-2 font-normal">{TRASHED_PROJECT_NAME_COLUMN}</th>
               <th className="p-2 font-normal">{TRASHED_PROJECT_STATUS_COLUMN}</th>
               <th className="p-2 font-normal">{TRASHED_PROJECT_ASSETS_COLUMN}</th>
@@ -127,16 +185,33 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
             </tr>
           </thead>
           <tbody>
-            {items.map((project) => (
-              <tr key={project.id} className="border-t border-line">
+            {items.map((project, index) => (
+              <tr
+                key={project.id}
+                aria-selected={batch.selection.selected.has(project.id)}
+                className={`border-t border-line ${batch.selection.selected.has(project.id) ? 'bg-accent-soft/60' : 'hover:bg-raised/50'}`}
+              >
+                <td className="p-2">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${project.name}`}
+                    checked={batch.selection.selected.has(project.id)}
+                    disabled={blocked}
+                    onClick={(event) => batch.toggle(index, event.shiftKey)}
+                    onChange={() => {}}
+                    className="accent-accent"
+                  />
+                </td>
                 <td className="p-2">{project.name}</td>
                 <td className="p-2">{label(project.status)}</td>
                 <td className="p-2 tabular-nums">{project.assetCount}</td>
                 <td className="p-2">{formatDateTime(project.deletedAt)}</td>
                 <td className="p-2">
                   <RowActions
-                    disabled={busy}
-                    onRestore={() => void run(() => call('projects:restore', { projectId: project.id }))}
+                    disabled={blocked}
+                    onRestore={() =>
+                      void run(() => restoreTrashedProject(project).then(() => batch.drop([project.id])))
+                    }
                     onPurge={() => setPurging(project)}
                   />
                 </td>
@@ -150,8 +225,19 @@ export function TrashedProjects({ reloadToken, onChanged }: Props) {
         title={purging === null ? '' : purgeProjectTitle(purging.name)}
         confirmLabel={PURGE_LABEL}
         busy={busy}
-        onConfirm={() => purging !== null && void run(() => call('projects:purge', { projectId: purging.id }))}
+        onConfirm={() =>
+          purging !== null && void run(() => purgeTrashedProject(purging).then(() => batch.drop([purging.id])))
+        }
         onCancel={() => setPurging(null)}
+      />
+      <ConfirmDialog
+        open={purgeSelection !== null}
+        title={`Delete ${purgeSelection?.length ?? 0} projects permanently?`}
+        description="This removes the selected projects and their assignments. The assets stay in the library. This cannot be undone."
+        confirmLabel="Delete permanently"
+        busy={false}
+        onConfirm={() => void purgeSelected()}
+        onCancel={() => setPurgeSelection(null)}
       />
     </div>
   );

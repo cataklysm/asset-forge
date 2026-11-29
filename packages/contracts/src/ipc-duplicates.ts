@@ -12,6 +12,10 @@ export const duplicateChannels = {
   },
   'duplicates:setPaused': { request: z.object({ paused: z.boolean() }), response: EmptyRequestSchema },
   'duplicates:retry': { request: EmptyRequestSchema, response: EmptyRequestSchema },
+  'duplicates:reset': {
+    request: z.object({ clearDismissed: z.boolean() }),
+    response: EmptyRequestSchema,
+  },
   'duplicates:dismiss': {
     request: z.object({ referenceId: IdSchema, fileId: IdSchema, ignored: z.boolean() }),
     response: EmptyRequestSchema,

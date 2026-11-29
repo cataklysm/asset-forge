@@ -14,7 +14,7 @@ function repository(): any {
   return value;
 }
 const signature = {
-  version: 1,
+  version: 1 as const,
   width: 800,
   height: 600,
   phash: '0000000000000000',
@@ -99,4 +99,35 @@ it('persists unordered non-duplicate decisions and retains other asset locations
   expect((await repo.search({ ...query, includeIgnored: true })).total).toBe(1);
   await repo.ignore('a'.repeat(64), 'b'.repeat(64), false);
   expect((await repo.search(query)).total).toBe(1);
+});
+
+it('resets completed and unavailable fingerprints, resumes indexing and keeps dismissed pairs by default', async () => {
+  const first = await addFile(fixture, 'first.png');
+  const second = await addFile(fixture, 'second.png');
+  fixture.handle.prepare('update file set sha256=? where id=?').run('b'.repeat(64), second);
+  const repo = fixture.db.duplicates;
+  await repo.prepare();
+  await repo.put('a'.repeat(64), signature);
+  await repo.put('b'.repeat(64), null);
+  await repo.ignore('a'.repeat(64), 'b'.repeat(64), true);
+  await repo.setPaused(true);
+  const before = await repo.stats();
+  const files = await Promise.all([fixture.db.files.get(first), fixture.db.files.get(second)]);
+  await repo.reset(false);
+  expect(await repo.stats()).toMatchObject({ indexed: 0, unavailable: 0, pending: 2, paused: false });
+  expect((await repo.stats()).revision).toBeGreaterThan(before.revision);
+  await repo.prepare();
+  expect(await repo.pending()).toHaveLength(2);
+  expect(fixture.handle.prepare('select count(*) count from duplicate_ignored').get()).toEqual({ count: 1 });
+  expect(await Promise.all([fixture.db.files.get(first), fixture.db.files.get(second)])).toEqual(files);
+});
+
+it('can also clear dismissed pairs and invalidates cached matches when the index is empty', async () => {
+  await addFile(fixture, 'first.png');
+  await fixture.db.duplicates.ignore('a'.repeat(64), 'b'.repeat(64), true);
+  const repo = fixture.db.duplicates;
+  const before = await repo.stats();
+  await repo.reset(true);
+  expect(fixture.handle.prepare('select count(*) count from duplicate_ignored').get()).toEqual({ count: 0 });
+  expect((await repo.stats()).revision).toBeGreaterThan(before.revision);
 });

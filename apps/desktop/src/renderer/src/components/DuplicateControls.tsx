@@ -1,4 +1,4 @@
-import { Pause, Play, RefreshCw, ScanSearch } from 'lucide-react';
+import { Pause, Play, RefreshCw, RotateCcw, ScanSearch } from 'lucide-react';
 import type { DuplicateStatus } from '@assetforge/contracts';
 import { BUTTON, BUTTON_INLINE } from '../ui';
 
@@ -43,11 +43,13 @@ export function DuplicateIndexStatus({
   busy,
   onToggle,
   onRetry,
+  onReset,
 }: {
   status: DuplicateStatus | null;
   busy: boolean;
   onToggle(): void;
   onRetry(): void;
+  onReset(): void;
 }) {
   const processed = (status?.indexed ?? 0) + (status?.unavailable ?? 0);
   const label = !status
@@ -86,7 +88,17 @@ export function DuplicateIndexStatus({
           </div>
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={BUTTON}
+          disabled={!status || busy}
+          title="Rebuild the duplicate scan for the entire workspace"
+          onClick={onReset}
+        >
+          <RotateCcw size={15} aria-hidden />
+          Reset scan
+        </button>
         {!!status?.unavailable && (
           <button
             type="button"

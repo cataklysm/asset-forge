@@ -307,7 +307,7 @@ it('a failed Empty trash ends with a failure toast', async () => {
   await waitFor(() => expect(title()).toBe('Trash1'));
   await confirmEmpty(user, 'Delete 1 file permanently?');
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toBe('Trash not emptied: Storage is not reachable');
+  expect(within(alert).getByRole('button', { name: 'Trash not emptied: Storage is not reachable' })).toBeTruthy();
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Empty trash' }) as HTMLButtonElement).disabled).toBe(false),
   );
@@ -392,7 +392,9 @@ it('Empty trash reports failures with the first message', async () => {
   await waitFor(() => expect(title()).toBe('Trash2'));
   await confirmEmpty(user, 'Delete 2 files permanently?');
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toBe('Trash emptied: 1 deleted, 1 failed (The file is locked)');
+  expect(
+    within(alert).getByRole('button', { name: 'Trash emptied: 1 deleted, 1 failed (The file is locked)' }),
+  ).toBeTruthy();
 });
 
 it('Empty trash is disabled for an empty trash', async () => {
@@ -520,7 +522,7 @@ it('a rejected purge call from the detail dialog shows the message in the dialog
   expect((await within(dialog).findByRole('alert')).textContent).toContain('cannot be reached');
 });
 
-it('while a confirmed purge runs, Esc and a second confirm do nothing', async () => {
+it('a confirmed purge frees the screen, shows progress and guards against a second purge', async () => {
   const user = userEvent.setup();
   const { hero, loose } = files();
   const held = deferred<{ items: { fileId: string; file: null; error: null }[] }>();
@@ -531,11 +533,11 @@ it('while a confirmed purge runs, Esc and a second confirm do nothing', async ()
   const dialog = await screen.findByRole('dialog', { name: 'Delete 1 file permanently?' });
   const confirm = within(dialog).getByRole('button', { name: 'Delete permanently' }) as HTMLButtonElement;
   await user.click(confirm);
-  await waitFor(() => expect(confirm.disabled).toBe(true));
-  // A second click on the busy confirmation.
-  fireEvent.click(confirm);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('progressbar', { name: 'Selection progress' })).toBeTruthy();
   await user.keyboard('{Escape}');
-  expect(screen.getByRole('dialog', { name: 'Delete 1 file permanently?' })).toBe(dialog);
+  fireEvent.keyDown(tile('hero.png'), { key: 'Delete' });
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(callsOf(api, 'files:purgeMany')).toEqual([{ fileIds: [hero.id] }]);
   await act(async () => held.resolve({ items: [{ fileId: hero.id, file: null, error: null }] }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

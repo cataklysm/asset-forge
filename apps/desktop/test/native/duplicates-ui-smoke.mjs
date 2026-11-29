@@ -86,6 +86,12 @@ const handlers = {
     return {};
   },
   'duplicates:retry': () => ({}),
+  'duplicates:reset': (request) => {
+    paused = false;
+    if (request.clearDismissed) dismissed = false;
+    revision++;
+    return {};
+  },
   'files:list': (request) => ({
     total: 1,
     items: [fileRecord({ ...files.find((file) => file.id === request.ids[0]), previewable: true, openable: true })],
@@ -242,6 +248,27 @@ app
       assert.ok(requests.some((request) => request.channel === 'duplicates:setPaused' && request.request.paused));
       await click('Not a duplicate');
       await wait(`document.body.textContent.includes('Restore match')`);
+      await click('Reset scan');
+      await wait(`document.querySelector('dialog[open]')?.textContent.includes('Reset duplicate scan?')`);
+      assert.equal(
+        await evaluate(`document.querySelector('input[aria-label="Also restore dismissed matches"]').checked`),
+        false,
+      );
+      assert.equal(
+        requests.some((request) => request.channel === 'duplicates:reset'),
+        false,
+      );
+      await screenshot('duplicate-reset-1440.png');
+      await evaluate(`document.querySelector('input[aria-label="Also restore dismissed matches"]').click()`);
+      await click('Reset and rescan');
+      await wait(
+        `!document.querySelector('dialog[open]') && document.body.textContent.includes('Compare before you keep')`,
+      );
+      assert.deepEqual(
+        requests.filter((request) => request.channel === 'duplicates:reset').map((request) => request.request),
+        [{ clearDismissed: true }],
+      );
+      await wait(`document.body.textContent.includes('Image index up to date')`);
       window.setContentSize(1024, 640);
       await window.loadURL(process.env.ASSETFORGE_IMPORT_SMOKE_URL);
       await wait(`document.querySelector('button[aria-label="Review Forest study — original.png"]')`);
@@ -273,7 +300,7 @@ app
           .every((request) => request.request.limit <= 50),
       );
       console.log(
-        'Native duplicate UI: background refresh preserves mounted cards, selection, scroll, viewer and zoom; navigation, pause, dismissal and bounded layout passed',
+        'Native duplicate UI: background refresh, viewer, pause, dismissal, confirmed reset and bounded layout passed',
       );
     } finally {
       window.destroy();

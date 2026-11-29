@@ -5,6 +5,7 @@ import { enqueueTitle } from '../analysis';
 import { call } from '../api';
 import { useAnalysisDialogs } from '../components/AnalysisDialogs';
 import { AssetBatchBar } from '../components/AssetBatchBar';
+import { CountProgressView } from '../components/CountProgressView';
 import { AssetGrid, type AssetViewProps } from '../components/AssetGrid';
 import { AssetTable } from '../components/AssetTable';
 import { AssetToolbar } from '../components/AssetToolbar';
@@ -174,7 +175,7 @@ export function AssetsScreen(props: Props) {
   );
 
   const picks = useAssetSelection({ state, onStateChange, paged, filterKey: key });
-  const remove = useAssetDelete({ picks, paged, busy });
+  const remove = useAssetDelete({ picks, paged, busy: busy || picks.selecting });
 
   const typeItems = types.data ?? [];
   const typeName = (id: string) => typeItems.find((type) => type.id === id)?.name ?? '–';
@@ -304,10 +305,23 @@ export function AssetsScreen(props: Props) {
         <div className="flex min-h-0 flex-1 flex-col">
           <AssetBatchBar
             assets={[...picks.selection.selected.values()]}
-            busy={remove.deleting || busy}
+            busy={remove.deleting || busy || picks.selecting}
             onDelete={(assets) => void remove.deleteAssets(assets)}
             onClear={picks.clear}
+            onSelectAll={total !== null && total > 0 ? picks.onSelectAll : undefined}
+            selecting={picks.selecting}
           />
+          {remove.progress !== null && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-control border border-accent/25 bg-accent-soft/60 px-4 py-3">
+              <span className="text-sm font-medium">Moving assets to trash</span>
+              <CountProgressView
+                {...remove.progress}
+                onCancel={remove.cancel}
+                label="Moving assets to trash"
+                cancelTitle="Stops after the current batch; remaining assets stay selected"
+              />
+            </div>
+          )}
           {remove.result !== null && (
             <ResultStrip
               title={remove.result.title}

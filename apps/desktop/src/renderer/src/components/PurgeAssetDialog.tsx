@@ -79,6 +79,7 @@ export function PurgeAssetDialog({ asset, onFinished, onCancel }: Props) {
     <ConfirmDialog
       open={asset !== null}
       title={asset === null ? '' : purgeAssetTitle(asset.name)}
+      description="The asset and its files will be removed from disk. This cannot be undone."
       confirmLabel={PURGE_LABEL}
       busy={busy}
       onConfirm={() => asset !== null && void confirmPurge(asset, setBusy, onFinished)}

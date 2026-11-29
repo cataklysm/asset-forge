@@ -12,6 +12,8 @@ import { DuplicateViewer } from '../components/DuplicateViewer';
 import { Page } from '../components/Page';
 import { Spinner } from '../components/Spinner';
 import { DuplicatePager, DuplicateIndexStatus } from '../components/DuplicateControls';
+import { ResetDuplicateScanDialog } from '../components/ResetDuplicateScanDialog';
+import { useToast } from '../toast-context';
 
 /** The viewer retains the context it was opened with while the catalog changes behind it. */
 interface ViewerContext {
@@ -49,6 +51,17 @@ async function trashSelected(selected: string[], clear: () => void, refresh: () 
   if (failures.length) throw new Error(`${failures.length} files could not be moved to the trash.`);
 }
 
+/**
+ * Resets derived scan data before clearing the open comparison; a failed request leaves the view intact.
+ *
+ * @param clearDismissed whether dismissed pairs are restored too
+ * @param onSuccess closes stale review state after the reset is stored
+ */
+async function resetScan(clearDismissed: boolean, onSuccess: () => void): Promise<void> {
+  await call('duplicates:reset', { clearDismissed });
+  onSuccess();
+}
+
 /** Workspace-wide duplicate groups with independent, bounded scrolling panes and explicit review actions. */
 export function DuplicatesScreen({
   onOpenAsset,
@@ -69,6 +82,8 @@ export function DuplicatesScreen({
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string[] | null>(null);
   const [viewer, setViewer] = useState<ViewerContext | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const toast = useToast();
   const query: DuplicateQuery = { mode, sensitivity, assetId: asset?.id ?? null, includeIgnored, offset, limit: 25 };
   const data = useDuplicates(query, groupId, detailOffset);
   const visibleSelected = selected.filter((id) => data.detail?.items.some((member) => member.file.id === id));
@@ -121,6 +136,7 @@ export function DuplicatesScreen({
           busy={busy}
           onToggle={() => void action(() => call('duplicates:setPaused', { paused: !data.status?.paused }))}
           onRetry={() => void action(() => call('duplicates:retry', {}))}
+          onReset={() => setResetting(true)}
         />
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           <div className="flex rounded-control border border-line p-1" role="group" aria-label="Match type">
@@ -339,6 +355,24 @@ export function DuplicatesScreen({
         onConfirm={() => void action(remove)}
       />
       {viewer !== null && <DuplicateViewer {...viewer} onClose={() => setViewer(null)} />}
+      {resetting && (
+        <ResetDuplicateScanDialog
+          onClose={() => setResetting(false)}
+          onReset={(clearDismissed) =>
+            resetScan(clearDismissed, () => {
+              reset();
+              setViewer(null);
+              setError(null);
+              setResetting(false);
+              data.refresh();
+              toast.show({
+                title: 'Duplicate scan reset',
+                message: 'The image index is being rebuilt in the background.',
+              });
+            })
+          }
+        />
+      )}
     </Page>
   );
 }

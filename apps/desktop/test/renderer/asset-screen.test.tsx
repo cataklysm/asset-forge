@@ -1555,9 +1555,17 @@ it('a partly failing background delete names the failure in its toast, which ope
   // The selection is free at once.
   expect(screen.queryByText('2 selected')).toBeNull();
   const toast = await screen.findByRole('alert');
-  expect(toast.textContent).toBe(`${asset.name}: 1 file deleted, 1 failed (The file is still being imported)`);
+  expect(
+    within(toast).getByRole('button', {
+      name: `${asset.name}: 1 file deleted, 1 failed (The file is still being imported)`,
+    }),
+  ).toBeTruthy();
   expect(callsOf(api, 'files:trashMany')).toEqual([{ fileIds: [a.id, b.id] }]);
-  await user.click(within(toast).getByRole('button'));
+  await user.click(
+    within(toast).getByRole('button', {
+      name: `${asset.name}: 1 file deleted, 1 failed (The file is still being imported)`,
+    }),
+  );
   expect(onNavigate).toHaveBeenCalledWith({ name: 'asset', id: asset.id });
 });
 

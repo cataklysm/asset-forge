@@ -74,6 +74,14 @@ class SqliteDuplicates implements DuplicateRepository {
   async retryUnavailable() {
     this.sqlite.prepare("update image_fingerprint set state='pending' where version=1 and state='unavailable'").run();
   }
+  /** Rebuilds only derived scan data in one transaction, invalidating the read worker even for an empty index. */
+  async reset(clearDismissed: boolean): Promise<void> {
+    this.sqlite.transaction(() => {
+      this.sqlite.prepare('delete from image_fingerprint').run();
+      if (clearDismissed) this.sqlite.prepare('delete from duplicate_ignored').run();
+      this.sqlite.prepare('update duplicate_control set paused=0,revision=revision+1 where id=1').run();
+    })();
+  }
   async ignore(left: string, right: string, ignored: boolean) {
     if (left === right) return;
     const [low, high] = [left, right].sort();

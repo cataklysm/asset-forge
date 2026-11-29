@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FileRecord } from '@assetforge/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -52,7 +52,7 @@ describe('toasts', () => {
       </ToastProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-    const toast = screen.getByRole('button', { name: 'Done' });
+    const toast = screen.getByRole('button', { name: 'Done' }).parentElement!.parentElement!;
     expect(toast.className).toContain('toast-enter');
     act(() => vi.advanceTimersByTime(TOAST_DURATION_MS - 1));
     expect(toast.className).toContain('toast-enter');
@@ -70,7 +70,7 @@ describe('toasts', () => {
       </ToastProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-    const toast = screen.getByRole('button', { name: 'Done' });
+    const toast = screen.getByRole('button', { name: 'Done' }).parentElement!.parentElement!;
     fireEvent.mouseEnter(toast);
     act(() => vi.advanceTimersByTime(TOAST_DURATION_MS * 3));
     expect(toast.className).toContain('toast-enter');
@@ -93,7 +93,7 @@ describe('toasts', () => {
     expect(toast.getAttribute('title')).toBe('Opens it');
     await user.click(toast);
     expect(onActivate).toHaveBeenCalledTimes(1);
-    expect(toast.className).toContain('toast-leave');
+    expect(toast.parentElement!.parentElement!.className).toContain('toast-leave');
   });
 });
 
@@ -156,7 +156,7 @@ describe('background delete', () => {
     renderStart(many(2500));
     await user.click(screen.getByRole('button', { name: 'Start' }));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/^Oak: 1000 files deleted, stopped: /);
+    expect(within(alert).getByRole('button', { name: /^Oak: 1000 files deleted, stopped: / })).toBeTruthy();
     expect(calls).toBe(2);
   });
 

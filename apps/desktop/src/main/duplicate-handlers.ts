@@ -10,6 +10,7 @@ type Handlers = Pick<
   | 'duplicates:group'
   | 'duplicates:setPaused'
   | 'duplicates:retry'
+  | 'duplicates:reset'
   | 'duplicates:dismiss'
 >;
 /** @param manager the open workspace @param jobs its scheduler @returns duplicate browsing and review channels */
@@ -20,6 +21,7 @@ export function createDuplicateHandlers(manager: WorkspaceManager, jobs: JobHost
     'duplicates:group': (query) => manager.read((session) => session.database.duplicates.group(query)),
     'duplicates:setPaused': ({ paused }) => setIndexPaused(manager, jobs, paused),
     'duplicates:retry': () => retryIndex(manager),
+    'duplicates:reset': ({ clearDismissed }) => resetIndex(manager, jobs, clearDismissed),
     'duplicates:dismiss': (request) => dismissPair(manager, request),
   };
 }
@@ -46,6 +48,47 @@ async function setIndexPaused(
 /** @param manager the workspace @returns acknowledgement after unavailable signatures become pending again */
 async function retryIndex(manager: WorkspaceManager): Promise<Record<string, never>> {
   await manager.exclusive((session) => session.database.duplicates.retryUnavailable());
+  return {};
+}
+
+/**
+ * Stops just fingerprint work before invalidating its cache. Holding the workspace queue keeps the reset scoped
+ * to the same database; aborted handlers check their signal before storing a late decoder response.
+ *
+ * @param session the locked workspace
+ * @param jobs its scheduler
+ * @param clearDismissed whether review decisions are reset too
+ */
+async function resetSessionIndex(session: WorkspaceSession, jobs: JobHost, clearDismissed: boolean): Promise<void> {
+  const repository = session.database.duplicates;
+  const { paused } = await repository.stats();
+  await repository.setPaused(true);
+  try {
+    const active = await activeIndexJobs(session);
+    await Promise.all(active.map((job) => jobs.cancel(job.id)));
+    await repository.reset(clearDismissed);
+  } catch (cause) {
+    await repository.setPaused(paused);
+    throw cause;
+  }
+  jobs.changed();
+  jobs.wake();
+}
+
+/**
+ * Resets the open workspace's duplicate scan and lets its background coordinator schedule fresh fingerprints.
+ *
+ * @param manager the open workspace
+ * @param jobs its scheduler
+ * @param clearDismissed whether dismissed pairs should reappear
+ * @returns acknowledgement after the reset is stored
+ */
+async function resetIndex(
+  manager: WorkspaceManager,
+  jobs: JobHost,
+  clearDismissed: boolean,
+): Promise<Record<string, never>> {
+  await manager.exclusive((session) => resetSessionIndex(session, jobs, clearDismissed));
   return {};
 }
 /** @param session the workspace @param request the explicitly chosen content pair */

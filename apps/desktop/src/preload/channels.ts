@@ -10,6 +10,7 @@ export const KNOWN_CHANNELS: Readonly<Record<IpcChannel, true>> = {
   'duplicates:group': true,
   'duplicates:setPaused': true,
   'duplicates:retry': true,
+  'duplicates:reset': true,
   'duplicates:dismiss': true,
   'analysis:acceptProposal': true,
   'analysis:cancelDescribe': true,

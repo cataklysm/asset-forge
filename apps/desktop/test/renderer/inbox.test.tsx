@@ -1215,7 +1215,9 @@ it('a partly failed background delete names the failure in its toast', async () 
   await selectRange(user, 'c1.png', 'c2.png');
   await user.click(within(screen.getByText('2 selected').parentElement!).getByRole('button', { name: 'Delete' }));
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toBe('Inbox: 1 file deleted, 1 failed (The file is locked)');
+  expect(
+    within(alert).getByRole('button', { name: 'Inbox: 1 file deleted, 1 failed (The file is locked)' }),
+  ).toBeTruthy();
   await waitFor(() => expect(screen.queryByText('c1.png')).toBeNull());
   expect(screen.getByText('c2.png')).toBeTruthy();
 });

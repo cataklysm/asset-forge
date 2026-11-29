@@ -36,6 +36,8 @@ export interface AssetSelectionDependencies {
 export interface AssetSelectionController {
   /** The kept selection. */
   selection: AssetSelectionValue;
+  /** Whether all matching pages are being read for selection. */
+  selecting: boolean;
   /** A ctrl or shift click on a loaded item, or a shift click on its checkbox. */
   onClickItem(index: number, modifiers: { ctrl: boolean; shift: boolean }): void;
   /** Toggles one item (its checkbox or Space). */
@@ -61,15 +63,26 @@ export function useAssetSelection(dependencies: AssetSelectionDependencies): Ass
   const latest = useRef(dependencies);
   latest.current = dependencies;
   const [selectAllRequest, setSelectAllRequest] = useState(0);
+  const [selecting, setSelecting] = useState(false);
+  const selectionLoading = useRef(false);
 
   useSelectionUpkeep(latest, selectAllRequest, dependencies.paged.pending);
 
   return {
     selection: dependencies.state.selection,
+    selecting,
     onClickItem: (index, modifiers) =>
       commit(latest, clickSelect(currentOf(latest), index, itemAtOf(latest), modifiers)),
     onToggle: (index) => commit(latest, toggleSelect(currentOf(latest), index, itemAtOf(latest))),
-    onSelectAll: () => startSelectAll(latest, () => setSelectAllRequest((count) => count + 1)),
+    onSelectAll: () => {
+      if (selectionLoading.current) return;
+      selectionLoading.current = true;
+      setSelecting(true);
+      startSelectAll(latest, () => setSelectAllRequest((count) => count + 1)).finally(() => {
+        selectionLoading.current = false;
+        setSelecting(false);
+      });
+    },
     onClear: () => {
       if (currentOf(latest).selected.size === 0) return false;
       commit(latest, NO_SELECTION);
@@ -124,10 +137,10 @@ function commit(latest: { current: AssetSelectionDependencies }, selection: Asse
  * @param latest the latest dependencies
  * @param settled called once the pages have settled
  */
-function startSelectAll(latest: { current: AssetSelectionDependencies }, settled: () => void): void {
+function startSelectAll(latest: { current: AssetSelectionDependencies }, settled: () => void): Promise<void> {
   const { paged } = latest.current;
   for (const page of failedSelectablePages(paged.state)) paged.retry(page);
-  paged.loadThrough(Number.POSITIVE_INFINITY).then(settled, () => {
+  return paged.loadThrough(Number.POSITIVE_INFINITY).then(settled, () => {
     // The list changed or unmounted first; nothing is selected.
   });
 }

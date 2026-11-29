@@ -40,7 +40,8 @@ import type { AssetView, FileFilters, TrashListState } from '../list-state';
 import { dropSelected, NO_SELECTION, refreshSelected, type FileSelection } from '../selection';
 import { renameInRecord, renameInSelection } from '../tag-rename';
 import { useRenamed, useTags } from '../tags-context';
-import { runFileBatch, throwFirst } from '../trash-actions';
+import { runFileBatch, runFileBatchInSteps, throwFirst, type FileBatchChannel } from '../trash-actions';
+import { useToast } from '../toast-context';
 import { useTrash } from '../trash-context';
 import { useTrashEmptied, useTrashEmptying } from '../trash-empty-context';
 import { ALERT, BUTTON } from '../ui';
@@ -121,6 +122,16 @@ export function TrashScreen({ state, onStateChange }: Props) {
   const [result, setResult] = useState<BatchResult | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tableBusy, setTableBusy] = useState(false);
+  const [fileProgress, setFileProgress] = useState<{ done: number; total: number; cancelling: boolean } | null>(null);
+  const cancelFiles = useRef(false);
+  const toast = useToast();
+  useEffect(
+    () => () => {
+      cancelFiles.current = true;
+    },
+    [],
+  );
   const [section, setSection] = useState<TrashSection>('files');
   // The trashed asset whose read-only view replaces the tabs.
   const [openAsset, setOpenAsset] = useState<TrashedAsset | null>(null);
@@ -188,16 +199,37 @@ export function TrashScreen({ state, onStateChange }: Props) {
       throwFirst(firstError);
     });
 
+  /** Runs a file selection without holding a modal open, and reports one outcome for the selection. */
+  async function fileBatch(channel: FileBatchChannel, files: readonly FileRecord[], verb: 'restored' | 'deleted') {
+    cancelFiles.current = false;
+    setResult(null);
+    setFileProgress({ done: 0, total: files.length, cancelling: false });
+    try {
+      const outcome = await runFileBatchInSteps(channel, files, {
+        isCancelled: () => cancelFiles.current,
+        onStep: (done, total, ids) => {
+          setSelection((current) => dropSelected(current, ids));
+          setFileProgress({ done, total, cancelling: cancelFiles.current });
+        },
+      });
+      left(outcome.doneIds);
+      setResult(batchResult(outcome.doneIds.length, verb, outcome.failures));
+      setError(outcome.stopped);
+      toast.show({
+        title: outcome.cancelled
+          ? 'Operation cancelled'
+          : outcome.stopped !== null
+            ? 'Operation stopped'
+            : 'Selection processed',
+        message: `${outcome.doneIds.length} files ${verb}${outcome.failures.length > 0 ? ` · ${outcome.failures.length} failed` : ''}`,
+        failed: outcome.stopped !== null || outcome.failures.length > 0,
+      });
+    } finally {
+      setFileProgress(null);
+    }
+  }
   const restoreSelected = () =>
-    exclusive(async () => {
-      try {
-        const { doneIds, failures } = await runFileBatch('files:restoreMany', [...selection.selected.values()]);
-        setResult(batchResult(doneIds.length, 'restored', failures));
-        left(doneIds);
-      } catch (caught) {
-        setError(describeError(caught));
-      }
-    });
+    exclusive(() => fileBatch('files:restoreMany', [...selection.selected.values()], 'restored'));
 
   /** Asks before the files are deleted permanently; nothing while an action runs. */
   function askPurge(files: FileRecord[]) {
@@ -227,14 +259,14 @@ export function TrashScreen({ state, onStateChange }: Props) {
       emptying.start();
       return;
     }
-    const { doneIds, failures, firstError } = await runFileBatch('files:purgeMany', action.files);
     if (action.settle !== undefined) {
+      const { doneIds, firstError } = await runFileBatch('files:purgeMany', action.files);
       left(doneIds);
       throwFirst(firstError);
       action.settle.resolve();
     } else {
-      setResult(batchResult(doneIds.length, 'deleted', failures));
-      left(doneIds);
+      setPending(null);
+      await fileBatch('files:purgeMany', action.files, 'deleted');
     }
   }
 
@@ -280,7 +312,11 @@ export function TrashScreen({ state, onStateChange }: Props) {
             type="button"
             className={BUTTON}
             disabled={
-              total === null || (total === 0 && assetTotal === 0 && projectTotal === 0) || busy || openAsset !== null
+              total === null ||
+              (total === 0 && assetTotal === 0 && projectTotal === 0) ||
+              busy ||
+              tableBusy ||
+              openAsset !== null
             }
             title={EMPTY_TRASH_TITLE}
             onClick={() => setPending({ kind: 'empty' })}
@@ -328,12 +364,39 @@ export function TrashScreen({ state, onStateChange }: Props) {
                 reloadToken={reloadToken}
                 onChanged={trash.refresh}
                 onOpen={(asset) => setOpenAsset(asset)}
+                disabled={busy || emptying.progress !== null}
+                onBusyChange={setTableBusy}
               />
             )}
-            {section === 'projects' && <TrashedProjects reloadToken={reloadToken} onChanged={trash.refresh} />}
+            {section === 'projects' && (
+              <TrashedProjects
+                reloadToken={reloadToken}
+                onChanged={trash.refresh}
+                disabled={busy || emptying.progress !== null}
+                onBusyChange={setTableBusy}
+              />
+            )}
             {section === 'files' && (
               <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
-                <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
+                {fileProgress !== null && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-accent/25 bg-accent-soft/60 px-4 py-3">
+                    <span className="text-sm font-medium">Processing selected files</span>
+                    <CountProgressView
+                      {...fileProgress}
+                      onCancel={() => {
+                        cancelFiles.current = true;
+                        setFileProgress((current) => (current === null ? null : { ...current, cancelling: true }));
+                      }}
+                      label="Selection progress"
+                      cancelTitle="Stops after the current batch; completed changes are kept"
+                    />
+                  </div>
+                )}
+                <SelectionBar
+                  count={selection.selected.size}
+                  onClear={() => setSelection(NO_SELECTION)}
+                  disabled={busy}
+                >
                   <button
                     type="button"
                     className={BUTTON}
@@ -377,6 +440,7 @@ export function TrashScreen({ state, onStateChange }: Props) {
                   }
                   onDeleteKey={() => askPurge(selected)}
                   emptyText={TRASH_EMPTY_TEXT}
+                  selectionDisabled={busy || emptying.progress !== null}
                   viewer={{
                     fileId: shown?.id ?? null,
                     onView: (file) => (file === null ? detail.close() : detail.show(file)),
@@ -412,6 +476,11 @@ export function TrashScreen({ state, onStateChange }: Props) {
           open={pending !== null && !nothingToEmpty}
           // Empty trash names the count as it is now: a reload that answers while the dialog is open updates it.
           title={pending === null ? '' : confirmTitle(pending, total ?? 0, assetTotal, projectTotal)}
+          description={
+            pending?.kind === 'empty'
+              ? 'Everything currently in the trash will be removed from disk. This cannot be undone. You can cancel the operation after the current step.'
+              : 'The selected files will be removed from disk. This cannot be undone.'
+          }
           confirmLabel={pending?.kind === 'empty' ? EMPTY_TRASH_LABEL : PURGE_LABEL}
           busy={busy}
           onConfirm={() => pending !== null && void confirmed(pending)}

@@ -28,6 +28,11 @@ The first workspace open backfills existing complete images. New imports are pic
 decoding uses the bounded media worker pool; persistent CPU jobs handle batches of at most 16 unique contents.
 Other queued CPU work can run between batches. Pause/Resume and completed fingerprints survive app restarts.
 
+**Reset scan** clears the cached fingerprints for the entire workspace and restarts indexing in the background.
+The confirmation offers **Also restore dismissed matches** to include pairs previously marked as not duplicates;
+this option is off by default. Files and their metadata stay unchanged. Existing fingerprint jobs are cancelled
+before resetting, and the scan resumes even if it was paused.
+
 Unavailable counts include unreadable, unsupported, animated/multipage and over-limit images. They are not
 treated as unique; exact copies can still be found. **Retry unavailable** explicitly retries their fingerprints.
 Decoder limits are the existing 256 MiB encoded source / 100 megapixel limits, with the media worker timeout.

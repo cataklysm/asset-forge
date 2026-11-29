@@ -2080,6 +2080,7 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     stats: async () => ({ total: 0, indexed: 0, pending: 0, unavailable: 0, paused: false, revision: 0 }),
     setPaused: async () => {},
     retryUnavailable: async () => {},
+    reset: async () => {},
     ignore: async () => {},
     search: async () => ({ items: [], total: 0 }),
     group: async () => ({ items: [], total: 0, reference: null }),

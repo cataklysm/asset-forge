@@ -102,7 +102,7 @@ function rowOf(name: string): HTMLElement {
 }
 
 function details(): HTMLElement {
-  return screen.getByRole('complementary');
+  return screen.getByRole('heading', { name: 'Project details' }).closest('aside')!;
 }
 
 it('search, status and tags go into projects:list after the debounce', async () => {

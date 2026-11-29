@@ -126,6 +126,8 @@ async function runEmpty(state: ControlState, dependencies: ControlDependencies):
   reloadTrash(state, dependencies, true);
   if (!dependencies.mounted()) return;
   dependencies.toast({
+    title: outcome.cancelled ? 'Emptying cancelled' : 'Trash cleanup',
+    actionLabel: 'Open trash',
     message: emptyTrashMessage(outcome),
     failed: outcome.failed > 0 || outcome.stopped !== null,
     activateTitle: EMPTY_TRASH_TOAST_TITLE,

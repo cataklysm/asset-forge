@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FOCUS } from './ui';
+import { ArrowUpRight, CircleCheck, CircleAlert, X } from 'lucide-react';
 
 // Short notices in the bottom right corner: each slides in from below, stays about five seconds (longer while the
 // pointer or the focus is on it) and leads to where it came from when clicked.
@@ -13,6 +14,10 @@ export const MAX_TOASTS = 4;
 
 /** What a toast shows and does. */
 export interface ToastInput {
+  /** A short heading above the message. */
+  title?: string;
+  /** Label of the optional navigation action. */
+  actionLabel?: string;
   /** The text of the toast. */
   message: string;
   /** Whether it reports a failure; it is then announced at once. */
@@ -73,7 +78,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2"
+        aria-label="Notifications"
+        className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-[380px] max-w-[calc(100vw-2.5rem)] flex-col items-stretch gap-3"
       >
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onLeave={() => leave(toast.id)} onGone={() => remove(toast.id)} />
@@ -119,23 +125,54 @@ function ToastItem({ toast, onLeave, onGone }: { toast: Toast; onLeave(): void; 
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   useToastTimers(toast, hovered || focused, onLeave, onGone);
-  const border = toast.failed === true ? 'border-danger' : 'border-line-strong';
+  const failed = toast.failed === true;
+  const Icon = failed ? CircleAlert : CircleCheck;
+  const title = toast.title ?? (failed ? 'Action needs attention' : 'Completed');
   return (
-    <div role={toast.failed === true ? 'alert' : undefined} className="pointer-events-auto flex flex-col">
+    <div
+      role={failed ? 'alert' : undefined}
+      className={`pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-xl border bg-surface p-4 shadow-[0_12px_40px_#0008] ${failed ? 'border-danger/35' : 'border-line-strong/70'} ${toast.leaving ? 'toast-leave' : 'toast-enter'}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
+    >
+      <span
+        className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${failed ? 'bg-danger/10 text-danger' : 'bg-accent/10 text-accent'}`}
+      >
+        <Icon size={18} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1 pr-4">
+        <p className="mb-1 text-sm font-semibold text-text">{title}</p>
+        <button
+          type="button"
+          title={toast.onActivate === undefined ? undefined : toast.activateTitle}
+          aria-label={toast.message}
+          className={`block w-full rounded-sm text-left text-sm leading-relaxed text-muted [overflow-wrap:anywhere] ${toast.onActivate !== undefined ? 'hover:text-text' : ''} ${FOCUS}`}
+          onClick={() => {
+            toast.onActivate?.();
+            onLeave();
+          }}
+        >
+          {toast.message}
+          {toast.onActivate !== undefined && (
+            <span aria-hidden className="mt-2 flex items-center gap-1 text-xs font-medium text-accent">
+              {toast.actionLabel ?? 'View details'}
+              <ArrowUpRight size={13} />
+            </span>
+          )}
+        </button>
+      </div>
       <button
         type="button"
-        title={toast.onActivate === undefined ? undefined : toast.activateTitle}
-        className={`rounded-control border ${border} bg-raised px-4 py-3 text-left text-sm text-text shadow-lg hover:border-accent ${FOCUS} ${toast.leaving ? 'toast-leave' : 'toast-enter'}`}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onClick={() => {
-          toast.onActivate?.();
-          onLeave();
-        }}
+        aria-label="Dismiss notification"
+        title="Dismiss notification"
+        className={`absolute right-2 top-2 flex size-7 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-text ${FOCUS}`}
+        onClick={onLeave}
       >
-        {toast.message}
+        <X size={15} aria-hidden />
       </button>
     </div>
   );

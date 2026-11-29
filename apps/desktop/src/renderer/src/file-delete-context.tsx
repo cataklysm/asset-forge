@@ -107,6 +107,8 @@ async function deleteRun(run: DeleteRun, dependencies: RunnerDependencies): Prom
   if (!dependencies.mounted()) return;
   const { place, view } = run.origin;
   dependencies.toast({
+    title: failed > 0 || stopped !== null ? 'Some files need attention' : 'Files moved to trash',
+    actionLabel: 'Open source',
     message: backgroundDeleteMessage({ place, deleted, failed, firstFailure, stopped }),
     failed: failed > 0 || stopped !== null,
     activateTitle: backgroundDeleteTitle(place),

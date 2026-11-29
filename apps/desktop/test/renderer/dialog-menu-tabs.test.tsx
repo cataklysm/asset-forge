@@ -357,8 +357,8 @@ it('ConfirmDialog focuses Cancel, confirms, cancels on Esc and disables both but
   const dialog = screen.getByRole('dialog', { name: 'Delete 2 files permanently?' });
   // The title is the only text besides the two buttons.
   const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-  expect(buttons).toEqual(['Delete permanently', 'Cancel']);
-  expect(dialog.textContent).toBe('Delete 2 files permanently?Delete permanentlyCancel');
+  expect(buttons).toEqual(['Cancel', 'Delete permanently']);
+  expect(dialog.textContent).toBe('Delete 2 files permanently?CancelDelete permanently');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
 
   await user.click(screen.getByRole('button', { name: 'Delete permanently' }));

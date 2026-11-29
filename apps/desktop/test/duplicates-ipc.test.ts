@@ -47,6 +47,23 @@ it('indexes new imports through the production job host, validates job/list cont
   });
   expect((await harness.ok('duplicates:list', query)).total).toBe(0);
   expect((await harness.ok('duplicates:list', { ...query, includeIgnored: true })).total).toBe(1);
+  await harness.ok('duplicates:setPaused', { paused: true });
+  const beforeReset = await harness.ok('duplicates:status', {});
+  expect(await harness.call('duplicates:reset', { clearDismissed: 'yes' })).toMatchObject({
+    ok: false,
+    error: { code: 'invalid_request' },
+  });
+  await harness.ok('duplicates:reset', { clearDismissed: false });
+  expect(await harness.ok('duplicates:status', {})).toMatchObject({ indexed: 0, pending: 2, paused: false });
+  expect((await harness.ok('duplicates:status', {})).revision).toBeGreaterThan(beforeReset.revision);
+  const preserved = Date.now() + 10_000;
+  while ((await harness.ok('duplicates:status', {})).pending && Date.now() < preserved) await delay(50);
+  expect((await harness.ok('duplicates:list', query)).total).toBe(0);
+  await harness.ok('duplicates:reset', { clearDismissed: true });
+  const rescanned = Date.now() + 10_000;
+  while ((await harness.ok('duplicates:status', {})).pending && Date.now() < rescanned) await delay(50);
+  expect((await harness.ok('duplicates:list', query)).total).toBe(1);
+  expect((await harness.ok('files:list', { scope: { kind: 'inbox' }, offset: 0, limit: 10 })).total).toBe(2);
   await harness.ok('jobs:list', { offset: 0, limit: 50 });
   await harness.ok('duplicates:setPaused', { paused: true });
   await harness.importPng({ name: 'three.png', width: 20, height: 15, shade: 12 });
@@ -64,4 +81,4 @@ it('indexes new imports through the production job host, validates job/list cont
       ignored: true,
     }),
   ).toMatchObject({ ok: false, error: { code: 'not_found' } });
-}, 20_000);
+}, 30_000);

@@ -14,6 +14,8 @@ export const BUTTON_LOOK = `inline-flex items-center justify-center gap-2 rounde
 
 /** The standard button. */
 export const BUTTON = `${BUTTON_LOOK} h-9 px-3.5`;
+/** An action that permanently removes data. */
+export const BUTTON_DANGER = `${BUTTON} border-danger/35 bg-danger/10 text-danger hover:border-danger hover:bg-danger/15`;
 /** A square button that holds only an icon. */
 export const ICON_BUTTON = `${BUTTON_LOOK} h-9 w-9`;
 /** Compact variants for use inside rows and tiles. */

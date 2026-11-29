@@ -1,8 +1,8 @@
-import { LayoutGrid, List, type LucideIcon } from 'lucide-react';
+import { CheckCheck, LayoutGrid, List, type LucideIcon } from 'lucide-react';
 import { FILE_KIND_OPTIONS, PROPOSALS_BLOCK_ANALYSE_ALL, PROPOSALS_BLOCK_CAPTION_ALL } from '../labels';
 import type { AssetView, FileFilters } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
-import { ICON_BUTTON, SELECT } from '../ui';
+import { BUTTON, ICON_BUTTON, SELECT } from '../ui';
 import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
 import { CaptionFilter, type CaptionFilterValue } from './CaptionFilter';
 import { FilterBar } from './FilterBar';
@@ -34,6 +34,10 @@ export interface FileBrowserToolbarProps {
   onClear(): void;
   onFilter(change: Partial<FileFilters>): void;
   onSwitchView(view: AssetView): void;
+  /** Selects the matching files across all pages. */
+  onSelectAll?(): void;
+  selecting?: boolean;
+  selectionDisabled?: boolean;
   /** The proposal and caption filters, "Analyse all" and "Caption all"; absent where the host offers no analysis. */
   analysis?: {
     /** Whether only files with a tag proposal are shown. */
@@ -80,6 +84,17 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
         )}
         {analysis !== undefined && <CaptionFilter value={analysis.caption} onChange={analysis.onCaption} />}
         <div className="ml-auto flex items-center gap-2">
+          {props.onSelectAll !== undefined && total !== null && total > 0 && (
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={props.busy || props.selecting || props.selectionDisabled}
+              onClick={props.onSelectAll}
+            >
+              <CheckCheck size={15} aria-hidden />
+              {props.selecting ? 'Selecting…' : 'Select all'}
+            </button>
+          )}
           {analysis !== undefined && (
             <AnalyseAllButton
               blocked={listOnly ? PROPOSALS_BLOCK_ANALYSE_ALL : analysis.blocked}
