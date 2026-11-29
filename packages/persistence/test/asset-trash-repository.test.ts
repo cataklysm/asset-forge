@@ -205,6 +205,14 @@ describe('findByName', () => {
     expect(matches.find((match) => match.id === upper)).toEqual({ id: upper, name: 'ROCK' });
   });
 
+  test('folds umlauts and accents beyond ASCII', async () => {
+    const mueller = uuid(130);
+    await addAsset(fixture, mueller, 'Müller');
+    await addAsset(fixture, uuid(131), 'Café');
+    expect(await fixture.db.assets.findByName('MÜLLER', 5)).toEqual([{ id: mueller, name: 'Müller' }]);
+    expect((await fixture.db.assets.findByName('cafe', 5)).map((match) => match.name)).toEqual(['Café']);
+  });
+
   test('answers at most the limit', async () => {
     for (let index = 0; index < 7; index++) await addAsset(fixture, uuid(120 + index), 'rock');
     const matches = await fixture.db.assets.findByName('rock', 5);

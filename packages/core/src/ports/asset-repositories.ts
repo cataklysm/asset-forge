@@ -184,7 +184,7 @@ export interface AssetRepository {
    */
   countTrashed(): Promise<number>;
   /**
-   * Live assets whose name equals the given one regardless of case.
+   * Live assets whose name equals the given one regardless of case and diacritics (folded like the search).
    *
    * @param name the typed name
    * @param limit the most matches to answer

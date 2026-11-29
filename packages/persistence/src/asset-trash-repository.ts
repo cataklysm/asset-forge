@@ -251,7 +251,7 @@ export async function listTrashedAssetIds(database: BetterSQLite3Database): Prom
 }
 
 /**
- * Live assets whose name equals the trimmed input regardless of (ASCII) case, on `asset_name_lower_id_idx`.
+ * Live assets whose name equals the trimmed input regardless of case and diacritics (`af_fold`, the search's folding).
  *
  * @param database the workspace database
  * @param name the typed name
@@ -265,13 +265,16 @@ export async function findAssetsByName(
 ): Promise<{ id: string; name: string }[]> {
   const trimmed = name.trim();
   if (trimmed === '') return [];
-  return database
-    .select({ id: asset.id, name: asset.name })
-    .from(asset)
-    .where(and(sql`lower(${asset.name}) = lower(${trimmed})`, isNull(asset.deletedAt)))
-    .orderBy(sql`lower(${asset.name})`, asc(asset.id))
-    .limit(limit)
-    .all();
+  return (
+    database
+      .select({ id: asset.id, name: asset.name })
+      .from(asset)
+      // Folded like the search, so umlauts and accents match too; a scan, which a hint can afford.
+      .where(and(sql`af_fold(${asset.name}) = af_fold(${trimmed})`, isNull(asset.deletedAt)))
+      .orderBy(sql`lower(${asset.name})`, asc(asset.id))
+      .limit(limit)
+      .all()
+  );
 }
 
 /**

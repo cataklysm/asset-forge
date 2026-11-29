@@ -1587,9 +1587,9 @@ class InMemoryAssets implements AssetRepository {
   }
 
   async findByName(name: string, limit: number): Promise<{ id: string; name: string }[]> {
-    const wanted = sqliteLower(name.trim());
+    const wanted = foldSearchWord(name.trim());
     return [...this.rows.values()]
-      .filter((a) => a.deletedAt === null && sqliteLower(a.name) === wanted)
+      .filter((a) => a.deletedAt === null && foldSearchWord(a.name) === wanted)
       .sort(byNameThenId)
       .slice(0, limit)
       .map((a) => ({ id: a.id, name: a.name }));
