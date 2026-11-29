@@ -49,7 +49,7 @@ it('the Assets tab shows the trashed assets', async () => {
   expect(await screen.findByText('Old oak')).toBeTruthy();
 });
 
-it('Empty trash is enabled for assets alone and its confirmation names both counts', async () => {
+it('Empty trash with files and assets in the trash names both counts in its confirmation', async () => {
   const user = userEvent.setup();
   const api = install({ count: 3, assetCount: 2 }, { 'trash:empty': () => ({ purged: 5, failed: 0 }) });
   render(<Harness />);

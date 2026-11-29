@@ -366,6 +366,12 @@ Deferred by design:
 - No multi-select and no `Delete` key in the gallery; the same-name hint is not shown while renaming an asset.
 - The stale gallery selection of an asset merged away from the asset screen is cleared, but no renderer test can show it: the focus returns to the opened place and selects what is there, and the merged asset is never served again.
 
+Known gaps:
+
+- A `failed` or `cancelled` download of a merged-away source keeps the source id in its payload; a later retry leaves its file in the inbox.
+- `TrashedAsset.fileCount` counts every attached row whatever its status.
+- No test pins that `WorkspaceShell` clears `selectedId` after a merge from the asset screen.
+
 Not covered by any automated check; the owner checks these by hand:
 
 - Trash and restore of a large asset whose files are on the NAS, with the share reachable and with it unreachable.

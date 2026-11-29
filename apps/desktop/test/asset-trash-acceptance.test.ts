@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -185,7 +185,7 @@ describe('asset trash and merge acceptance', () => {
     // Trash: the asset and its files vanish from every reader.
     await h.ok('assets:trash', { assetId: rock });
     await reopen();
-    expect((await h.call('assets:get', { id: rock })).ok).toBe(false);
+    expect(await h.call('assets:get', { id: rock })).toMatchObject({ ok: false, error: { code: 'not_found' } });
     expect((await h.ok('assets:list', page)).items.map((item) => item.id).sort()).toEqual([pebble, stone].sort());
     expect((await h.ok('assets:list', { ...page, query: 'rock' })).items).toEqual([]);
     expect(await liveFileIds(h)).toEqual([stoneFile]);
@@ -217,7 +217,7 @@ describe('asset trash and merge acceptance', () => {
       failed: 0,
     });
     await reopen();
-    expect((await h.call('assets:get', { id: rock })).ok).toBe(false);
+    expect(await h.call('assets:get', { id: rock })).toMatchObject({ ok: false, error: { code: 'not_found' } });
     const merged = await snapshotOf(h, stone);
     expect(merged.detail.name).toBe('Stone');
     // The source's chosen cover is dropped; the target's automatic cover is now the earliest image.
@@ -267,6 +267,11 @@ describe('asset trash and merge acceptance', () => {
     expect(rawRows(h, workspaceId, 'select * from asset_relation')).toEqual([]);
     expect(rawRows(h, workspaceId, 'select id from file')).toEqual([]);
     expect(rawRows(h, workspaceId, 'select name from tag')).toEqual([]);
+    expect(rawRows(h, workspaceId, 'select * from file_purge')).toEqual([]);
+    const purgedFiles = [concept, reference, stoneFile];
+    const trashDirectory = join(root, '.assetforge', 'trash');
+    const trashEntries = existsSync(trashDirectory) ? readdirSync(trashDirectory) : [];
+    expect(trashEntries.filter((entry) => purgedFiles.some((fileId) => entry.startsWith(fileId)))).toEqual([]);
     expect(existsSync(join(root, 'assets', stone))).toBe(false);
     expect(await h.ok('trash:summary', {})).toEqual({ count: 0, assetCount: 0 });
   });

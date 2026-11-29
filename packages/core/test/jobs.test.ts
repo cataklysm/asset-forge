@@ -220,7 +220,10 @@ describe('downloads into a trashed asset', () => {
       ],
       now: T0,
     });
-    Object.assign(db.jobs.rows.find((r) => r.id === id)!, { status: 'failed', errorCode: 'download_browser_check' });
+    Object.assign(
+      db.jobs.rows.find((r) => r.id === id)!,
+      { status: 'failed', errorCode: 'download_browser_check' },
+    );
     return id;
   }
 

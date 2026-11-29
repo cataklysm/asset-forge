@@ -69,8 +69,8 @@ export interface FileHandlerDependencies {
 }
 
 /**
- * Logs one file that emptying the trash or purging an asset could not purge: its id and the error code, never the message, which may
- * carry a cause or a path.
+ * Logs one file that emptying the trash or purging an asset could not purge: its id and the error code, never the
+ * message, which may carry a cause or a path.
  *
  * @param fileId the file that stayed in the trash
  * @param error why it could not be purged

@@ -374,7 +374,7 @@ describe('the readers hide a trashed asset and its files', () => {
     handle.prepare("update job set status = 'failed'").run();
     expect(await db.jobs.retry({ id: intoTrashed, now: T0 })).toBe(0);
     expect(await db.jobs.retry({ now: T0 })).toBe(3);
-    const status = (id: string) => (handle.prepare('select status from job where id = ?').get(id) as { status: string });
+    const status = (id: string) => handle.prepare('select status from job where id = ?').get(id) as { status: string };
     expect([intoTrashed, intoLive, intoInbox, broken].map((id) => status(id).status)).toEqual([
       'failed',
       'queued',

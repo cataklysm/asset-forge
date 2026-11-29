@@ -12,8 +12,8 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { asset, file, fileCaption, fileCaptionProposal } from './schema.js';
 
 // The captions and caption proposals of the files. Every write is one transaction that first looks at the file: a
-// trashed or unknown file, and a file of an asset in the trash, gets nothing written. A proposal exists only while the file's caption is manual, so every
-// write that leaves no manual caption deletes it in the same transaction.
+// trashed or unknown file, and a file of an asset in the trash, gets nothing written. A proposal exists only while
+// the file's caption is manual, so every write that leaves no manual caption deletes it in the same transaction.
 
 /** What the caption writes need of a transaction handle. */
 type CaptionTransaction = Pick<BetterSQLite3Database, 'select' | 'insert' | 'delete'>;

@@ -252,6 +252,7 @@ export async function listTrashedAssetIds(database: BetterSQLite3Database): Prom
 
 /**
  * Live assets whose name equals the trimmed input regardless of case and diacritics (`af_fold`, the search's folding).
+ * No index covers the folded name, so this scans the asset table; it serves the same-name hint only.
  *
  * @param database the workspace database
  * @param name the typed name
