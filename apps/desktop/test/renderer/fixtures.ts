@@ -7,6 +7,7 @@ import {
   type ProjectSummary,
   type TagAssignment,
   type TagOrigin,
+  type TrashedAsset,
 } from '@assetforge/contracts';
 
 let counter = 0;
@@ -162,4 +163,9 @@ type CaptionPrompt = Extract<AnalysisPrompt, { purpose: 'caption' }>;
 
 export function captionPrompt(p: Partial<Omit<CaptionPrompt, 'purpose'>> = {}): CaptionPrompt {
   return { id: nextId(), purpose: 'caption', name: 'Default', text: BUILT_IN_CAPTION_TEXT, ...p };
+}
+
+/** An asset in the trash as `assets:listTrashed` lists it. */
+export function trashedAsset(p: Partial<TrashedAsset> = {}): TrashedAsset {
+  return { id: nextId(), name: 'Old asset', typeId: nextId(), deletedAt: NOW, fileCount: 0, coverFileId: null, ...p };
 }

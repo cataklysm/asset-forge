@@ -5,6 +5,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FileBrowser } from '../components/FileBrowser';
 import { FileDetailDialog } from '../components/FileDetailDialog';
 import { Page } from '../components/Page';
+import { Tabs } from '../components/Tabs';
+import { TrashedAssets } from '../components/TrashedAssets';
 import { batchResult, ResultStrip, type BatchResult } from '../components/ResultStrip';
 import { SelectionBar } from '../components/SelectionBar';
 import { runExclusive } from '../exclusive';
@@ -16,13 +18,17 @@ import type { ViewPosition } from '../hooks/useVirtualRows';
 import {
   EMPTY_TRASH_LABEL,
   EMPTY_TRASH_TITLE,
+  emptyTrashTitle,
   PURGE_LABEL,
   PURGE_SELECTION_TITLE,
   purgeConfirmTitle,
   RESTORE_LABEL,
   RESTORE_SELECTION_TITLE,
   TRASH_EMPTY_TEXT,
+  TRASH_ASSETS_TAB_LABEL,
+  TRASH_FILES_TAB_LABEL,
   TRASH_LABEL,
+  TRASH_SECTIONS_LABEL,
 } from '../labels';
 import type { AssetView, FileFilters, TrashListState } from '../list-state';
 import { dropSelected, NO_SELECTION, refreshSelected, type FileSelection } from '../selection';
@@ -52,6 +58,21 @@ interface Settle {
  */
 type Pending = { kind: 'purge'; files: FileRecord[]; settle?: Settle } | { kind: 'empty' };
 
+/** The tabs of the screen. */
+type TrashSection = 'files' | 'assets';
+
+/**
+ * The question of the open confirmation.
+ *
+ * @param pending what the confirmation will do
+ * @param files the number of files in the trash
+ * @param assets the number of assets in the trash
+ * @returns the question
+ */
+function confirmTitle(pending: Pending, files: number, assets: number): string {
+  return pending.kind === 'purge' ? purgeConfirmTitle(pending.files.length) : emptyTrashTitle(files, assets);
+}
+
 /** The props of the trash screen. */
 interface Props {
   /** Filters and scroll offset; kept by the shell so that they survive navigation. */
@@ -76,6 +97,7 @@ export function TrashScreen({ state, onStateChange }: Props) {
   const [result, setResult] = useState<BatchResult | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [section, setSection] = useState<TrashSection>('files');
   const containerRef = useRef<HTMLDivElement>(null);
   const positionRef = useRef<ViewPosition | null>(null);
   const detail = useFileDialog(containerRef);
@@ -94,9 +116,10 @@ export function TrashScreen({ state, onStateChange }: Props) {
   // The title and Empty trash use the number of all files in the trash, independent of the filters.
   const all = useLoad(() => call('files:list', { limit: 1, offset: 0, scope: TRASH }), [reloadToken]);
   const total = all.data?.total ?? null;
+  const assetTotal = trash.assetCount ?? 0;
 
   // An open Empty trash confirmation has nothing left to do once a count reload finds the trash empty.
-  const nothingToEmpty = pending?.kind === 'empty' && total === 0 && !busy;
+  const nothingToEmpty = pending?.kind === 'empty' && total === 0 && assetTotal === 0 && !busy;
   useEffect(() => {
     if (nothingToEmpty) setPending(null);
   }, [nothingToEmpty]);
@@ -217,7 +240,7 @@ export function TrashScreen({ state, onStateChange }: Props) {
         <button
           type="button"
           className={BUTTON}
-          disabled={total === null || total === 0 || busy}
+          disabled={total === null || (total === 0 && assetTotal === 0) || busy}
           title={EMPTY_TRASH_TITLE}
           onClick={() => setPending({ kind: 'empty' })}
         >
@@ -237,83 +260,97 @@ export function TrashScreen({ state, onStateChange }: Props) {
         {result !== null && (
           <ResultStrip title={result.title} failures={result.failures} onDismiss={() => setResult(null)} />
         )}
-        <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={busy}
-            title={RESTORE_SELECTION_TITLE}
-            onClick={() => void restoreSelected()}
-          >
-            {RESTORE_LABEL}
-          </button>
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={busy}
-            title={PURGE_SELECTION_TITLE}
-            onClick={() => askPurge(selected)}
-          >
-            {PURGE_LABEL}
-          </button>
-        </SelectionBar>
-        <FileBrowser
-          scope={TRASH}
-          filters={state.filters}
-          onFiltersChange={setFilters}
-          showRoleFilter={false}
-          view={view}
-          onViewChange={setView}
-          restore={{ scrollOffset: state.scrollOffset, index: null, focus: false }}
-          positionRef={positionRef}
-          selection={selection}
-          onSelectionChange={setSelection}
-          reloadToken={reloadToken + renameToken}
-          onOpen={detail.open}
-          menuItems={(file) =>
-            fileMenuItems(file, {
-              cover: null,
-              onDetails: () => detail.open(file),
-              onRestore: reported(() => restoreOne(file)),
-              onPurge: () => askPurge([file]),
-              onError: setError,
-            })
-          }
-          onDeleteKey={() => askPurge(selected)}
-          emptyText={TRASH_EMPTY_TEXT}
-          viewer={{
-            fileId: shown?.id ?? null,
-            onView: (file) => (file === null ? detail.close() : detail.show(file)),
-            render: (list) =>
-              shown !== null && (
-                <FileDetailDialog
-                  file={shown}
-                  asset={null}
-                  actions={{
+        <Tabs<TrashSection>
+          label={TRASH_SECTIONS_LABEL}
+          active={section}
+          onChange={setSection}
+          tabs={[
+            { id: 'files', label: TRASH_FILES_TAB_LABEL, count: total },
+            { id: 'assets', label: TRASH_ASSETS_TAB_LABEL, count: trash.assetCount },
+          ]}
+        >
+          {section === 'assets' ? (
+            <TrashedAssets reloadToken={reloadToken} onChanged={trash.refresh} />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+              <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={busy}
+                  title={RESTORE_SELECTION_TITLE}
+                  onClick={() => void restoreSelected()}
+                >
+                  {RESTORE_LABEL}
+                </button>
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={busy}
+                  title={PURGE_SELECTION_TITLE}
+                  onClick={() => askPurge(selected)}
+                >
+                  {PURGE_LABEL}
+                </button>
+              </SelectionBar>
+              <FileBrowser
+                scope={TRASH}
+                filters={state.filters}
+                onFiltersChange={setFilters}
+                showRoleFilter={false}
+                view={view}
+                onViewChange={setView}
+                restore={{ scrollOffset: state.scrollOffset, index: null, focus: false }}
+                positionRef={positionRef}
+                selection={selection}
+                onSelectionChange={setSelection}
+                reloadToken={reloadToken + renameToken}
+                onOpen={detail.open}
+                menuItems={(file) =>
+                  fileMenuItems(file, {
                     cover: null,
-                    onRestore: () => restoreOne(shown),
-                    onPurge: () => askPurgeFromDialog(shown),
+                    onDetails: () => detail.open(file),
+                    onRestore: reported(() => restoreOne(file)),
+                    onPurge: () => askPurge([file]),
                     onError: setError,
-                  }}
-                  roleControl={null}
-                  onFileChange={(file) => {
-                    detail.update(file);
-                    setSelection((current) => refreshSelected(current, [file]));
-                  }}
-                  onMeasured={detail.setDimensions}
-                  list={list}
-                  onClose={detail.close}
-                />
-              ),
-          }}
-        />
+                  })
+                }
+                onDeleteKey={() => askPurge(selected)}
+                emptyText={TRASH_EMPTY_TEXT}
+                viewer={{
+                  fileId: shown?.id ?? null,
+                  onView: (file) => (file === null ? detail.close() : detail.show(file)),
+                  render: (list) =>
+                    shown !== null && (
+                      <FileDetailDialog
+                        file={shown}
+                        asset={null}
+                        actions={{
+                          cover: null,
+                          onRestore: () => restoreOne(shown),
+                          onPurge: () => askPurgeFromDialog(shown),
+                          onError: setError,
+                        }}
+                        roleControl={null}
+                        onFileChange={(file) => {
+                          detail.update(file);
+                          setSelection((current) => refreshSelected(current, [file]));
+                        }}
+                        onMeasured={detail.setDimensions}
+                        list={list}
+                        onClose={detail.close}
+                      />
+                    ),
+                }}
+              />
+            </div>
+          )}
+        </Tabs>
         <ConfirmDialog
           // Closed in the same render that finds the trash empty, so the title never names zero files.
           open={pending !== null && !nothingToEmpty}
           // Empty trash names the count as it is now: a reload that answers while the dialog is open updates it.
-          title={
-            pending === null ? '' : purgeConfirmTitle(pending.kind === 'purge' ? pending.files.length : (total ?? 0))
-          }
+          title={pending === null ? '' : confirmTitle(pending, total ?? 0, assetTotal)}
           confirmLabel={pending?.kind === 'empty' ? EMPTY_TRASH_LABEL : PURGE_LABEL}
           busy={busy}
           onConfirm={() => pending !== null && void confirmed(pending)}
