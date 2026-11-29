@@ -3,11 +3,14 @@ import { FileTargetSchema, ImportProgressSchema, ImportResultSchema } from './fi
 import { FileOriginSchema, IMPORT_URL_STRING_MAX, MAX_IMPORT_URLS, UrlImportResultSchema } from './url-import';
 import { type ChannelContracts, EmptyRequestSchema, IdSchema } from './ipc-shared';
 
+/** Maximum disk sources in one local import, before ZIP entries are expanded. */
+export const LOCAL_IMPORT_SOURCES_MAX = 1000;
+
 /** The import channels: files and URLs into the workspace, progress and cancel of an import, and file origins. */
 export const importChannels = {
   'files:import': {
     request: z.object({
-      sourcePaths: z.array(z.string()).min(1).max(1000),
+      sourcePaths: z.array(z.string()).min(1).max(LOCAL_IMPORT_SOURCES_MAX),
       target: FileTargetSchema.optional(),
       /** Unpack every `.zip` source into its entries instead of importing it as a file. */
       unpackArchives: z.boolean().optional(),

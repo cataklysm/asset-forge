@@ -16,10 +16,12 @@ import {
 } from '../labels';
 import { ALERT, BORDER, BUTTON, FOCUS, LABEL, TEXTAREA } from '../ui';
 import { Dialog } from './Dialog';
+import { ImportDestination } from './ImportDestination';
 
 // The dialog that queues downloads for a list of addresses.
 
 interface Props {
+  destinationName?: string;
   /** The asset and role the files go to; null for the inbox. */
   target: FileTarget | null;
   /** Closes the dialog. */
@@ -61,7 +63,7 @@ export function urlLines(text: string): { urls: string[]; lineNumbers: number[];
  * @param props the target and the close callback
  * @returns the dialog
  */
-export function UrlImportDialog({ target, onClose }: Props) {
+export function UrlImportDialog({ target, onClose, destinationName }: Props) {
   const fieldId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const jobs = useJobs();
@@ -118,6 +120,11 @@ export function UrlImportDialog({ target, onClose }: Props) {
 
   return (
     <Dialog open title={URL_IMPORT_LABEL} onClose={onClose} initialFocusRef={fieldRef}>
+      {destinationName !== undefined && (
+        <div className="mb-3">
+          <ImportDestination name={destinationName} role={target?.role} />
+        </div>
+      )}
       {result === null ? (
         <form
           className="flex flex-col gap-3"

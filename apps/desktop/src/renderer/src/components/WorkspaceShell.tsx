@@ -29,6 +29,7 @@ import { ALERT } from '../ui';
 import { OpenSettingsProvider } from './AnalysisDialogs';
 import { AppShell, BUSY_TITLE, type Section } from './AppShell';
 import { MoveJobsDialog } from './MoveJobsDialog';
+import { ImportPreferencesProvider } from '../import-preferences';
 
 export type { ShellState } from '../hooks/useShellState';
 
@@ -158,9 +159,11 @@ export function JobsAppShell(
  */
 export function WorkspaceShell(props: Props) {
   return (
-    <LeaveGuardProvider>
-      <WorkspaceFrame {...props} />
-    </LeaveGuardProvider>
+    <ImportPreferencesProvider key={props.workspace.id}>
+      <LeaveGuardProvider>
+        <WorkspaceFrame {...props} />
+      </LeaveGuardProvider>
+    </ImportPreferencesProvider>
   );
 }
 

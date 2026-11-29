@@ -3,7 +3,6 @@ import type { AssetDetail, FileRole, FileTarget } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { ApiError, call, describeError } from '../api';
 import { attempt } from '../attempt';
-import { runExclusive } from '../exclusive';
 import { useAnalysisDialogs } from '../components/AnalysisDialogs';
 import { AssetFilesTab } from '../components/AssetFilesTab';
 import { AssetHeader, type AssetPatch } from '../components/AssetHeader';
@@ -14,9 +13,10 @@ import { Tabs } from '../components/Tabs';
 import { WorkflowSection } from '../components/WorkflowSection';
 import { SiteImportDialog } from '../components/SiteImportDialog';
 import { UrlImportDialog } from '../components/UrlImportDialog';
-import { useZipChoice } from '../components/ZipChoiceDialog';
+import { FileDropZone } from '../components/FileDropZone';
+import { useLocalImport } from '../hooks/useLocalImport';
+import { useImportRole } from '../import-preferences';
 import { useLoad } from '../hooks/useLoad';
-import { useImportProgress, useImportReload } from '../import-progress';
 import { importTitle } from '../import-result';
 import { useChanges } from '../jobs-context';
 import {
@@ -169,10 +169,8 @@ export function AssetScreen({
   onBusyChange,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
-  const [importRole, setImportRole] = useState<FileRole>('reference');
-  const [importing, setImporting] = useState(false);
-  // Synchronous guard: a second activation before the re-render must not start a second import.
-  const importingRef = useRef(false);
+  const [importRole, setImportRole] = useImportRole(id);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
   // The target of the open URL import dialog: the role as chosen when the dialog opened.
   const [urlImportTarget, setUrlImportTarget] = useState<FileTarget | null>(null);
   // The same for the open site import dialog.
@@ -192,7 +190,6 @@ export function AssetScreen({
     onStarted: (counts) => setResult({ title: enqueueTitle(counts), failures: [] }),
     onChanged: () => setReloadToken((token) => token + 1),
   });
-  const zipChoice = useZipChoice();
 
   // Counts the mutations whose answer replaced the asset; a read started before the last of them is older.
   const mutations = useRef(0);
@@ -229,11 +226,6 @@ export function AssetScreen({
   // The Files tab count: the unfiltered total, refreshed after every change to the files.
   const fileCount = useFileCount(id, reloadToken, countToken);
 
-  useEffect(() => {
-    onBusyChange(importing);
-    return () => onBusyChange(false);
-  }, [importing, onBusyChange]);
-
   /** The user changed files: the Files tab and its count reload, and the asset is read again. */
   function filesChanged() {
     setReloadToken((token) => token + 1);
@@ -242,11 +234,20 @@ export function AssetScreen({
 
   // While the `files:import` call is pending: its progress, and the Files tab and its count fill
   // meanwhile (the asset itself is read again once the import has ended).
-  const [running, setRunning] = useState(false);
-  const importProgress = useImportProgress(running);
-  const cancelRequested = useRef(false);
-  cancelRequested.current = importProgress.cancelRequested;
-  useImportReload(running, importProgress.progress, () => setReloadToken((token) => token + 1));
+  const localImport = useLocalImport({
+    target: { assetId: id, role: importRole },
+    destinationName: asset?.name ?? '',
+    onError: setError,
+    onRefresh: filesChanged,
+    onResult: (results, cancelled) =>
+      setResult({ title: importTitle(results, { duplicates: false, cancelled }), failures: importFailures(results) }),
+  });
+  const importing = localImport.busy;
+  const importProgress = localImport.progress;
+  useEffect(() => {
+    onBusyChange(importing);
+    return () => onBusyChange(false);
+  }, [importing, onBusyChange]);
 
   const saveAsset = (patch: AssetPatch) =>
     attempt(setError, async () => changeAsset(await call('assets:update', { id, patch })));
@@ -262,45 +263,6 @@ export function AssetScreen({
    *
    * @returns settles when the import ended or was ignored
    */
-  function importFiles(): Promise<void> {
-    return runExclusive(
-      importingRef,
-      async () => {
-        try {
-          const sourcePaths = await call('dialog:pickFiles', {});
-          if (sourcePaths.length === 0) return;
-          const unpackArchives = await zipChoice.choose(sourcePaths);
-          if (unpackArchives === null) return;
-          // A cancel of an earlier import does not count for this one, even before the next render.
-          cancelRequested.current = false;
-          setRunning(true);
-          const results = await call('files:import', {
-            sourcePaths,
-            target: { assetId: id, role: importRole },
-            unpackArchives,
-          });
-          const cancelled = cancelRequested.current;
-          setResult({
-            title: importTitle(results, { duplicates: false, cancelled }),
-            failures: importFailures(results),
-          });
-          filesChanged();
-        } catch (caught) {
-          setError(describeError(caught));
-        }
-      },
-      {
-        onStart: () => {
-          setError(null);
-          setImporting(true);
-        },
-        onEnd: () => {
-          setRunning(false);
-          setImporting(false);
-        },
-      },
-    );
-  }
 
   const breadcrumb = (
     <Breadcrumb
@@ -347,10 +309,11 @@ export function AssetScreen({
         onMerged={onMerged ?? onOpenAsset}
         onOpenAsset={onOpenAsset}
         importRole={importRole}
+        importTriggerRef={importTriggerRef}
         onImportRoleChange={setImportRole}
         importing={importing}
         importProgress={importProgress}
-        onImportFiles={() => void importFiles()}
+        onImportFiles={() => void localImport.pick()}
         onUrlImport={() => setUrlImportTarget({ assetId: id, role: importRole })}
         onSiteImport={() => setSiteImportTarget({ assetId: id, role: importRole })}
         analysisBlocked={analysis.blocked}
@@ -374,13 +337,21 @@ export function AssetScreen({
         ]}
       >
         {tab === 'files' && (
-          <AssetFilesTab
-            asset={asset}
-            reloadToken={reloadToken + renameToken}
-            onFilesChanged={filesChanged}
-            onAssetChange={changeAsset}
-            onCountChange={fileCount.setCount}
-          />
+          <FileDropZone
+            destinationName={asset.name}
+            role={importRole}
+            busy={importing}
+            onFiles={(files) => void localImport.drop(files)}
+          >
+            <AssetFilesTab
+              asset={asset}
+              reloadToken={reloadToken + renameToken}
+              onFilesChanged={filesChanged}
+              onAssetChange={changeAsset}
+              onCountChange={fileCount.setCount}
+              onImport={() => importTriggerRef.current?.click()}
+            />
+          </FileDropZone>
         )}
         {tab === 'workflow' && (
           <div className="pt-4">
@@ -395,13 +366,18 @@ export function AssetScreen({
         )}
       </Tabs>
       {analysis.dialogs}
-      {zipChoice.dialog}
+      {localImport.dialog}
       {urlImportTarget !== null && (
-        <UrlImportDialog target={urlImportTarget} onClose={() => setUrlImportTarget(null)} />
+        <UrlImportDialog
+          target={urlImportTarget}
+          destinationName={asset.name}
+          onClose={() => setUrlImportTarget(null)}
+        />
       )}
       {siteImportTarget !== null && (
         <SiteImportDialog
           target={siteImportTarget}
+          destinationName={asset.name}
           onClose={() => setSiteImportTarget(null)}
           onImported={() => loaded.reload()}
         />

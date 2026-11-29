@@ -1,6 +1,20 @@
 /** The status text of a succeeded download whose content was already in the workspace. */
 export const ALREADY_PRESENT_LABEL = 'Already present';
 
+/** The shared import entry point and its source choices. */
+export const IMPORT_OPTIONS_LABEL = 'Import options';
+export const IMPORT_FILES_LABEL = 'Import files';
+export const IMPORT_DESTINATION_LABEL = 'Destination';
+export const IMPORT_ROLE_LABEL = 'Import as';
+export const DROP_FILES_HINT = 'Drop files here';
+export const IMPORT_BUSY_MESSAGE = 'An import is already running';
+export const DROP_FILES_INVALID_MESSAGE = 'Only files from your computer can be imported';
+export const IMPORT_CLEAR_FILTERS_LABEL = 'Show imported files';
+/** The local batch source limit message, before any source is imported. */
+export const tooManyImportFiles = (count: number): string => `At most ${count} files at once`;
+/** The destination named while native files hover over an import target. */
+export const dropFilesTitle = (name: string): string => `Add files to ${name}`;
+
 /** The choice before importing picked ZIP archives (ZipChoiceDialog). */
 export const ZIP_ARCHIVE_TITLE = 'ZIP archive';
 export const UNPACK_LABEL = 'Unpack';

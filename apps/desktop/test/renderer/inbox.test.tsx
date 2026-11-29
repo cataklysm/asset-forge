@@ -1,3 +1,4 @@
+import { chooseImport, importRoleField, openImportOptions } from './import-flow';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readySiteCrawl } from './site-crawl-fixtures';
@@ -396,14 +397,17 @@ it('empty inbox and no-result states', async () => {
   const api = install([], { 'dialog:pickFiles': () => [] });
   render(<Harness />);
   expect(await screen.findByText('Inbox is empty')).toBeTruthy();
-  const buttons = screen.getAllByRole('button', { name: 'Import files' });
-  expect(buttons).toHaveLength(2);
-  await user.click(buttons[1]!);
+  expect(screen.getAllByRole('button', { name: 'Import' })).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: 'Import…' }));
+  await user.click(
+    within(await screen.findByRole('dialog', { name: 'Import options' })).getByRole('button', { name: 'Import files' }),
+  );
   await waitFor(() => expect(callsOf(api, 'dialog:pickFiles')).toHaveLength(1));
 
   await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'model');
   expect(await screen.findByText('No matching files')).toBeTruthy();
-  expect(screen.getAllByRole('button', { name: 'Import files' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: 'Import' })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Import…' })).toBeNull();
 });
 
 it('import results list imported, failed and duplicates', async () => {
@@ -431,7 +435,7 @@ it('import results list imported, failed and duplicates', async () => {
   const onBusyChange = vi.fn();
   render(<Harness onBusyChange={onBusyChange} />);
   await screen.findByText('Inbox is empty');
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+  await chooseImport(user, 'Import files');
   // The file picker is open: busy, but nothing is imported yet.
   expect(screen.queryByText('Importing…')).toBeNull();
   expect(onBusyChange).toHaveBeenLastCalledWith(true);
@@ -466,7 +470,7 @@ it('a picked ZIP asks first; Unpack sends unpackArchives true and the strip coun
   });
   render(<Harness />);
   await screen.findByText('Inbox is empty');
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+  await chooseImport(user, 'Import files');
   const dialog = await screen.findByRole('dialog', { name: 'ZIP archive' });
   expect(within(dialog).getByText('pack.zip')).toBeTruthy();
   expect(callsOf(api, 'files:import')).toEqual([]);
@@ -492,7 +496,7 @@ it('Import as file sends unpackArchives false; an archive-level failure is named
   });
   render(<Harness />);
   await screen.findByText('Inbox is empty');
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+  await chooseImport(user, 'Import files');
   const dialog = await screen.findByRole('dialog', { name: 'ZIP archive' });
   expect(within(dialog).getByText('2 archives')).toBeTruthy();
   await user.click(within(dialog).getByRole('button', { name: 'Import as file' }));
@@ -518,15 +522,16 @@ it.each([
   const onBusyChange = vi.fn();
   render(<Harness onBusyChange={onBusyChange} />);
   await screen.findByText('Inbox is empty');
-  const button = screen.getAllByRole('button', { name: 'Import files' })[0] as HTMLButtonElement;
+  await openImportOptions(user);
+  const button = screen.getByRole('button', { name: 'Import files' }) as HTMLButtonElement;
   await user.click(button);
   const dialog = await screen.findByRole('dialog', { name: 'ZIP archive' });
-  expect(button.disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
   await dismiss(user, dialog);
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() =>
-    expect((screen.getAllByRole('button', { name: 'Import files' })[0] as HTMLButtonElement).disabled).toBe(false),
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false),
   );
   expect(screen.queryByText('Importing…')).toBeNull();
   expect(onBusyChange).toHaveBeenLastCalledWith(false);
@@ -534,7 +539,7 @@ it.each([
   expect(screen.queryByRole('alert')).toBeNull();
 
   // A new import starts the choice again.
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+  await chooseImport(user, 'Import files');
   expect(await screen.findByRole('dialog', { name: 'ZIP archive' })).toBeTruthy();
 });
 
@@ -1265,16 +1270,19 @@ it('Import from URLs follows Import files, is disabled while importing and sends
   });
   render(<Harness />);
   await screen.findByText('Inbox is empty');
+  await openImportOptions(user);
   const urlButton = screen.getByRole('button', { name: 'Import from URLs' }) as HTMLButtonElement;
   expect(urlButton.previousElementSibling?.textContent).toBe('Import files');
   expect(urlButton.className).toBe(screen.getAllByRole('button', { name: 'Import files' })[0]!.className);
 
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
-  expect(urlButton.disabled).toBe(true);
+  await chooseImport(user, 'Import files');
+  expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
   picked.resolve([]);
-  await waitFor(() => expect(urlButton.disabled).toBe(false));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false),
+  );
 
-  await user.click(urlButton);
+  await chooseImport(user, 'Import from URLs');
   const dialog = await screen.findByRole('dialog', { name: 'Import from URLs' });
   await user.click(within(dialog).getByRole('textbox', { name: 'URLs' }));
   await user.paste('https://a.test/x.png');
@@ -1329,16 +1337,19 @@ it('Import from site follows Import from URLs, is disabled while importing and i
   });
   render(<Harness />);
   await screen.findByText('Inbox is empty');
+  await openImportOptions(user);
   const siteButton = screen.getByRole('button', { name: 'Import from site' }) as HTMLButtonElement;
   expect(siteButton.previousElementSibling?.textContent).toBe('Import from URLs');
   expect(siteButton.className).toBe(screen.getAllByRole('button', { name: 'Import files' })[0]!.className);
 
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
-  expect(siteButton.disabled).toBe(true);
+  await chooseImport(user, 'Import files');
+  expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
   picked.resolve([]);
-  await waitFor(() => expect(siteButton.disabled).toBe(false));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false),
+  );
 
-  await user.click(siteButton);
+  await chooseImport(user, 'Import from site');
   const dialog = await screen.findByRole('dialog', { name: 'Import from site' });
   await waitFor(() =>
     expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Shop'),
@@ -1385,7 +1396,7 @@ it('a running import shows its progress, reloads the list while done changes and
       expect(callsOf(api, 'files:list')).toContainEqual({ limit: 60, offset: 60, scope: { kind: 'inbox' } }),
     );
 
-    await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+    await chooseImport(user, 'Import files');
     // No progress known yet: the plain busy text.
     await waitFor(() => expect(callsOf(api, 'files:import')).toHaveLength(1));
     expect(screen.getByText('Importing…')).toBeTruthy();
@@ -1449,14 +1460,14 @@ it('the next import after a cancelled one has no cancelled title', async () => {
   });
   render(<Harness />);
   await screen.findByText('Inbox is empty');
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+  await chooseImport(user, 'Import files');
   await user.click(await screen.findByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(callsOf(api, 'files:cancelImport')).toHaveLength(1));
   first = false;
   running.resolve([]);
   expect(await screen.findByText('0 imported, 0 failed, 0 duplicates, cancelled')).toBeTruthy();
 
-  await user.click(screen.getAllByRole('button', { name: 'Import files' })[0]!);
+  await chooseImport(user, 'Import files');
   expect(await screen.findByText('1 imported, 0 failed, 0 duplicates')).toBeTruthy();
 });
 

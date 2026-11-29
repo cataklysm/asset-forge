@@ -21,6 +21,8 @@ import { ImportStatus } from './ImportProgressView';
 import { SameNameHint } from './SameNameHint';
 import { SourceList } from './SourceList';
 import { TagRow } from './TagRow';
+import { ImportButton } from './ImportButton';
+import type { RefObject } from 'react';
 
 // The header of the asset screen: name, type, status, the import and analysis controls, description, tags and sources.
 
@@ -42,6 +44,7 @@ function describeSourceError(error: unknown): string {
 
 /** The import and analysis controls of the header. */
 interface ImportControlsProps {
+  importTriggerRef?: RefObject<HTMLButtonElement | null>;
   /** The role imported files get. */
   importRole: FileRole;
   /** Chooses another role. */
@@ -177,24 +180,16 @@ function ImportControls(props: Props) {
   const { importRole, importing, importProgress } = props;
   return (
     <div className="ml-auto flex flex-wrap items-center gap-2">
-      <select
-        className={SELECT}
-        aria-label="Role for imported files"
-        title="Import as"
-        value={importRole}
-        onChange={(event) => props.onImportRoleChange(FileRoleSchema.parse(event.target.value))}
-      >
-        {roleOptions()}
-      </select>
-      <button type="button" className={BUTTON} disabled={importing} onClick={props.onImportFiles}>
-        Import files
-      </button>
-      <button type="button" className={BUTTON} disabled={importing} onClick={props.onUrlImport}>
-        {URL_IMPORT_LABEL}
-      </button>
-      <button type="button" className={BUTTON} disabled={importing} onClick={props.onSiteImport}>
-        {SITE_IMPORT_LABEL}
-      </button>
+      <ImportButton
+        destinationName={props.asset.name}
+        role={importRole}
+        onRoleChange={props.onImportRoleChange}
+        disabled={importing}
+        triggerRef={props.importTriggerRef}
+        onFiles={props.onImportFiles}
+        onUrls={props.onUrlImport}
+        onSite={props.onSiteImport}
+      />
       <ImportStatus state={importProgress} />
       <AnalysisButtons {...props} />
       <AssetActions

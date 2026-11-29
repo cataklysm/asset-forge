@@ -1,3 +1,4 @@
+import { chooseImport, importRoleField, openImportOptions } from './import-flow';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
@@ -731,7 +732,7 @@ it('Settings in a dialog over unsaved caption text asks first; Cancel keeps the 
 it('while an import runs Settings in a dialog is disabled like the navigation and nothing closes', async () => {
   const pick = deferred<string[]>();
   const { user, tile } = await inboxWithProposal({ 'dialog:pickFiles': () => pick.promise });
-  await user.click(screen.getByRole('button', { name: 'Import files' }));
+  await chooseImport(user, 'Import files');
   await waitFor(() => expect(screen.getByRole('link', { name: /Assets/ }).getAttribute('aria-disabled')).toBe('true'));
   await user.click(within(tile).getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Review tags' }));

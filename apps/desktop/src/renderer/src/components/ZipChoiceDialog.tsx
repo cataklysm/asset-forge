@@ -12,6 +12,7 @@ import {
 } from '../labels';
 import { BUTTON } from '../ui';
 import { Dialog } from './Dialog';
+import { ImportDestination, type ImportDestinationValue } from './ImportDestination';
 
 // The question whether picked ZIP archives are unpacked, asked before an import starts.
 
@@ -22,6 +23,8 @@ type Answer = boolean | null;
 interface Pending {
   /** The picked ZIP archives. */
   zipPaths: readonly string[];
+  ordinaryCount: number;
+  destination?: ImportDestinationValue;
   /** Ends the wait of `choose`. */
   resolve(answer: Answer): void;
 }
@@ -46,7 +49,7 @@ function settle(pendingRef: { current: Pending | null }, answer: Answer): void {
  */
 export function useZipChoice(): {
   /** true = unpack, false = import as file, null = cancelled. Resolves false at once, without a dialog, when no path is a ZIP. */
-  choose(sourcePaths: readonly string[]): Promise<Answer>;
+  choose(sourcePaths: readonly string[], destination?: ImportDestinationValue): Promise<Answer>;
   /** The dialog; open while a question waits. */
   dialog: ReactNode;
 } {
@@ -55,13 +58,13 @@ export function useZipChoice(): {
   const pendingRef = useRef<Pending | null>(null);
   useEffect(() => () => settle(pendingRef, null), []);
 
-  function choose(sourcePaths: readonly string[]): Promise<Answer> {
+  function choose(sourcePaths: readonly string[], destination?: ImportDestinationValue): Promise<Answer> {
     const zipPaths = sourcePaths.filter(isZipPath);
     if (zipPaths.length === 0) return Promise.resolve(false);
     // A question still open is cancelled; its caller must not wait forever.
     settle(pendingRef, null);
     return new Promise<Answer>((resolve) => {
-      const next = { zipPaths, resolve };
+      const next = { zipPaths, ordinaryCount: sourcePaths.length - zipPaths.length, destination, resolve };
       pendingRef.current = next;
       setPending(next);
     });
@@ -94,15 +97,27 @@ function ZipChoiceDialog({ pending, onAnswer }: { pending: Pending | null; onAns
       <div className="space-y-4">
         <p className="break-words">
           {zipPaths.length === 1 ? baseName(zipPaths[0]!) : archiveCountLabel(zipPaths.length)}
+          {(pending?.ordinaryCount ?? 0) > 0 && (
+            <span className="ml-2 text-muted">
+              + {pending!.ordinaryCount} {pending!.ordinaryCount === 1 ? 'file' : 'files'}
+            </span>
+          )}
         </p>
-        <div className="flex justify-end gap-2">
+        {pending?.destination !== undefined && <ImportDestination {...pending.destination} />}
+        <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={BUTTON} title={ZIP_CANCEL_TITLE} onClick={() => onAnswer(null)}>
             {CANCEL_LABEL}
           </button>
           <button type="button" className={BUTTON} title={IMPORT_AS_FILE_TITLE} onClick={() => onAnswer(false)}>
             {IMPORT_AS_FILE_LABEL}
           </button>
-          <button ref={unpackRef} type="button" className={BUTTON} title={UNPACK_TITLE} onClick={() => onAnswer(true)}>
+          <button
+            ref={unpackRef}
+            type="button"
+            className={`${BUTTON} border-accent bg-nav-active`}
+            title={UNPACK_TITLE}
+            onClick={() => onAnswer(true)}
+          >
             {UNPACK_LABEL}
           </button>
         </div>

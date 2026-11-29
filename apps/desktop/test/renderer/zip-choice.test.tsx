@@ -41,8 +41,6 @@ it('one ZIP: the archive name, three buttons, Unpack focused and answering true'
   expect(dialog.textContent).not.toContain('C:\\in');
   const buttons = within(dialog).getAllByRole('button');
   expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Import as file', 'Unpack']);
-  const classes = new Set(buttons.map((b) => b.className));
-  expect(classes.size).toBe(1);
   expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Unpack' }));
   await user.keyboard('{Enter}');
   await waitFor(() => expect(answer()).toBe('true'));

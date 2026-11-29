@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PausedHost, PausedProvider } from '@assetforge/contracts';
 import { describeError, ApiError, onStorageUnreachable } from '../api';
 import { StorageReturnContext } from '../storage-context';
+import { usePreventFileNavigation } from './FileDropZone';
 import { useSearchShortcut } from '../hooks/useSearchShortcut';
 import {
   activeNavLabel,
@@ -298,6 +299,7 @@ export function AppShell({
   children,
 }: Props) {
   const [unreachable, setUnreachable] = useState(false);
+  usePreventFileNavigation();
   // Bumped by Retry; keys the page so it reloads from scratch, and is the storage return signal.
   const [reloadKey, setReloadKey] = useState(0);
   const mainRef = useRef<HTMLElement>(null);

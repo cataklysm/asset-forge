@@ -1,3 +1,4 @@
+import { chooseImport, importRoleField, openImportOptions } from './import-flow';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readySiteCrawl } from './site-crawl-fixtures';
@@ -189,7 +190,7 @@ it('unifies import sources in one popover and returns keyboard focus on Escape',
   install(asset);
   const user = userEvent.setup();
   render(<Harness id={asset.id} />);
-  const trigger = await screen.findByRole('button', { name: 'Import', exact: true });
+  const trigger = await screen.findByRole('button', { name: 'Import' });
   expect(screen.queryByRole('button', { name: 'Import files' })).toBeNull();
   expect(screen.queryByRole('combobox', { name: 'Role for imported files' })).toBeNull();
   await user.click(trigger);
@@ -202,7 +203,9 @@ it('unifies import sources in one popover and returns keyboard focus on Escape',
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(trigger);
   await user.click(trigger);
-  expect((screen.getByRole('combobox', { name: 'Role for imported files' }) as HTMLSelectElement).value).toBe('concept');
+  expect((screen.getByRole('combobox', { name: 'Role for imported files' }) as HTMLSelectElement).value).toBe(
+    'concept',
+  );
 });
 
 it('drops a mixed batch into the selected asset and waits for one ZIP choice', async () => {
@@ -213,7 +216,7 @@ it('drops a mixed batch into the selected asset and waits for one ZIP choice', a
   Object.assign(window.assetForge, { getDroppedPaths: resolve });
   const user = userEvent.setup();
   render(<Harness id={asset.id} />);
-  await user.click(await screen.findByRole('button', { name: 'Import', exact: true }));
+  await user.click(await screen.findByRole('button', { name: 'Import' }));
   await user.selectOptions(screen.getByRole('combobox', { name: 'Role for imported files' }), 'texture');
   await user.keyboard('{Escape}');
   const zone = screen.getByRole('region', { name: `Import files to ${asset.name}` });
@@ -229,9 +232,11 @@ it('drops a mixed batch into the selected asset and waits for one ZIP choice', a
   expect(dialog.textContent).toContain(asset.name);
   expect(dialog.textContent).toContain('Texture');
   await user.click(within(dialog).getByRole('button', { name: 'Unpack' }));
-  await waitFor(() => expect(callsOf(api, 'files:import')).toEqual([
-    { sourcePaths: paths, target: { assetId: asset.id, role: 'texture' }, unpackArchives: true },
-  ]));
+  await waitFor(() =>
+    expect(callsOf(api, 'files:import')).toEqual([
+      { sourcePaths: paths, target: { assetId: asset.id, role: 'texture' }, unpackArchives: true },
+    ]),
+  );
   expect(resolve).toHaveBeenCalledTimes(1);
 });
 
@@ -258,7 +263,10 @@ it('does not start two imports for rapid drops and keeps text drops unchanged', 
   const zone = await screen.findByRole('region', { name: `Import files to ${asset.name}` });
   expect(fireEvent.drop(zone, { dataTransfer: { types: ['text/plain'], files: [] } })).toBe(true);
   const dataTransfer = { types: ['Files'], files: [new File(['x'], 'a.png')] };
-  act(() => { fireEvent.drop(zone, { dataTransfer }); fireEvent.drop(zone, { dataTransfer }); });
+  act(() => {
+    fireEvent.drop(zone, { dataTransfer });
+    fireEvent.drop(zone, { dataTransfer });
+  });
   await waitFor(() => expect(callsOf(api, 'files:import')).toHaveLength(1));
   expect(await screen.findByText('An import is already running')).toBeTruthy();
   pending.resolve([]);
@@ -394,12 +402,12 @@ it('import shows the result strip with failed names and errors, and reports busy
   });
   const onBusyChange = vi.fn();
   render(<Harness id={asset.id} onBusyChange={onBusyChange} />);
-  const role = await screen.findByRole('combobox', { name: 'Role for imported files' });
+  const role = await importRoleField(user);
   expect(role.getAttribute('title')).toBe('Import as');
   expect((role as HTMLSelectElement).value).toBe('reference');
   await user.selectOptions(role, 'concept');
 
-  await user.click(screen.getByRole('button', { name: 'Import files' }));
+  await chooseImport(user, 'Import files');
   // The file picker is open: busy, but nothing is imported yet.
   expect(screen.queryByText('Importing…')).toBeNull();
   expect(onBusyChange).toHaveBeenLastCalledWith(true);
@@ -431,15 +439,20 @@ it('two activations of Import files before the re-render open the file picker on
   const picked = deferred<string[]>();
   const api = install(asset, { 'dialog:pickFiles': () => picked.promise });
   render(<Harness id={asset.id} />);
-  const button = await screen.findByRole('button', { name: 'Import files' });
+  await openImportOptions(userEvent.setup());
+  const button = screen.getByRole('button', { name: 'Import files' });
   act(() => {
     button.click();
     button.click();
   });
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true),
+  );
   expect(callsOf(api, 'dialog:pickFiles')).toHaveLength(1);
   await act(async () => picked.resolve([]));
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false),
+  );
 });
 
 it('a picked ZIP asks first; Unpack imports the entries with the role and the strip counts them', async () => {
@@ -461,7 +474,7 @@ it('a picked ZIP asks first; Unpack imports the entries with the role and the st
     ],
   });
   render(<Harness id={asset.id} />);
-  await user.click(await screen.findByRole('button', { name: 'Import files' }));
+  await chooseImport(user, 'Import files');
   const dialog = await screen.findByRole('dialog', { name: 'ZIP archive' });
   expect(within(dialog).getByText('pack.zip')).toBeTruthy();
   await user.click(within(dialog).getByRole('button', { name: 'Unpack' }));
@@ -483,7 +496,7 @@ it('Import as file in the asset screen sends unpackArchives false', async () => 
     'files:import': () => [importResultOf('C:\\in\\pack.zip', { error: 'This file is not a readable ZIP archive' })],
   });
   render(<Harness id={asset.id} />);
-  await user.click(await screen.findByRole('button', { name: 'Import files' }));
+  await chooseImport(user, 'Import files');
   await user.click(
     within(await screen.findByRole('dialog', { name: 'ZIP archive' })).getByRole('button', { name: 'Import as file' }),
   );
@@ -508,11 +521,11 @@ it.each([
   const api = install(asset, { 'dialog:pickFiles': () => ['C:\\in\\pack.zip'], 'files:import': () => [] });
   const onBusyChange = vi.fn();
   render(<Harness id={asset.id} onBusyChange={onBusyChange} />);
-  await user.click(await screen.findByRole('button', { name: 'Import files' }));
+  await chooseImport(user, 'Import files');
   await dismiss(user, await screen.findByRole('dialog', { name: 'ZIP archive' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ZIP archive' })).toBeNull());
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: 'Import files' }) as HTMLButtonElement).disabled).toBe(false),
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false),
   );
   expect(onBusyChange).toHaveBeenLastCalledWith(false);
   expect(callsOf(api, 'files:import')).toEqual([]);
@@ -1813,7 +1826,7 @@ it('during an import the Add URL input and the remove buttons are disabled, open
   const block = await screen.findByRole('group', { name: 'Sources' });
   const field = within(block).getByRole('textbox', { name: 'Add URL' }) as HTMLInputElement;
   expect(field.disabled).toBe(false);
-  await user.click(screen.getByRole('button', { name: 'Import files' }));
+  await chooseImport(user, 'Import files');
   expect(field.disabled).toBe(true);
   expect((within(block).getByRole('button', { name: 'Remove source' }) as HTMLButtonElement).disabled).toBe(true);
   await user.click(within(block).getByRole('link', { name: oak.url }));
@@ -1829,7 +1842,7 @@ it('Import from URLs follows Import files and targets the asset with the selecte
     'files:importUrls': () => ({ queued: 1, alreadyImported: 0, alreadyQueued: 0, invalid: [] }),
   });
   render(<Harness id={asset.id} />);
-  await user.selectOptions(await screen.findByRole('combobox', { name: 'Role for imported files' }), 'concept');
+  await user.selectOptions(await importRoleField(user), 'concept');
   const urlButton = screen.getByRole('button', { name: 'Import from URLs' });
   expect(urlButton.previousElementSibling?.textContent).toBe('Import files');
   await user.click(urlButton);
@@ -1885,7 +1898,7 @@ it('Import from site follows Import from URLs, targets the asset with the select
     'sites:import': () => ({ queued: 1, alreadyImported: 0, alreadyQueued: 0, invalid: [] }),
   });
   render(<Harness id={asset.id} />);
-  await user.selectOptions(await screen.findByRole('combobox', { name: 'Role for imported files' }), 'concept');
+  await user.selectOptions(await importRoleField(user), 'concept');
   const siteButton = screen.getByRole('button', { name: 'Import from site' });
   expect(siteButton.previousElementSibling?.textContent).toBe('Import from URLs');
   await user.click(siteButton);
@@ -1914,11 +1927,11 @@ it('Import from URLs is disabled while files are imported', async () => {
   const picked = deferred<string[]>();
   install(asset, { 'dialog:pickFiles': () => picked.promise });
   render(<Harness id={asset.id} />);
-  await user.click(await screen.findByRole('button', { name: 'Import files' }));
-  expect((screen.getByRole('button', { name: 'Import from URLs' }) as HTMLButtonElement).disabled).toBe(true);
+  await chooseImport(user, 'Import files');
+  expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
   picked.resolve([]);
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: 'Import from URLs' }) as HTMLButtonElement).disabled).toBe(false),
+    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false),
   );
 });
 
@@ -1939,7 +1952,7 @@ it('a running import in the asset screen shows its progress, reloads the files w
       'files:cancelImport': () => ({ cancelling: true }),
     });
     render(<Harness id={asset.id} />);
-    await user.click(await screen.findByRole('button', { name: 'Import files' }));
+    await chooseImport(user, 'Import files');
     await waitFor(() => expect(callsOf(api, 'files:import')).toHaveLength(1));
     expect(screen.getByText('Importing…')).toBeTruthy();
 

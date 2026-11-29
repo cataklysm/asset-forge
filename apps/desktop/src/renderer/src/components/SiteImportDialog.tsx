@@ -23,6 +23,7 @@ import {
 import { ALERT, BORDER, BUTTON, MUTED, PANEL_TITLE } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
+import { ImportDestination } from './ImportDestination';
 import { draftOf, newDraft, sameDraft, saveRequestOf, type ProfileDraft } from './site-import-state';
 import { useCrawlTask, useCrawlTasks } from './site-crawl-tasks';
 import { enqueueSiteCrawls, runSiteAction, type SiteImportBusy } from './site-import-actions';
@@ -32,6 +33,7 @@ import { SiteProfileForm } from './SiteProfileForm';
 
 /** The destination captured when each extraction is enqueued. */
 interface Props {
+  destinationName?: string;
   target: FileTarget | null;
   onClose(): void;
   onImported?(): void;
@@ -62,6 +64,7 @@ export function SiteImportDialog(props: Props) {
  */
 export function SiteImportWorkspace({
   target,
+  destinationName,
   onClose,
   onImported,
   presentation,
@@ -296,6 +299,7 @@ export function SiteImportWorkspace({
   const content = (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <p className={`shrink-0 text-sm ${MUTED}`}>{SITE_BACKGROUND_HINT}</p>
+      {destinationName !== undefined && <ImportDestination name={destinationName} role={target?.role} />}
       <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto lg:grid-cols-[20rem_minmax(0,1fr)] lg:overflow-hidden">
         <div
           ref={profileFormRef}

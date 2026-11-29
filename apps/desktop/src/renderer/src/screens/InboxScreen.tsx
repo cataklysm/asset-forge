@@ -13,10 +13,11 @@ import { batchResult, importFailures, ResultStrip, type BatchResult } from '../c
 import { SelectionBar } from '../components/SelectionBar';
 import { SiteImportDialog } from '../components/SiteImportDialog';
 import { UrlImportDialog } from '../components/UrlImportDialog';
-import { useZipChoice } from '../components/ZipChoiceDialog';
+import { FileDropZone } from '../components/FileDropZone';
+import { ImportButton } from '../components/ImportButton';
+import { useLocalImport } from '../hooks/useLocalImport';
 import { runExclusive } from '../exclusive';
 import { fileMenuItems } from '../file-actions';
-import { useImportProgress, useImportReload } from '../import-progress';
 import { importTitle } from '../import-result';
 import { useExclusiveGuard } from '../hooks/useExclusiveGuard';
 import { useFileDialog } from '../hooks/useFileDialog';
@@ -64,7 +65,6 @@ interface Props {
  * @returns the screen
  */
 export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
-  const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<BatchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<AssetView>('grid');
@@ -75,14 +75,13 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
   const positionRef = useRef<ViewPosition | null>(null);
   const detail = useFileDialog(containerRef);
   // Synchronous guard: a second activation before the re-render must not start a second import.
-  const importingRef = useRef(false);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
   // The same for the deletes: one guard for a single delete and the selection's delete, so that they never overlap;
   // its busy flag disables the controls of both while either runs.
   const acting = useExclusiveGuard();
   // The batch assign of the Selection column; kept here because the column unmounts when the selection empties.
   const assigning = useExclusiveGuard();
   const trash = useTrash();
-  const zipChoice = useZipChoice();
   const [urlImportOpen, setUrlImportOpen] = useState(false);
   const [siteImportOpen, setSiteImportOpen] = useState(false);
 
@@ -104,22 +103,26 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
   // The title shows the number of all inbox files, independent of the filters.
   const all = useLoad(() => call('files:list', { limit: 1, offset: 0, scope: INBOX }), [reloadToken, countToken]);
 
-  useEffect(() => {
-    onBusyChange(importing);
-    return () => onBusyChange(false);
-  }, [importing, onBusyChange]);
-
   // Leaving the screen keeps the filters (already in `state`) and the scroll offset.
   useKeptScrollOffset(positionRef, state, onStateChange);
 
   const reload = () => setReloadToken((token) => token + 1);
 
   // While the `files:import` call is pending: its progress, and the list fills meanwhile.
-  const [running, setRunning] = useState(false);
-  const importProgress = useImportProgress(running);
-  const cancelRequested = useRef(false);
-  cancelRequested.current = importProgress.cancelRequested;
-  useImportReload(running, importProgress.progress, reload);
+  const localImport = useLocalImport({
+    target: null,
+    destinationName: 'Inbox',
+    onError: setError,
+    onRefresh: reload,
+    onResult: (results, cancelled) =>
+      setResult({ title: importTitle(results, { duplicates: true, cancelled }), failures: importFailures(results) }),
+  });
+  const importing = localImport.busy;
+  const importProgress = localImport.progress;
+  useEffect(() => {
+    onBusyChange(importing);
+    return () => onBusyChange(false);
+  }, [importing, onBusyChange]);
 
   const studio = useStudio();
   const analysis = useAnalysisDialogs({
@@ -130,43 +133,6 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
 
   function setFilters(filters: FileFilters) {
     onStateChange({ ...state, filters, scrollOffset: 0 });
-  }
-
-  /** Picks files, asks about archives, imports them into the inbox and shows the result; one import at a time. */
-  function importFiles(): Promise<void> {
-    return runExclusive(
-      importingRef,
-      async () => {
-        try {
-          const sourcePaths = await call('dialog:pickFiles', {});
-          if (sourcePaths.length === 0) return;
-          const unpackArchives = await zipChoice.choose(sourcePaths);
-          if (unpackArchives === null) return;
-          // A cancel of an earlier import does not count for this one, even before the next render.
-          cancelRequested.current = false;
-          setRunning(true);
-          const results = await call('files:import', { sourcePaths, unpackArchives });
-          const cancelled = cancelRequested.current;
-          setResult({
-            title: importTitle(results, { duplicates: true, cancelled }),
-            failures: importFailures(results),
-          });
-          reload();
-        } catch (caught) {
-          setError(describeError(caught));
-        }
-      },
-      {
-        onStart: () => {
-          setError(null);
-          setImporting(true);
-        },
-        onEnd: () => {
-          setRunning(false);
-          setImporting(false);
-        },
-      },
-    );
   }
 
   /** A changed record: the dialog and the selection show it, and the list reloads. */
@@ -217,9 +183,14 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
   }
 
   const importButton = (
-    <button type="button" className={BUTTON} disabled={importing} onClick={() => void importFiles()}>
-      Import files
-    </button>
+    <ImportButton
+      destinationName="Inbox"
+      triggerRef={importTriggerRef}
+      disabled={importing}
+      onFiles={() => void localImport.pick()}
+      onUrls={() => setUrlImportOpen(true)}
+      onSite={() => setSiteImportOpen(true)}
+    />
   );
   const noneEligible = eligibleFiles(selection).length === 0;
   const shown = detail.file;
@@ -241,12 +212,6 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
         <>
           <ImportStatus state={importProgress} />
           {importButton}
-          <button type="button" className={BUTTON} disabled={importing} onClick={() => setUrlImportOpen(true)}>
-            {URL_IMPORT_LABEL}
-          </button>
-          <button type="button" className={BUTTON} disabled={importing} onClick={() => setSiteImportOpen(true)}>
-            {SITE_IMPORT_LABEL}
-          </button>
         </>
       }
       detail={
@@ -294,68 +259,86 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
             {DELETE_LABEL}
           </button>
         </SelectionBar>
-        <FileBrowser
-          scope={INBOX}
-          filters={state.filters}
-          onFiltersChange={setFilters}
-          showRoleFilter={false}
-          view={view}
-          onViewChange={setView}
-          restore={{ scrollOffset: state.scrollOffset, index: null, focus: false }}
-          positionRef={positionRef}
-          selection={selection}
-          onSelectionChange={setSelection}
-          reloadToken={reloadToken + renameToken}
-          onOpen={detail.open}
-          menuItems={(file) =>
-            fileMenuItems(file, {
-              cover: null,
-              onDetails: () => detail.open(file),
-              ...fileActions(file),
-              onError: setError,
-              actionBusy: acting.busy,
-              onDelete: () => {
-                setError(null);
-                remove(file).catch((caught: unknown) => setError(describeError(caught)));
-              },
-            })
-          }
-          onDeleteKey={() => void deleteSelected()}
-          analysis={{
-            onAnalyseAll: (filter) => analysis.start({ kind: 'fileFilter', filter }),
-            onCaptionAll: (filter) => analysis.captionStart({ kind: 'fileFilter', filter }),
-            blocked: analysis.blocked,
-          }}
-          emptyText="Inbox is empty"
-          emptyAction={importButton}
-          viewer={{
-            fileId: shown?.id ?? null,
-            onView: (file) => (file === null ? detail.close() : detail.show(file)),
-            render: (list) =>
-              shown !== null && (
-                <FileDetailDialog
-                  file={shown}
-                  asset={null}
-                  actions={{
-                    cover: null,
-                    ...fileActions(shown),
-                    onError: setError,
-                    actionBusy: acting.busy,
-                    onDelete: () => remove(shown),
-                  }}
-                  roleControl={<AssignFileControl file={shown} onAssigned={() => moved([shown.id])} fullWidth />}
-                  onFileChange={fileChanged}
-                  onMeasured={detail.setDimensions}
-                  list={list}
-                  onClose={detail.close}
-                />
-              ),
-          }}
-        />
+        <FileDropZone destinationName="Inbox" busy={importing} onFiles={(files) => void localImport.drop(files)}>
+          <FileBrowser
+            scope={INBOX}
+            filters={state.filters}
+            onFiltersChange={setFilters}
+            showRoleFilter={false}
+            view={view}
+            onViewChange={setView}
+            restore={{ scrollOffset: state.scrollOffset, index: null, focus: false }}
+            positionRef={positionRef}
+            selection={selection}
+            onSelectionChange={setSelection}
+            reloadToken={reloadToken + renameToken}
+            onOpen={detail.open}
+            menuItems={(file) =>
+              fileMenuItems(file, {
+                cover: null,
+                onDetails: () => detail.open(file),
+                ...fileActions(file),
+                onError: setError,
+                actionBusy: acting.busy,
+                onDelete: () => {
+                  setError(null);
+                  remove(file).catch((caught: unknown) => setError(describeError(caught)));
+                },
+              })
+            }
+            onDeleteKey={() => void deleteSelected()}
+            analysis={{
+              onAnalyseAll: (filter) => analysis.start({ kind: 'fileFilter', filter }),
+              onCaptionAll: (filter) => analysis.captionStart({ kind: 'fileFilter', filter }),
+              blocked: analysis.blocked,
+            }}
+            emptyText="Inbox is empty"
+            emptyAction={
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-sm text-muted">Drop files here</p>
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={importing}
+                  onClick={() => importTriggerRef.current?.click()}
+                >
+                  Import…
+                </button>
+              </div>
+            }
+            viewer={{
+              fileId: shown?.id ?? null,
+              onView: (file) => (file === null ? detail.close() : detail.show(file)),
+              render: (list) =>
+                shown !== null && (
+                  <FileDetailDialog
+                    file={shown}
+                    asset={null}
+                    actions={{
+                      cover: null,
+                      ...fileActions(shown),
+                      onError: setError,
+                      actionBusy: acting.busy,
+                      onDelete: () => remove(shown),
+                    }}
+                    roleControl={<AssignFileControl file={shown} onAssigned={() => moved([shown.id])} fullWidth />}
+                    onFileChange={fileChanged}
+                    onMeasured={detail.setDimensions}
+                    list={list}
+                    onClose={detail.close}
+                  />
+                ),
+            }}
+          />
+        </FileDropZone>
         {analysis.dialogs}
-        {zipChoice.dialog}
-        {urlImportOpen && <UrlImportDialog target={null} onClose={() => setUrlImportOpen(false)} />}
-        {siteImportOpen && <SiteImportDialog target={null} onClose={() => setSiteImportOpen(false)} />}
+        {localImport.dialog}
+        {urlImportOpen && (
+          <UrlImportDialog target={null} destinationName="Inbox" onClose={() => setUrlImportOpen(false)} />
+        )}
+        {siteImportOpen && (
+          <SiteImportDialog target={null} destinationName="Inbox" onClose={() => setSiteImportOpen(false)} />
+        )}
       </div>
     </Page>
   );

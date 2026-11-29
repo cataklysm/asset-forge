@@ -34,6 +34,7 @@ import { SelectionBar } from './SelectionBar';
 
 /** The props of the tab. */
 interface Props {
+  onImport?(): void;
   /** The asset whose files are shown. */
   asset: AssetDetail;
   /** Bumped by the host (e.g. after an import) and by `onFilesChanged`; refetches the list. */
@@ -86,7 +87,7 @@ function nameOf(selection: FileSelection, sent: ReadonlyMap<string, string>, fil
  * @param props the asset, the reload token and the callbacks
  * @returns the tab
  */
-export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChange, onCountChange }: Props) {
+export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChange, onCountChange, onImport }: Props) {
   const [filters, setFilters] = useState<FileFilters>(NO_FILE_FILTERS);
   const [view, setView] = useState<AssetView>('grid');
   const [selection, setSelection] = useState<FileSelection>(NO_SELECTION);
@@ -344,6 +345,16 @@ export function AssetFilesTab({ asset, reloadToken, onFilesChanged, onAssetChang
           blocked: analysis.blocked,
         }}
         emptyText="No files"
+        emptyAction={
+          onImport === undefined ? undefined : (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm text-muted">Drop files here</p>
+              <button type="button" className={BUTTON} onClick={onImport}>
+                Import…
+              </button>
+            </div>
+          )
+        }
         onTotal={(total) => {
           if (total !== null && unfiltered) onCountChange(total);
         }}
