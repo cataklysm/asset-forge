@@ -1,4 +1,6 @@
 import type { DuplicateFile, DuplicateQuery } from '@assetforge/contracts';
+import { FingerprintIndex, fingerprintDistance } from './fingerprint-index.js';
+export {fingerprintDistance} from './fingerprint-index.js';
 
 /** Catalog row used only inside the search worker. */
 export interface DuplicateCandidate extends DuplicateFile {
@@ -16,63 +18,12 @@ export type DuplicateOptions = Pick<DuplicateQuery, 'mode' | 'sensitivity' | 'as
   ignored: string[][];
 };
 
-/** Hamming distance of two 64-bit fingerprints. */
-export function fingerprintDistance(left: string, right: string): number {
-  let bits = BigInt(`0x${left}`) ^ BigInt(`0x${right}`);
-  let distance = 0;
-  while (bits) {
-    bits &= bits - 1n;
-    distance++;
-  }
-  return distance;
-}
 
 /** Stable key for a decision about two contents, regardless of their location. */
 export function duplicatePair(left: string, right: string): string {
   return [left, right].sort().join(':');
 }
 
-interface Node {
-  hash: string;
-  groups: DuplicateMatches[];
-  children: Map<number, Node>;
-}
-class References {
-  private root: Node | undefined;
-  add(group: DuplicateMatches): void {
-    const hash = group.files[0]!.phash!;
-    if (!this.root) {
-      this.root = { hash, groups: [group], children: new Map() };
-      return;
-    }
-    let node = this.root;
-    for (;;) {
-      const distance = fingerprintDistance(hash, node.hash);
-      if (!distance) {
-        node.groups.push(group);
-        return;
-      }
-      const child = node.children.get(distance);
-      if (child) node = child;
-      else {
-        node.children.set(distance, { hash, groups: [group], children: new Map() });
-        return;
-      }
-    }
-  }
-  find(hash: string, radius: number): DuplicateMatches[] {
-    const pending = this.root ? [this.root] : [];
-    const result: DuplicateMatches[] = [];
-    while (pending.length) {
-      const node = pending.pop()!;
-      const distance = fingerprintDistance(hash, node.hash);
-      if (distance <= radius) result.push(...node.groups);
-      for (const [edge, child] of node.children)
-        if (edge >= distance - radius && edge <= distance + radius) pending.push(child);
-    }
-    return result;
-  }
-}
 
 function colors(left: string, right: string): number {
   let difference = 0;
@@ -113,15 +64,15 @@ export function buildDuplicateGroups(rows: DuplicateCandidate[], options: Duplic
   const variants = [...copies.values()].sort(
     (left, right) => area(right[0]!) - area(left[0]!) || left[0]!.id.localeCompare(right[0]!.id),
   );
-  const references = new References();
   const groups: DuplicateMatches[] = [];
   const radius = { strict: 6, balanced: 10, broad: 14 }[options.sensitivity];
+  const references = new FingerprintIndex<DuplicateMatches>(radius);
   for (const files of variants) {
     const file = files[0]!;
     const matches =
       file.phash && options.mode !== 'exact'
         ? references
-            .find(file.phash, radius)
+            .find(file.phash)
             .filter((group) => {
               const reference = group.files[0]!;
               return (
@@ -141,7 +92,7 @@ export function buildDuplicateGroups(rows: DuplicateCandidate[], options: Duplic
     } else {
       const group: DuplicateMatches = { id: file.sha256, kind: 'exact', files: [...files] };
       groups.push(group);
-      if (file.phash) references.add(group);
+      if (file.phash) references.add(file.phash,group);
     }
   }
   return groups.filter(

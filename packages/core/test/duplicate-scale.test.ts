@@ -10,7 +10,7 @@ it('groups a 20,000-file catalog without comparing every pair',()=>{
     rows.push(file,{...file,id:`${index}-b`});
   }
   const started=performance.now();
-  const groups=buildDuplicateGroups(rows,{mode:'all',sensitivity:'strict',ignored:[]});
+  const groups=buildDuplicateGroups(rows,{mode:'all',sensitivity:'strict',includeIgnored:false,ignored:[]});
   const elapsed=performance.now()-started;
   console.info(`20,000 files grouped in ${Math.round(elapsed)} ms`);
   expect(groups).toHaveLength(10000);
