@@ -41,6 +41,7 @@ const READ_METHODS = new Set([
   'findCompleteFileByUrl',
   'knownUrls',
   'locationsForUrls',
+  'completeOriginalNames',
   'downloadProgress',
   'listSummaries',
   'hasActiveProfile',

@@ -45,12 +45,28 @@ export function createFileRepository(database: BetterSQLite3Database): FileRepos
     get: (id) => getFile(database, id),
     setPlacement: (id, placement) => setPlacement(database, id, placement),
     list: (query) => listFiles(database, query),
+    completeOriginalNames: (assetId) => completeOriginalNames(database, assetId),
     purge: (id, purgedAt) => purge(database, id, purgedAt),
     listPurgedIds: () => listPurgedIds(database),
     forgetPurge: (id) => forgetPurge(database, id),
     countTrashed: () => countTrashed(database),
     listTrashedIds: () => listTrashedIds(database),
   };
+}
+
+/**
+ * The import convenience check needs names only, not the file browser's tags, captions, counts or sorting.
+ * @param database workspace connection
+ * @param assetId captured target
+ * @returns current complete, non-trashed original names
+ */
+async function completeOriginalNames(database: BetterSQLite3Database, assetId: string): Promise<string[]> {
+  return database
+    .select({ name: file.originalName })
+    .from(file)
+    .where(and(eq(file.assetId, assetId), eq(file.status, 'complete'), live()))
+    .all()
+    .map((row) => row.name);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { CheckCircle2, CircleAlert, Download, FileImage, Files, LoaderCircle, Settings2, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SiteCrawlTask } from '@assetforge/contracts';
 import { shortUrl } from '../format';
 import { SITE_EDIT_PROFILE_LABEL, SITE_IMPORT_SELECTED_LABEL, SITE_SKIP_NAMES_LABEL } from '../labels';
@@ -33,6 +33,8 @@ interface Props {
   onLogIn(): void;
   onRetry(): void;
   onOpenJobs?(): void;
+  filesLoading?: boolean;
+  onRequestReview?(): void;
 }
 
 /** @param task import state @returns outcome copy that never describes skipped URLs as downloads */
@@ -192,7 +194,10 @@ export function ExtractionDetail(props: Props) {
     setShowFiles(!imported);
   }, [imported]);
   const rows = task.candidates.slice(page * pageSize, (page + 1) * pageSize);
-  const knownCount = task.candidates.filter((candidate) => candidate.existingFile != null).length;
+  const knownCount = useMemo(
+    () => task.candidates.filter((candidate) => candidate.existingFile != null).length,
+    [task.candidates],
+  );
   const retryable = ['failed', 'cancelled', 'waiting'].includes(task.status);
   return (
     <section aria-label="Extraction details" className="flex h-full min-h-0 min-w-0 flex-col gap-5">
@@ -245,7 +250,10 @@ export function ExtractionDetail(props: Props) {
           task={task}
           busy={busy}
           onClear={props.onClear}
-          onReview={() => setShowFiles(true)}
+          onReview={() => {
+            props.onRequestReview?.();
+            setShowFiles(true);
+          }}
           onOpenJobs={props.onOpenJobs}
         />
       ) : (
@@ -368,12 +376,14 @@ export function ExtractionDetail(props: Props) {
               <LoaderCircle
                 size={28}
                 aria-hidden
-                className={task.status === 'running' ? 'animate-spin text-accent' : ''}
+                className={task.status === 'running' || props.filesLoading ? 'animate-spin text-accent' : ''}
               />
               <p className="text-sm">
-                {['running', 'queued', 'waiting'].includes(task.status)
-                  ? 'Collecting file links'
-                  : 'No files to review'}
+                {props.filesLoading
+                  ? 'Loading files'
+                  : ['running', 'queued', 'waiting'].includes(task.status)
+                    ? 'Collecting file links'
+                    : 'No files to review'}
               </p>
               <p className="text-xs" role="status">
                 {task.progress.pages} pages, {task.progress.files} files

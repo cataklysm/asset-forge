@@ -45,7 +45,7 @@ export function ExtractionsScreen({ onOpenJobs }: { onOpenJobs?(): void } = {}) 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const summary = tasks.items.find((task) => task.crawlId === selectedId);
-  const selected = useCrawlTask(selectedId, summary === undefined ? undefined : JSON.stringify(summary), revision);
+  const selected = useCrawlTask(selectedId, summary, revision, true);
   const [configuration, setConfiguration] = useState<{ profileId?: string } | null>(null);
   const [busy, setBusy] = useState<SiteImportBusy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -233,6 +233,8 @@ export function ExtractionsScreen({ onOpenJobs }: { onOpenJobs?(): void } = {}) 
               task={task}
               busy={busy !== null}
               actionsInMenu
+              filesLoading={selected.loading}
+              onRequestReview={selected.requestReview}
               onSelectionChange={captureSelection}
               onImport={(choices) => void importTask(task.crawlId, choices)}
               onCancel={() => void cancel(task.crawlId)}

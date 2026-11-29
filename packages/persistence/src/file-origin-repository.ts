@@ -1,11 +1,15 @@
 import { MAX_FILE_ORIGINS, type FileOriginLocation } from '@assetforge/contracts';
 import { NotFoundError, type FileOriginRepository } from '@assetforge/core';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { asset, file, fileOrigin } from './schema.js';
 
 /** Bound parameters per `IN` list, well below SQLite's limit. */
 const CHUNK = 500;
+
+// Status is a filter after the URL lookup, not a selective starting point. Without unary + SQLite can choose
+// file_status_idx and probe every complete file for every requested URL in a large IN list.
+const completeOriginFile = sql`+${file.status} = 'complete'`;
 
 /**
  * The file origin repository over the workspace database.
@@ -66,7 +70,7 @@ async function findCompleteFileByUrl(database: BetterSQLite3Database, url: strin
     .select({ id: file.id })
     .from(fileOrigin)
     .innerJoin(file, eq(file.id, fileOrigin.fileId))
-    .where(and(eq(fileOrigin.url, url), eq(file.status, 'complete')))
+    .where(and(eq(fileOrigin.url, url), completeOriginFile))
     .orderBy(asc(file.importedAt), asc(file.id))
     .limit(1)
     .get();
@@ -88,7 +92,7 @@ async function knownUrls(database: BetterSQLite3Database, urls: readonly string[
       .selectDistinct({ url: fileOrigin.url })
       .from(fileOrigin)
       .innerJoin(file, eq(file.id, fileOrigin.fileId))
-      .where(and(inArray(fileOrigin.url, distinct.slice(i, i + CHUNK)), eq(file.status, 'complete')))
+      .where(and(inArray(fileOrigin.url, distinct.slice(i, i + CHUNK)), completeOriginFile))
       .all();
     for (const row of rows) known.add(row.url);
   }
@@ -119,7 +123,7 @@ async function locationsForUrls(
       .from(fileOrigin)
       .innerJoin(file, eq(file.id, fileOrigin.fileId))
       .leftJoin(asset, eq(asset.id, file.assetId))
-      .where(and(inArray(fileOrigin.url, distinct.slice(offset, offset + CHUNK)), eq(file.status, 'complete')))
+      .where(and(inArray(fileOrigin.url, distinct.slice(offset, offset + CHUNK)), completeOriginFile))
       .orderBy(asc(file.importedAt), asc(file.id))
       .all();
     for (const row of rows)

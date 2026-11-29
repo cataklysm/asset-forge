@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { SiteCrawlTask } from '@assetforge/contracts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SiteCrawlTask, SiteImportCandidate } from '@assetforge/contracts';
 import { formatDateTime, shortUrl } from '../format';
 import {
   CRAWL_CANCEL_LABEL,
@@ -76,6 +76,27 @@ export function siteImportSelection(
   };
 }
 
+/**
+ * Computes choices only when the candidate array or selection changes, independently of polled header counters.
+ * @param candidates current file metadata
+ * @param selected explicit choices
+ * @param skipExistingNames optional target filename rule
+ * @returns the import request fields
+ */
+function reviewSelection(
+  candidates: SiteImportCandidate[],
+  selected: Set<string>,
+  skipExistingNames: boolean,
+): SiteImportSelection {
+  return {
+    selectedUrls: [...selected],
+    skipExistingNames,
+    includeExistingUrls: candidates
+      .filter((candidate) => candidate.alreadyPresent && selected.has(candidate.url))
+      .map((candidate) => candidate.url),
+  };
+}
+
 /** Review controls and actions for one captured extraction. */
 interface Props {
   task: SiteCrawlTask;
@@ -92,6 +113,8 @@ interface Props {
   actionsInMenu?: boolean;
   onSelectionChange?(selection: SiteImportSelection): void;
   onOpenJobs?(): void;
+  filesLoading?: boolean;
+  onRequestReview?(): void;
 }
 
 /**
@@ -115,19 +138,29 @@ export function SiteCrawlReview({
   actionsInMenu = false,
   onSelectionChange,
   onOpenJobs,
+  filesLoading = false,
+  onRequestReview,
 }: Props) {
   const [skipExistingNames, setSkipExistingNames] = useState(task.target !== null);
   const [selected, setSelected] = useState(() => eligibleUrls(task, task.target !== null));
   const [page, setPage] = useState(0);
-  const selectionKey = JSON.stringify([
-    task.crawlId,
-    skipExistingNames,
-    task.candidates.map((candidate) => [candidate.url, candidate.alreadyPresent, candidate.existingFile?.fileId]),
-  ]);
+  const selectionKey = useMemo(
+    () =>
+      JSON.stringify([
+        task.crawlId,
+        skipExistingNames,
+        task.candidates.map((candidate) => [candidate.url, candidate.alreadyPresent, candidate.existingFile?.fileId]),
+      ]),
+    [task.crawlId, task.candidates, skipExistingNames],
+  );
+  const choices = useMemo(
+    () => reviewSelection(task.candidates, selected, skipExistingNames),
+    [task.candidates, selected, skipExistingNames],
+  );
   const selectionRevision = useRef(selectionKey);
   useEffect(() => {
-    onSelectionChange?.(siteImportSelection(task, selected, skipExistingNames));
-  }, [task, selected, skipExistingNames, onSelectionChange]);
+    onSelectionChange?.(choices);
+  }, [choices, onSelectionChange]);
   useEffect(() => {
     if (selectionRevision.current === selectionKey) return;
     selectionRevision.current = selectionKey;
@@ -159,12 +192,14 @@ export function SiteCrawlReview({
         page={page}
         pageSize={CANDIDATE_PAGE_SIZE}
         reviewable={reviewable}
+        filesLoading={filesLoading}
+        onRequestReview={onRequestReview}
         onToggle={toggle}
         onSkipNames={setSkipExistingNames}
         onPage={setPage}
         onSelectAll={() => setSelected(eligibleUrls(task, skipExistingNames))}
         onClearSelection={() => setSelected(new Set())}
-        onImport={() => onImport(siteImportSelection(task, selected, skipExistingNames))}
+        onImport={() => onImport(choices)}
         onEditProfile={onEditProfile}
         onClear={onRemove}
         onLogIn={onLogIn}
@@ -351,7 +386,7 @@ export function SiteCrawlReview({
               type="button"
               className={BUTTON}
               disabled={busy || !reviewable || selected.size === 0}
-              onClick={() => onImport(siteImportSelection(task, selected, skipExistingNames))}
+              onClick={() => onImport(choices)}
             >
               {SITE_IMPORT_SELECTED_LABEL}
             </button>

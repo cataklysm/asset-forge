@@ -20,10 +20,14 @@ function fixture(rows: Array<Partial<FileRecord>>) {
     total: records.length,
   }));
   const locationsForUrls = vi.fn(async (_urls: readonly string[]) => new Map());
-  const completeOriginalNames = vi.fn(async (assetId: string) => records
-    .filter((file) => file.assetId === assetId && file.status === 'complete' && file.deletedAt === null)
-    .map((file) => file.originalName));
-  const session = { database: { files: { list, completeOriginalNames }, fileOrigins: { locationsForUrls } } } as unknown as WorkspaceSession;
+  const completeOriginalNames = vi.fn(async (assetId: string) =>
+    records
+      .filter((file) => file.assetId === assetId && file.status === 'complete' && file.deletedAt === null)
+      .map((file) => file.originalName),
+  );
+  const session = {
+    database: { files: { list, completeOriginalNames }, fileOrigins: { locationsForUrls } },
+  } as unknown as WorkspaceSession;
   return { session, list, locationsForUrls, completeOriginalNames };
 }
 
@@ -36,13 +40,13 @@ describe('asset-scoped site filename filtering', () => {
     expect(list).not.toHaveBeenCalled();
   });
   it('matches the original full name, decoding URLs and ignoring query tokens', async () => {
-    const { session, list } = fixture([{ originalName: 'Photo One.JPG' }]);
+    const { session, completeOriginalNames } = fixture([{ originalName: 'Photo One.JPG' }]);
     const url = 'https://cdn.example/Photo%20One.jpg?token=123';
     const answer = await core.buildSiteCandidates(session, [url], TARGET, SOURCE);
     expect(answer).toEqual([
       { url, sourcePageUrl: SOURCE, expectedName: 'Photo One.jpg', alreadyPresent: true, existingFile: null },
     ]);
-    expect(list).toHaveBeenCalledWith(expect.objectContaining({ scope: { kind: 'asset', assetId: TARGET.assetId } }));
+    expect(completeOriginalNames).toHaveBeenCalledExactlyOnceWith(TARGET.assetId);
   });
 
   it('does not match pending, trashed, failed or other-asset files', async () => {
@@ -58,14 +62,14 @@ describe('asset-scoped site filename filtering', () => {
     );
   });
 
-  it('reads beyond the first backend page without UI filters', async () => {
-    const { session, list } = fixture(Array.from({ length: 1001 }, (_, i) => ({ originalName: `photo-${i}.jpg` })));
+  it('checks names beyond the first browser page without hydrating file records', async () => {
+    const { session, list, completeOriginalNames } = fixture(
+      Array.from({ length: 1001 }, (_, i) => ({ originalName: `photo-${i}.jpg` })),
+    );
     const [candidate] = await core.buildSiteCandidates(session, ['https://cdn.example/photo-1000.jpg'], TARGET, SOURCE);
     expect(candidate?.alreadyPresent).toBe(true);
-    expect(list.mock.calls.length).toBeGreaterThan(1);
-    expect(list.mock.calls.every(([query]) => !('query' in query) && !('role' in query) && !('kind' in query))).toBe(
-      true,
-    );
+    expect(completeOriginalNames).toHaveBeenCalledExactlyOnceWith(TARGET.assetId);
+    expect(list).not.toHaveBeenCalled();
   });
 
   it('leaves download endpoints and ambiguous path segments unknown', async () => {

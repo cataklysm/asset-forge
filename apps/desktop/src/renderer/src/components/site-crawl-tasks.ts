@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SiteCrawlTask, SiteCrawlTaskSummary } from '@assetforge/contracts';
 import { call, messageOf } from '../api';
 import { startPolling } from '../poller';
@@ -73,29 +73,78 @@ export function useCrawlTasks(): CrawlTaskList {
  * Reads a selected task only when its persisted revision changes or the owner refreshes it.
  *
  * @param crawlId the selected task
- * @param revision its summary's persisted update timestamp
+ * @param summary lightweight current state; download counters do not invalidate review contents
  * @param refreshToken an explicit refresh counter
+ * @param deferImportedReview wait for an explicit file-review request when showing import outcomes
  * @returns its full review data and any read failure
  */
-export function useCrawlTask(crawlId: string | null, revision: string | undefined, refreshToken: number) {
+export function useCrawlTask(
+  crawlId: string | null,
+  summary: SiteCrawlTaskSummary | undefined,
+  refreshToken: number,
+  deferImportedReview = false,
+) {
   const [task, setTask] = useState<SiteCrawlTask | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [requestedReview, setRequestedReview] = useState<string | null>(null);
+  const deferred = deferImportedReview && isImported(summary?.status) && requestedReview !== crawlId;
+  const revision = reviewRevision(summary);
+  useEffect(() => {
+    setRequestedReview(null);
+  }, [crawlId]);
   useEffect(() => {
     let current = true;
     setError(null);
-    if (crawlId !== null) {
+    setLoading(crawlId !== null && !deferred);
+    if (crawlId !== null && !deferred) {
       call('sites:getCrawl', { crawlId }).then(
         (answer) => {
-          if (current) setTask(answer);
+          if (current) {
+            setTask(answer);
+            setLoading(false);
+          }
         },
         (caught: unknown) => {
-          if (current) setError(messageOf(caught));
+          if (current) {
+            setError(messageOf(caught));
+            setLoading(false);
+          }
         },
       );
     }
     return () => {
       current = false;
     };
-  }, [crawlId, revision, refreshToken]);
-  return { task: task?.crawlId === crawlId ? task : null, error };
+  }, [crawlId, revision, refreshToken, deferred]);
+  const presented = useMemo(() => {
+    const loaded = task?.crawlId === crawlId ? task : null;
+    if (summary === undefined) return loaded;
+    if (loaded !== null && loaded.updatedAt > summary.updatedAt) return loaded;
+    return { ...(loaded ?? { result: null, candidates: [] }), ...summary };
+  }, [task, crawlId, summary]);
+  const requestReview = useCallback(() => {
+    setRequestedReview(crawlId);
+    setLoading(true);
+  }, [crawlId]);
+  return { task: presented, error, loading, requestReview };
+}
+
+/** @param status task phase @returns whether only import status is needed until files are explicitly reviewed */
+function isImported(status: SiteCrawlTaskSummary['status'] | undefined): boolean {
+  return status !== undefined && ['imported', 'completed', 'import_failed', 'already_imported'].includes(status);
+}
+
+/**
+ * Completed discovery contents stay unchanged while their downloads move through the queue.
+ * @param summary polled header
+ * @returns a small content revision independent of download progress and outcome transitions
+ */
+function reviewRevision(summary: SiteCrawlTaskSummary | undefined): string | undefined {
+  if (summary === undefined) return undefined;
+  return JSON.stringify([
+    summary.updatedAt,
+    isImported(summary.status) ? 'imported' : summary.status,
+    summary.progress,
+  ]);
 }

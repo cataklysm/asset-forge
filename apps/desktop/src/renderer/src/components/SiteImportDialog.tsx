@@ -88,18 +88,7 @@ export function SiteImportWorkspace({
   const acting = useRef(false);
   const disposed = useRef(false);
   const selectedSummary = tasks.items.find((task) => task.crawlId === selectedCrawlId);
-  const selectedRevision =
-    selectedSummary === undefined
-      ? undefined
-      : JSON.stringify([
-          selectedSummary.updatedAt,
-          selectedSummary.status,
-          selectedSummary.errorCode,
-          selectedSummary.errorMessage,
-          selectedSummary.progress,
-          selectedSummary.downloads,
-        ]);
-  const selected = useCrawlTask(selectedCrawlId, selectedRevision, refreshToken);
+  const selected = useCrawlTask(selectedCrawlId, selectedSummary, refreshToken);
 
   useEffect(() => {
     if (!profileFocusRequested || busy !== null) return;
@@ -357,6 +346,7 @@ export function SiteImportWorkspace({
                 <SiteCrawlReview
                   key={selected.task.crawlId}
                   task={selected.task}
+                  filesLoading={selected.loading}
                   busy={locked}
                   onImport={(selection) => void importSelected(selection)}
                   onCancel={() => void cancel()}

@@ -510,6 +510,11 @@ class InMemoryTags implements TagRepository {
 class ProposalRows extends Map<string, Proposal> {}
 
 class InMemoryFiles implements FileRepository {
+  async completeOriginalNames(assetId: string): Promise<string[]> {
+    return [...this.records.values()]
+      .filter((file) => file.assetId === assetId && file.status === 'complete' && file.deletedAt === null)
+      .map((file) => file.originalName);
+  }
   /** Stored without tags; every method that returns a record attaches the current file tags and `hasProposal`. */
   readonly records = new Map<string, FileRecord>();
   /** Purge tombstones: ids of trashed files whose row is gone and whose binary may still be in the trash. */

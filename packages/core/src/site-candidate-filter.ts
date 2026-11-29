@@ -2,8 +2,6 @@ import type { FileTarget, SiteImportCandidate } from '@assetforge/contracts';
 import { normalizeDownloadUrl } from './download-url.js';
 import type { WorkspaceSession } from './session.js';
 
-/** Backend batch size, independent of the visible file browser's filters and page. */
-const FILE_PAGE_SIZE = 500;
 /** Endpoint suffixes do not identify the file a download response will name. */
 const ENDPOINT_SUFFIX = /\.(?:php\d*|phtml|asp|aspx|ashx|jsp|cgi|do|action|html?)$/i;
 
@@ -59,19 +57,8 @@ export async function buildSiteCandidates(
   });
   const locations = await session.database.fileOrigins.locationsForUrls(keys);
   if (target !== null) {
-    for (let offset = 0; ; offset += FILE_PAGE_SIZE) {
-      const page = await session.database.files.list({
-        scope: { kind: 'asset', assetId: target.assetId },
-        limit: FILE_PAGE_SIZE,
-        offset,
-      });
-      for (const file of page.items) {
-        if (file.assetId === target.assetId && file.status === 'complete' && file.deletedAt === null) {
-          existing.add(filenameKey(file.originalName));
-        }
-      }
-      if (page.items.length === 0 || offset + page.items.length >= page.total) break;
-    }
+    for (const name of await session.database.files.completeOriginalNames(target.assetId))
+      existing.add(filenameKey(name));
   }
   return urls.map((url, index) => {
     const expectedName = obviousName(url);

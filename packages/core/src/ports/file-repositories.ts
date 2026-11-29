@@ -116,6 +116,12 @@ export interface FileRepository {
    */
   list(filter: FileQuery): Promise<FileList>;
   /**
+   * Only the original names of complete, non-trashed files in one asset, without tags or other file metadata.
+   * @param assetId captured import target
+   * @returns original names for exact filename comparison
+   */
+  completeOriginalNames(assetId: string): Promise<string[]>;
+  /**
    * One transaction: deletes the file row and every row that references it, only for a row that is
    * in the trash or has status `failed`. Rejects with InvalidOperationError and deletes nothing while the file has
    * an open `file_move` row or a running `image.generate` job (`RUNNING_GENERATION_MESSAGE`). For a
