@@ -103,6 +103,7 @@ export const FileScopeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('asset'), assetId: IdSchema }),
   z.object({ kind: z.literal('trash') }),
   z.object({ kind: z.literal('trashedAsset'), assetId: IdSchema }),
+  z.object({ kind: z.literal('trainingSet'), setId: IdSchema }),
 ]);
 /** Which files a list covers. */
 export type FileScope = z.infer<typeof FileScopeSchema>;

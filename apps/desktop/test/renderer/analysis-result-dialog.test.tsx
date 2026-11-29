@@ -114,6 +114,7 @@ function jobOf(file: FileRecord, p: Partial<JobView> = {}): JobView {
     url: null,
     host: null,
     result: null,
+    trainingSetExport: null,
     ...p,
   };
 }

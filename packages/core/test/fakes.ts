@@ -95,6 +95,7 @@ import type {
 import type { ArchiveReader, OpenArchive, SourceFiles } from '../src/ports/source-files.js';
 import type { Storage } from '../src/ports/storage.js';
 import type { TagRepository } from '../src/ports/tag-repository.js';
+import type { TrainingSetRepository } from '../src/ports/training-set-repository.js';
 import type { ModelImageSource, VisionProvider } from '../src/ports/vision-provider.js';
 import type {
   AssetWorkflowRepository,
@@ -2073,6 +2074,12 @@ export class InMemoryDatabase implements WorkspaceDatabase {
   readonly captions = new InMemoryCaptions();
   readonly captionTargets = new InMemoryCaptionTargets();
   readonly prompts = new InMemoryPromptRepository(this.tags);
+  // The training set use cases bring their own fake repository in their tests.
+  readonly trainingSets: TrainingSetRepository = new Proxy({} as TrainingSetRepository, {
+    get: () => () => {
+      throw new Error('not implemented');
+    },
+  });
   readonly generations = new InMemoryGenerationRepository(
     this.jobs,
     (fileId) => {

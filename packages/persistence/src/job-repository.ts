@@ -101,6 +101,8 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     activeForFile: (fileId) => activeForFile(database, fileId),
     enqueue: (input) => enqueue(database, input),
     get: (id) => getJob(database, id),
+    // Stub: the persistence lane of the training set export writes the result column.
+    setExportResult: () => Promise.reject(new Error('not implemented')),
     listByStatus: (status) => listByStatus(database, status),
     claimNext: (input) => claimNext(database, input),
     nextRunAfter: (types, excludeLanes) => nextRunAfter(database, types, excludeLanes),

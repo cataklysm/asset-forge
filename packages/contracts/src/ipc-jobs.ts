@@ -67,6 +67,11 @@ export const jobChannels = {
     }),
     response: z.object({ moved: CountSchema }),
   },
+  /** Opens the folder a succeeded training set export wrote; the main process reads the path from the job. */
+  'jobs:showExportFolder': {
+    request: z.object({ jobId: IdSchema }),
+    response: z.object({}),
+  },
   /** Deletes every succeeded, failed and cancelled job. */
   'jobs:clearFinished': {
     request: EmptyRequestSchema,

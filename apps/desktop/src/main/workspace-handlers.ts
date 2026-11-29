@@ -18,6 +18,7 @@ import { createAssetTrashHandlers } from './asset-trash-handlers.js';
 import { createProjectTrashHandlers } from './project-trash-handlers.js';
 import { createFileHandlers } from './file-handlers.js';
 import { createGenerationHandlers } from './generation-handlers.js';
+import { createTrainingSetHandlers } from './training-set-handlers.js';
 import type { Dialogs, HostActions } from './host-actions.js';
 import type { IpcHandlers, IpcRequest, IpcResponse } from './ipc.js';
 import { createJobHandlers } from './job-handlers.js';
@@ -112,6 +113,7 @@ export function createWorkspaceHandlers(
     ...createPromptHandlers(manager),
     ...createAssetTrashHandlers(manager, jobs),
     ...createProjectTrashHandlers(manager),
+    ...createTrainingSetHandlers(),
     'dialog:pickDirectory': () => dialogs.pickDirectory(),
     'dialog:pickFiles': () => dialogs.pickFiles(),
     // App-level provider entries and analysis prompts: not behind the workspace guard.

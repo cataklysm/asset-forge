@@ -642,3 +642,19 @@ export function installFakeApi(handlers: FakeHandlers): {
     },
   };
 }
+
+type TrainingSetChannel = Extract<IpcChannel, `trainingSets:${string}`>;
+
+/**
+ * Fake handlers of the training set channels: no sets, no memberships and no running export.
+ *
+ * @returns the handlers to install with `set`
+ */
+export function fakeTrainingSets(): { handlers: { [C in TrainingSetChannel]?: NonNullable<FakeHandlers[C]> } } {
+  const handlers: { [C in TrainingSetChannel]?: NonNullable<FakeHandlers[C]> } = {
+    'trainingSets:list': () => ({ items: [], total: 0 }),
+    'trainingSets:forFile': () => [],
+    'trainingSets:exportProgress': () => null,
+  };
+  return { handlers };
+}

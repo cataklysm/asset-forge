@@ -69,6 +69,7 @@ function job(p: Partial<JobView> = {}): JobView {
     url: null,
     host: null,
     result: null,
+    trainingSetExport: null,
     ...p,
   };
 }

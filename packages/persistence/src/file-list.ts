@@ -58,6 +58,9 @@ function scopeMatches(scope: FileScope) {
         isNull(file.deletedAt),
         sql`${qualified(file, file.assetId)} in ${trashedAssetIds()}`,
       );
+    case 'trainingSet':
+      // Stub: the persistence lane of the training sets lists the members here.
+      throw new Error('not implemented');
   }
 }
 

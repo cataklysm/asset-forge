@@ -118,5 +118,7 @@ function toJobView(entry: JobListEntry): JobView {
     fileName: entry.fileName,
     generation: { providerName: entry.generationProviderName, model: entry.generationModel },
     result: resultOf(entry.job.result),
+    // Filled in with the export result column by the persistence lane of the training set export.
+    exportResult: null,
   });
 }

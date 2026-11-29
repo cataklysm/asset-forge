@@ -90,6 +90,7 @@ describe('getProposal', () => {
         url: null,
         host: null,
         result: null,
+        trainingSetExport: null,
       },
     });
   });

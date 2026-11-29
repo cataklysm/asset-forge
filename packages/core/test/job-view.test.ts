@@ -5,6 +5,8 @@ import {
   IMAGE_GENERATE_JOB,
   JobViewSchema,
   SITE_CRAWL_JOB,
+  TRAINING_SET_EXPORT_JOB,
+  TRAINING_SET_EXPORT_LANE,
 } from '@assetforge/contracts';
 import { describe, expect, it } from 'vitest';
 import { jobViewOf, type Job } from '../src/index.js';
@@ -37,7 +39,7 @@ const generation = { providerName: 'Venice', model: 'edit-model' };
 describe('jobViewOf', () => {
   it('keeps a gallery extraction host lane out of the provider fields and satisfies the IPC view contract', () => {
     const job = { ...jobOf(SITE_CRAWL_JOB, { v: 1, crawlId: 'crawl' }, 'example.com'), fileId: null };
-    const view = jobViewOf(job, { fileName: null, generation: null, result: null });
+    const view = jobViewOf(job, { fileName: null, generation: null, result: null, exportResult: null });
     expect(view).toMatchObject({
       type: SITE_CRAWL_JOB,
       providerId: null,
@@ -57,7 +59,7 @@ describe('jobViewOf', () => {
       { v: 1, url: 'https://cdn.example.com/a.png', target: null, skipDuplicates: true },
       'cdn',
     );
-    const view = jobViewOf(job, { fileName: 'a.png', generation, result: 'already_present' });
+    const view = jobViewOf(job, { fileName: 'a.png', generation, result: 'already_present', exportResult: null });
     expect(view).toMatchObject({
       providerId: null,
       providerName: null,
@@ -74,19 +76,26 @@ describe('jobViewOf', () => {
       fileName: null,
       generation,
       result: null,
+      exportResult: null,
     });
     expect(view).toMatchObject({ providerId: 'p1', providerName: 'Venice', model: 'edit-model', url: null });
     const gone = jobViewOf(jobOf(IMAGE_GENERATE_JOB, { v: 1, generationId: 'g' }, 'p1'), {
       fileName: null,
       generation: null,
       result: null,
+      exportResult: null,
     });
     expect(gone).toMatchObject({ providerName: null, model: null });
   });
 
   it('shows an analysis job with the provider name and model of its payload', () => {
     const payload = { version: 4, model: 'm', mode: 'apply', prompt: null, providerName: 'RunPod' };
-    const view = jobViewOf(jobOf(ANALYZE_FILE_JOB, payload, 'p2'), { fileName: 'x.png', generation, result: null });
+    const view = jobViewOf(jobOf(ANALYZE_FILE_JOB, payload, 'p2'), {
+      fileName: 'x.png',
+      generation,
+      result: null,
+      exportResult: null,
+    });
     expect(view).toEqual({
       id: 'j1',
       type: ANALYZE_FILE_JOB,
@@ -107,12 +116,13 @@ describe('jobViewOf', () => {
       url: null,
       host: null,
       result: null,
+      trainingSetExport: null,
     });
   });
 
   it('shows the mode of an analysis job and none for other jobs', () => {
     const propose = { version: 2, model: 'm', mode: 'propose' };
-    const details = { fileName: null, generation, result: null };
+    const details = { fileName: null, generation, result: null, exportResult: null };
     expect(jobViewOf(jobOf(ANALYZE_FILE_JOB, propose, 'p2'), details).mode).toBe('propose');
     expect(jobViewOf(jobOf(ANALYZE_FILE_JOB, { version: 1 }, null), details).mode).toBe('apply');
     expect(jobViewOf(jobOf(IMAGE_GENERATE_JOB, { v: 1, generationId: 'g' }, 'p1'), details).mode).toBeNull();
@@ -129,7 +139,7 @@ describe('jobViewOf', () => {
       prompt: { name: 'Caption', text: 'Describe this image.' },
       force: false,
     };
-    const details = { fileName: 'x.png', generation, result: 'already_captioned' as const };
+    const details = { fileName: 'x.png', generation, result: 'already_captioned' as const, exportResult: null };
     const job = {
       ...jobOf(CAPTION_FILE_JOB, payload, payload.providerId),
       fileId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
@@ -147,6 +157,61 @@ describe('jobViewOf', () => {
     expect(jobViewOf(jobOf(CAPTION_FILE_JOB, { v: 9 }, 'p2'), details)).toMatchObject({
       providerName: null,
       model: null,
+    });
+  });
+
+  describe('training set export', () => {
+    const directory = 'D:/secret/exports';
+    const payload = {
+      v: 1,
+      setId: '11111111-1111-4111-8111-111111111111',
+      setName: 'Set',
+      directory,
+      folderName: 'Set 2026-11-29 0905',
+      missingCaption: 'skip',
+      withoutCaption: 2,
+      members: [{ fileId: '22222222-2222-4222-8222-222222222222', number: 1 }],
+    };
+    const exportJob = { ...jobOf(TRAINING_SET_EXPORT_JOB, payload, TRAINING_SET_EXPORT_LANE), fileId: null };
+
+    it('shows the names and no counts before a result', () => {
+      const view = jobViewOf(exportJob, { fileName: null, generation: null, result: null, exportResult: null });
+      expect(view.trainingSetExport).toEqual({
+        setName: 'Set',
+        folderName: 'Set 2026-11-29 0905',
+        exported: null,
+        skippedUnavailable: null,
+        skippedNoCaption: null,
+      });
+      expect(view).toMatchObject({ providerId: null, fileId: null, providerName: null, model: null });
+      expect(JobViewSchema.safeParse(view).success).toBe(true);
+    });
+
+    it('carries the counts of a result and never the directory', () => {
+      const exportResult = {
+        exported: 3,
+        skippedUnavailable: 1,
+        skippedNoCaption: 2,
+        folderName: 'Set 2026-11-29 0905',
+      };
+      const view = jobViewOf(exportJob, { fileName: null, generation: null, result: null, exportResult });
+      expect(view.trainingSetExport).toMatchObject({ exported: 3, skippedUnavailable: 1, skippedNoCaption: 2 });
+      expect(JSON.stringify(view)).not.toContain('secret');
+    });
+
+    it('answers empty names for an unreadable payload and null for other jobs', () => {
+      const broken = { ...exportJob, payload: { v: 9 } };
+      const details = { fileName: null, generation: null, result: null, exportResult: null };
+      expect(jobViewOf(broken, details).trainingSetExport).toEqual({
+        setName: '',
+        folderName: '',
+        exported: null,
+        skippedUnavailable: null,
+        skippedNoCaption: null,
+      });
+      expect(
+        jobViewOf(jobOf(IMAGE_GENERATE_JOB, { v: 1, generationId: 'g' }, 'p1'), details).trainingSetExport,
+      ).toBeNull();
     });
   });
 });
