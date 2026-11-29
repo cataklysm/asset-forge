@@ -24,30 +24,30 @@ export function mergeDialogTitle(name: string): string {
  *
  * @param count the number of files of the source asset
  * @param targetName the name of the chosen target
- * @returns '3 files move to Oak tree'
+ * @returns '1 file moves to Oak tree', '3 files move to Oak tree'
  */
 export function mergeFilesLine(count: number, targetName: string): string {
-  return `${count} files move to ${targetName}`;
+  return `${fileCount(count)} ${count === 1 ? 'moves' : 'move'} to ${targetName}`;
 }
 
 /**
  * The partial result of a merge that stopped.
  *
  * @param failed the number of files that could not be moved
- * @returns '2 files could not be moved'
+ * @returns '1 file could not be moved', '2 files could not be moved'
  */
 export function mergeFailedLine(failed: number): string {
-  return `${failed} files could not be moved`;
+  return `${fileCount(failed)} could not be moved`;
 }
 
 /**
  * The partial result of a permanent delete of an asset.
  *
  * @param failed the number of files that could not be deleted
- * @returns '2 files could not be deleted'
+ * @returns '1 file could not be deleted', '2 files could not be deleted'
  */
 export function purgeAssetFailedLine(failed: number): string {
-  return `${failed} files could not be deleted`;
+  return `${fileCount(failed)} could not be deleted`;
 }
 
 /** The hint under the name of a new asset when a live asset has the same name. */

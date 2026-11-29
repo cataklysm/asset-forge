@@ -5,7 +5,10 @@ import {
   JOB_STATUS_LABELS,
   jobStatusLabel,
   label,
+  mergeFailedLine,
+  mergeFilesLine,
   promptVersionLabel,
+  purgeAssetFailedLine,
   relationLabel,
   tagMergeLine,
   tagUsageLine,
@@ -96,5 +99,16 @@ describe('promptVersionLabel', () => {
   it('is the number and the date as the lists format it', () => {
     const at = '2026-11-27T10:30:00.000Z';
     expect(promptVersionLabel(3, at)).toBe(`v3 · ${formatDateTime(at)}`);
+  });
+});
+
+describe('asset trash and merge lines', () => {
+  it('count one file in the singular and more in the plural', () => {
+    expect(mergeFilesLine(1, 'Pine')).toBe('1 file moves to Pine');
+    expect(mergeFilesLine(3, 'Pine')).toBe('3 files move to Pine');
+    expect(mergeFailedLine(1)).toBe('1 file could not be moved');
+    expect(mergeFailedLine(2)).toBe('2 files could not be moved');
+    expect(purgeAssetFailedLine(1)).toBe('1 file could not be deleted');
+    expect(purgeAssetFailedLine(2)).toBe('2 files could not be deleted');
   });
 });
