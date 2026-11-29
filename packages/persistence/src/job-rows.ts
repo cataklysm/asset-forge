@@ -4,8 +4,10 @@ import {
   JOB_ERROR_MESSAGES,
   JobErrorCodeSchema,
   JobResultSchema,
+  TrainingSetExportResultSchema,
   type JobErrorCode,
   type JobResult,
+  type TrainingSetExportResult,
 } from '@assetforge/contracts';
 import type { Job } from '@assetforge/core';
 import { and, eq, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
@@ -74,6 +76,23 @@ export const toJob = (row: JobRow): Job => ({
  * @returns the result; null for none or an unreadable one
  */
 export const resultOf = (value: string | null): JobResult | null => JobResultSchema.nullable().catch(null).parse(value);
+
+/**
+ * The stored result of a training set export: the JSON object `setExportResult` wrote. Any other value of the column
+ * (an enum value, text that is not JSON, a different object) reads as null.
+ *
+ * @param text the `result` column
+ * @returns the counts and the folder name; null for none or an unreadable result
+ */
+export function exportResultOf(text: string | null): TrainingSetExportResult | null {
+  if (text === null) return null;
+  try {
+    const parsed = TrainingSetExportResultSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The two error columns for a code: the code and its fixed message.
