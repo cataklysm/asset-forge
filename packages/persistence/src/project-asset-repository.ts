@@ -2,8 +2,10 @@ import type { AssetAssignment, ProjectAssignment, ProjectMemberList } from '@ass
 import type { AssignmentKey, ProjectAssetRepository } from '@assetforge/core';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { assetIdIsLive } from './asset-live.js';
 import { toAsset } from './asset-rows.js';
 import { automaticCovers } from './asset-summaries.js';
+import { qualified } from './qualified.js';
 import { asset, project, projectAsset } from './schema.js';
 
 /**
@@ -165,7 +167,11 @@ async function listByProject(
   projectId: string,
   { limit, offset }: Parameters<ProjectAssetRepository['listByProject']>[1],
 ): Promise<ProjectMemberList> {
-  const where = eq(projectAsset.projectId, projectId);
+  // A trashed member keeps its row but is not listed or counted.
+  const where = and(
+    eq(projectAsset.projectId, projectId),
+    assetIdIsLive(qualified(projectAsset, projectAsset.assetId)),
+  );
   // One read transaction, so the page and the total describe the same snapshot.
   return database.transaction(
     (transaction) => {

@@ -99,7 +99,7 @@ async function knownUrls(database: BetterSQLite3Database, urls: readonly string[
  * Reads existing URL placements in bounded batches, without loading complete file rows or issuing a query per URL.
  * @param database workspace connection
  * @param urls candidate addresses
- * @returns the oldest complete file's placement per known URL, including trash and Inbox
+ * @returns the oldest complete file's placement per known URL, including trash, trashed assets and Inbox
  */
 async function locationsForUrls(
   database: BetterSQLite3Database,
@@ -115,6 +115,7 @@ async function locationsForUrls(
         assetId: file.assetId,
         assetName: asset.name,
         deletedAt: file.deletedAt,
+        assetDeletedAt: asset.deletedAt,
       })
       .from(fileOrigin)
       .innerJoin(file, eq(file.id, fileOrigin.fileId))
@@ -122,16 +123,26 @@ async function locationsForUrls(
       .where(and(inArray(fileOrigin.url, distinct.slice(offset, offset + CHUNK)), eq(file.status, 'complete')))
       .orderBy(asc(file.importedAt), asc(file.id))
       .all();
-    for (const row of rows)
-      if (!result.has(row.url))
-        result.set(row.url, {
-          fileId: row.fileId,
-          assetId: row.assetId,
-          assetName: row.assetName,
-          trashed: row.deletedAt !== null,
-        });
+    for (const row of rows) if (!result.has(row.url)) result.set(row.url, toLocation(row));
   }
   return result;
+}
+
+/**
+ * The placement of a file row; a file of a trashed asset is reported like a file in the trash, without an asset.
+ *
+ * @param row the file's id, asset, asset name and the trash marks of the file and its asset
+ * @returns the placement
+ */
+function toLocation(row: {
+  fileId: string;
+  assetId: string | null;
+  assetName: string | null;
+  deletedAt: string | null;
+  assetDeletedAt: string | null;
+}): FileOriginLocation {
+  if (row.assetDeletedAt !== null) return { fileId: row.fileId, assetId: null, assetName: null, trashed: true };
+  return { fileId: row.fileId, assetId: row.assetId, assetName: row.assetName, trashed: row.deletedAt !== null };
 }
 
 /**

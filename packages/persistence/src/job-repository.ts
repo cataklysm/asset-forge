@@ -33,7 +33,6 @@ import {
 } from './job-rows.js';
 import { qualified } from './qualified.js';
 import { file, job } from './schema.js';
-import { notImplemented } from './not-implemented.js';
 
 /** A handle that can read and insert: the database or a transaction on it. */
 type JobWriter = Pick<BetterSQLite3Database, 'select' | 'insert'>;
@@ -115,7 +114,7 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     counts: () => counts(database),
     list: (filter) => listJobs(database, filter),
     waitingByLane: (types) => waitingByLane(database, types),
-    waitingDownloadsOfAsset: notImplemented,
+    waitingDownloadsOfAsset: (assetId) => waitingDownloadsOfAsset(database, assetId),
     latestPayloadOfLane: (types, lane) => latestPayloadOfLane(database, types, lane),
     countActiveInLane: (types, lane) => countActiveInLane(database, types, lane),
     rerouteWaiting: (input) => rerouteWaiting(database, input),
@@ -569,7 +568,30 @@ async function waitingByLane(
 }
 
 /**
- * The correlated subquery of `waitingByLane`: the payload of the newest job of these types (created_at, then id, as
+ * The `file.download` jobs in `queued` or `retry_wait` whose payload (v1 or v2) targets the asset, oldest first.
+ *
+ * @param database the workspace database
+ * @param assetId the asset
+ * @returns the jobs
+ */
+async function waitingDownloadsOfAsset(database: BetterSQLite3Database, assetId: string): Promise<Job[]> {
+  return database
+    .select()
+    .from(job)
+    .where(
+      and(
+        eq(job.type, FILE_DOWNLOAD_JOB),
+        inArray(job.status, ['queued', 'retry_wait']),
+        sql`json_extract(${qualified(job, job.payload)}, '$.target.assetId') = ${assetId}`,
+      ),
+    )
+    .orderBy(asc(job.createdAt), asc(job.id))
+    .all()
+    .map(toJob);
+}
+
+/**
+ * The correlated subquery of `waitingByLane`:the payload of the newest job of these types (created_at, then id, as
  * `latestPayloadOfLane`) in the outer row's lane. `is` makes a null lane match the jobs without one.
  *
  * @param types the job types
