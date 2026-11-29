@@ -92,6 +92,7 @@ export async function createHarness(
     env?: NodeJS.ProcessEnv;
     codec?: FakeCodec;
     images?: ModelImageSource;
+    fingerprints?: import('@assetforge/core').ImageFingerprintSource;
     imageProbe?: ImageProbe;
     generationImages?: GenerationImageSource;
     /** The renditions the training set export cannot stream; none without it. */
@@ -129,6 +130,7 @@ export async function createHarness(
     migrationsFolder: MIGRATIONS_FOLDER,
     imageProbe: o.imageProbe ?? pngProbe,
     queueWorkerUrl: new URL('../.test-build/queue-worker.mjs', import.meta.url),
+    duplicateWorkerUrl: new URL('../.test-build/duplicate-search-worker.mjs', import.meta.url),
   });
   const services = createAnalysisServices({
     manager,
@@ -136,6 +138,7 @@ export async function createHarness(
     secrets: o.codec ?? new FakeCodec(),
     env: o.env ?? {},
     images: o.images ?? { jpeg: (path) => readFile(path) },
+    ...(o.fingerprints ? { fingerprints: o.fingerprints } : {}),
     // No preview service: every test image is a small PNG, which is sent as it is.
     generationImages: o.generationImages ?? createGenerationImageSource({ get: async () => null }),
     trainingImages: o.trainingImages ?? { fullRendition: async () => null },

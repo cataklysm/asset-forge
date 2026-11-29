@@ -47,6 +47,10 @@ const READ_METHODS = new Set([
   'hasActiveProfile',
   'memberStates',
   'setsOfFile',
+  'stats',
+  'pending',
+  'search',
+  'group',
 ]);
 
 /**

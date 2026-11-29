@@ -1,5 +1,6 @@
 export type {
   ImageSize,
+  ImageFingerprint,
   PreviewJob,
   PreviewResult,
   WorkerJob,

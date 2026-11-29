@@ -85,6 +85,9 @@ function fakePool() {
       await utimes(job.targetPath, seconds, seconds);
       return 'ok';
     },
+    async fingerprint() {
+      return null;
+    },
     async jpeg() {
       return null;
     },
@@ -335,6 +338,7 @@ describe('preview cache', () => {
       },
       measure: (path) => real.measure(path),
       jpeg: (path) => real.jpeg(path),
+      fingerprint: (path) => real.fingerprint(path),
       prioritize: (targetPath) => real.prioritize(targetPath),
       close: () => real.close(),
     };

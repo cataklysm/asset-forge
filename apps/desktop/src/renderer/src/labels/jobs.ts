@@ -76,6 +76,7 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   'vision.analyze_file': 'Analysis',
   'image.generate': 'Generation',
   'file.download': 'Download',
+  'image.fingerprint': 'Index image signatures',
   'vision.caption_file': 'Describe image',
   'training_set.export': EXPORT_TRAINING_SET_TITLE,
 };

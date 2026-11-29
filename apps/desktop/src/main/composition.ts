@@ -44,6 +44,8 @@ export interface CompositionOptions {
   backupWorkerUrl?: URL;
   /** Built queue insertion worker; keeps large job submissions off the main event loop. */
   queueWorkerUrl?: URL;
+  /** Built read-only duplicate matching worker. */
+  duplicateWorkerUrl?: URL;
   /** The registry of workspaces; one at `<userData>/settings.json` by default. The host shares it with the handlers. */
   registry?: JsonWorkspaceRegistry;
   /**
@@ -84,6 +86,7 @@ export function createWorkspaceHost(options: CompositionOptions): WorkspaceHost 
       openWorkspaceDatabase(databaseFilePath(userDataPath, workspaceId), migrationsFolder, {
         check,
         queueWorkerUrl: options.queueWorkerUrl,
+        duplicateWorkerUrl: options.duplicateWorkerUrl,
       }),
     deleteDatabase: (workspaceId) => deleteDatabaseDirectory(userDataPath, workspaceId),
     databaseExists: async (workspaceId) => isFile(databaseFilePath(userDataPath, workspaceId)),

@@ -924,6 +924,7 @@ it('Extractions follows Jobs in the workspace navigation', () => {
     'Prompts',
     'Training sets',
     'Inbox',
+    'Duplicates',
     'Trash',
     'Jobs',
     'Extractions',

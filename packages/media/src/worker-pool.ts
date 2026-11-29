@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import type {
+  ImageFingerprint,
   ImageSize,
   PreviewJob,
   PreviewResult,
@@ -53,6 +54,8 @@ export interface WorkerPool {
    *   a dropped JPEG
    */
   jpeg(sourcePath: string, signal?: AbortSignal): Promise<Uint8Array | null>;
+  /** Computes a normalized perceptual signature off the main thread; null means unavailable. */
+  fingerprint(sourcePath: string, signal?: AbortSignal): Promise<ImageFingerprint | null>;
   /**
    * Moves a render that is still waiting for a worker to the newest place of the queue, so a tile asked for again is
    * served next; a render already running or not queued is left alone.
@@ -79,7 +82,7 @@ export const WORKER_START_BACKOFF_MS = 2_000;
 export const WORKER_START_BACKOFF_MAX_MS = 60_000;
 
 /** What a task resolves to: the answer of its kind or its failure value. */
-type TaskResult = PreviewResult | ImageSize | Uint8Array | null;
+type TaskResult = WorkerResponse['result'];
 
 /** One job waiting for or running in a worker. */
 interface Task {
@@ -169,6 +172,18 @@ function isSize(value: unknown): value is ImageSize {
 function validResult(task: Task, result: unknown): TaskResult {
   if (task.work.kind === 'render') return result === 'ok' ? 'ok' : 'none';
   if (task.work.kind === 'jpeg') return result instanceof Uint8Array && result.byteLength > 0 ? result : null;
+  if (task.work.kind === 'fingerprint') {
+    const value = result as Partial<ImageFingerprint> | null;
+    return value?.version === 1 &&
+      /^[a-f0-9]{16}$/.test(value.phash ?? '') &&
+      /^[a-f0-9]{16}$/.test(value.dhash ?? '') &&
+      /^[a-f0-9]{128}$/.test(value.colorHistogram ?? '') &&
+      isSize(value) &&
+      value.width > 0 &&
+      value.height > 0
+      ? (value as ImageFingerprint)
+      : null;
+  }
   return isSize(result) ? { width: result.width, height: result.height } : null;
 }
 
@@ -196,6 +211,8 @@ export function createWorkerPool(options: WorkerPoolOptions): WorkerPool {
     run: (job) => pool.submit({ kind: 'render', job }, 'none') as Promise<PreviewResult>,
     measure: (sourcePath) => pool.submit({ kind: 'measure', sourcePath }, null) as Promise<ImageSize | null>,
     jpeg: (sourcePath, signal) => pool.submit({ kind: 'jpeg', sourcePath }, null, signal) as Promise<Uint8Array | null>,
+    fingerprint: (sourcePath, signal) =>
+      pool.submit({ kind: 'fingerprint', sourcePath }, null, signal) as Promise<ImageFingerprint | null>,
     prioritize: (targetPath) => pool.prioritize(targetPath),
     close: () => pool.close(),
   };

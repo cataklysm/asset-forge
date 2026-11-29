@@ -6,6 +6,14 @@ export interface ImageSize {
   height: number;
 }
 
+/** A versioned visual signature of one oriented static image, independent of its encoded format. */
+export interface ImageFingerprint extends ImageSize {
+  version: 1;
+  phash: string;
+  dhash: string;
+  colorHistogram: string;
+}
+
 /** One preview to render: read `sourcePath`, write an image no larger than `longestEdge` to `targetPath`. */
 export interface PreviewJob {
   /** The image read. */
@@ -23,7 +31,10 @@ export type PreviewResult = 'ok' | 'none';
 
 /** What a worker is asked to do: render a preview, measure an image or make a JPEG for a vision model. */
 export type WorkerJob =
-  { kind: 'render'; job: PreviewJob } | { kind: 'measure'; sourcePath: string } | { kind: 'jpeg'; sourcePath: string };
+  | { kind: 'render'; job: PreviewJob }
+  | { kind: 'measure'; sourcePath: string }
+  | { kind: 'jpeg'; sourcePath: string }
+  | { kind: 'fingerprint'; sourcePath: string };
 
 /** One message to a worker. */
 export interface WorkerRequest {
@@ -44,5 +55,5 @@ export interface WorkerResponse {
   /** The id of the request answered. */
   id: number;
   /** The answer. */
-  result: PreviewResult | ImageSize | Uint8Array | null;
+  result: PreviewResult | ImageSize | ImageFingerprint | Uint8Array | null;
 }

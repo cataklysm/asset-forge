@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises';
+import { createDuplicateHandlers } from './duplicate-handlers.js';
 import { join } from 'node:path';
 import {
   BackupError,
@@ -103,6 +104,7 @@ export function createWorkspaceHandlers(
       ...(services.backup === undefined ? {} : { wiring: services.backup }),
     }),
     ...createFileHandlers({ manager, host, jobs }),
+    ...createDuplicateHandlers(manager, jobs),
     ...createLibraryHandlers({ manager, dialogs, host }),
     ...createAnalysisHandlers({
       manager,

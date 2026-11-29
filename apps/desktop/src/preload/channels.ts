@@ -5,6 +5,12 @@ import type { IpcChannel } from '@assetforge/contracts';
 
 /** Every channel of the IPC contract; the preload forwards nothing else to the main process. */
 export const KNOWN_CHANNELS: Readonly<Record<IpcChannel, true>> = {
+  'duplicates:status': true,
+  'duplicates:list': true,
+  'duplicates:group': true,
+  'duplicates:setPaused': true,
+  'duplicates:retry': true,
+  'duplicates:dismiss': true,
   'analysis:acceptProposal': true,
   'analysis:cancelDescribe': true,
   'analysis:describe': true,
