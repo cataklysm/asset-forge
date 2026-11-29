@@ -2,7 +2,7 @@ import { IMAGE_GENERATE_JOB, type JobView } from '@assetforge/contracts';
 import { jobViewOf, type JobRepository } from '@assetforge/core';
 import { and, count, desc, eq, inArray, isNotNull, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { inLane, resultOf, toJob, type JobReader, type JobRow } from './job-rows.js';
+import { exportResultOf, inLane, resultOf, toJob, type JobReader, type JobRow } from './job-rows.js';
 import { file, generation, job } from './schema.js';
 
 // The job list of the Jobs screen: one page of jobs with what each row shows besides the job itself.
@@ -118,7 +118,6 @@ function toJobView(entry: JobListEntry): JobView {
     fileName: entry.fileName,
     generation: { providerName: entry.generationProviderName, model: entry.generationModel },
     result: resultOf(entry.job.result),
-    // Filled in with the export result column by the persistence lane of the training set export.
-    exportResult: null,
+    exportResult: exportResultOf(entry.job.result),
   });
 }

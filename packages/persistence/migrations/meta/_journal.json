@@ -176,6 +176,13 @@
       "when": 1795940671276,
       "tag": "0024_project_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795956347569,
+      "tag": "0025_training_sets",
+      "breakpoints": true
     }
   ]
 }

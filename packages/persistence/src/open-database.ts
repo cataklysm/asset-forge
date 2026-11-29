@@ -31,7 +31,7 @@ import { createProjectRepository } from './project-repository.js';
 import { createPromptRepository } from './prompt-repository.js';
 import { registerSqlFunctions } from './sql-functions.js';
 import { createStorageRepository } from './storage-repository.js';
-import type { TrainingSetRepository } from '@assetforge/core';
+import { createTrainingSetRepository } from './training-set-repository.js';
 import { createTagRepository } from './tag-repository.js';
 import { createAssetWorkflowRepository } from './asset-workflow-repository.js';
 import { createWorkflowTemplateRepository } from './workflow-template-repository.js';
@@ -99,17 +99,6 @@ function closeQuietly(sqlite: Database.Database): void {
   }
 }
 
-/**
- * Placeholder until the persistence lane of the training sets provides the repository; every call rejects.
- *
- * @returns a repository whose methods all reject
- */
-function notImplementedTrainingSets(): TrainingSetRepository {
-  return new Proxy({} as TrainingSetRepository, {
-    get: () => () => Promise.reject(new Error('not implemented')),
-  });
-}
-
 /** What `workspaceDatabase` wires the repositories over. */
 interface OpenedDatabase {
   /** The connection. */
@@ -157,8 +146,7 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
     captionTargets: createCaptionTargetReader(database),
     generations: createGenerationRepository(database),
     prompts: createPromptRepository(database),
-    // Stub: the persistence lane of the training sets provides the repository.
-    trainingSets: notImplementedTrainingSets(),
+    trainingSets: createTrainingSetRepository(database),
   };
   configureQueueWorker(repositories, opened, writes);
   const initialVersion = sqlite.pragma('data_version', { simple: true }) as number;

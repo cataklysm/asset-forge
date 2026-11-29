@@ -101,8 +101,7 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     activeForFile: (fileId) => activeForFile(database, fileId),
     enqueue: (input) => enqueue(database, input),
     get: (id) => getJob(database, id),
-    // Stub: the persistence lane of the training set export writes the result column.
-    setExportResult: () => Promise.reject(new Error('not implemented')),
+    setExportResult: async (id, outcome) => setExportResult(database, id, outcome),
     listByStatus: (status) => listByStatus(database, status),
     claimNext: (input) => claimNext(database, input),
     nextRunAfter: (types, excludeLanes) => nextRunAfter(database, types, excludeLanes),
@@ -375,6 +374,22 @@ async function setOutcome(
       return false;
     return fromRunning(transaction, id, { fileId, result, updatedAt: now });
   });
+}
+
+/**
+ * Stores the result of a running training set export as JSON in the result column.
+ *
+ * @param database the workspace database
+ * @param id the job
+ * @param outcome the counts and folder name, and the time
+ * @returns true when the job was running
+ */
+function setExportResult(
+  database: BetterSQLite3Database,
+  id: string,
+  { result, now }: Parameters<JobRepository['setExportResult']>[1],
+): boolean {
+  return fromRunning(database, id, { result: JSON.stringify(result), updatedAt: now });
 }
 
 /**
