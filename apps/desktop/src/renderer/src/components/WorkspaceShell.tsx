@@ -112,6 +112,7 @@ export function JobsAppShell(
     | 'activeJobs'
     | 'trashCount'
     | 'trashAssetCount'
+    | 'trashProjectCount'
     | 'paused'
     | 'onResume'
     | 'onMove'
@@ -134,6 +135,7 @@ export function JobsAppShell(
         activeJobs={active}
         trashCount={trash.count}
         trashAssetCount={trash.assetCount ?? 0}
+        trashProjectCount={trash.projectCount ?? 0}
         paused={summary?.paused ?? NOTHING_PAUSED}
         onResume={(providerId) => resumeProvider(providerId, refresh)}
         onMove={(source) => setMoving({ source })}
@@ -328,6 +330,7 @@ function screenFor(
           onOpen={(id) => setView({ name: 'project', id })}
           onOpenAsset={(id) => setView({ name: 'asset', id })}
           onShowAssets={showAssets}
+          busy={busy}
         />
       );
   }

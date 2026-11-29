@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ProjectStatusSchema, type Project, type ProjectMember } from '@assetforge/contracts';
 import { call, describeError } from '../api';
+import { isGoneError } from '../trash-request';
 import { AssetPicker } from '../components/AssetPicker';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { CommitInput } from '../components/CommitInput';
@@ -89,6 +90,21 @@ function useLastPageClamp(total: number | null, offset: number, setOffset: (offs
 }
 
 /**
+ * Reads the project; one that is unknown or in the trash answers null.
+ *
+ * @param projectId the project
+ * @returns the project wrapped, so null can mean gone
+ */
+async function readProject(projectId: string): Promise<{ project: Project | null }> {
+  try {
+    return { project: await call('projects:get', { id: projectId }) };
+  } catch (failure) {
+    if (isGoneError(failure)) return { project: null };
+    throw failure;
+  }
+}
+
+/**
  * The loads of the project screen: the project, the asset types, the shown member page and every member.
  *
  * @param projectId the project
@@ -97,7 +113,13 @@ function useLastPageClamp(total: number | null, offset: number, setOffset: (offs
  */
 function useProjectLoads(projectId: string, offset: number) {
   const { renameToken } = useTags();
-  const project = useLoad(() => call('projects:get', { id: projectId }), [projectId]);
+  const loaded = useLoad(() => readProject(projectId), [projectId]);
+  // A project that is gone or in the trash is not an error: the screen leaves for the list.
+  const project = {
+    ...loaded,
+    data: loaded.data?.project ?? null,
+    gone: loaded.data !== null && loaded.data.project === null,
+  };
   const types = useLoad(() => call('assetTypes:list', {}), []);
   const members = useLoad(
     () => call('assignments:listByProject', { projectId, limit: PAGE_SIZE, offset }),
@@ -142,6 +164,8 @@ async function runAction(
     return true;
   } catch (failure) {
     dependencies.setError(describeError(failure));
+    // The project may be gone or in the trash: reading it again leaves the screen, a real error stays shown.
+    if (isGoneError(failure)) dependencies.reloadProject();
     return false;
   }
 }
@@ -214,6 +238,10 @@ export function ProjectScreen({ id, onNavigate, initialMemberOffset = 0, onMembe
   };
 
   const data = project.data;
+  const { gone } = project;
+  useEffect(() => {
+    if (gone) onNavigate({ name: 'projects' });
+  }, [gone, onNavigate]);
   const typeName = (typeId: string) => (types.data ?? []).find((type) => type.id === typeId)?.name ?? '–';
   const loadErrors = [error, project.error, types.error, members.error, allMembers.error].filter(
     (message): message is string => message !== null,

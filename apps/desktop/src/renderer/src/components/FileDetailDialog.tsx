@@ -21,6 +21,7 @@ import { FilmStrip } from './FilmStrip';
 import type { ViewerList } from './FileBrowser';
 import { ImageStage, type ViewerControls } from './ImageStage';
 import { ProposalMarker } from './ProposalMarker';
+import { isReadOnlyFile } from '../read-only-file';
 import { VideoStage, videoControls } from './VideoStage';
 import { ViewerToolbar } from './ViewerToolbar';
 
@@ -91,6 +92,7 @@ function guarded<A extends unknown[]>(
  */
 function removeActionOf(file: FileRecord, actions: FileActionContext): (() => void) | undefined {
   if (file.deletedAt !== null) return actions.onPurge;
+  if (file.assetTrashed) return undefined;
   return file.status !== 'pending' && actions.actionBusy !== true ? actions.onDelete : undefined;
 }
 
@@ -125,7 +127,7 @@ export function FileDetailDialog({
   const setControls = (next: ViewerControls) => setStage({ fileId, controls: next });
 
   const complete = file.status === 'complete';
-  const trashed = file.deletedAt !== null;
+  const readOnly = isReadOnlyFile(file);
   const viewable = complete && file.previewable;
   // A video plays in the video stage; its toolbar has only the fullscreen button.
   const playable = complete && file.kind === 'video';
@@ -192,7 +194,7 @@ export function FileDetailDialog({
   });
 
   // The same action and rule as Open externally in the More menu.
-  const canOpenExternally = complete && file.openable && !trashed;
+  const canOpenExternally = complete && file.openable && !readOnly;
   const openExternally = () => {
     setError(null);
     call('files:openExternal', { fileId: file.id }).catch((error: unknown) => report(describeError(error)));
@@ -225,7 +227,7 @@ export function FileDetailDialog({
             focusFallbackRef={stageFocus.areaRef}
             caption={{
               editor: caption,
-              onGenerate: actions.onCaption,
+              onGenerate: readOnly ? undefined : actions.onCaption,
               generateBlocked: actions.analysisBlocked ?? null,
               // Accepting replaces the text, so unsaved text is asked about first.
               onReview: () => leave(() => setReviewing(file.id)),
