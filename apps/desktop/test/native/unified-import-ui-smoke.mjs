@@ -195,6 +195,11 @@ app.whenReady().then(async () => {
     app.exitCode = 1;
   } finally {
     window?.destroy();
+    assert.equal(
+      path.dirname(directory),
+      path.resolve(app.getPath('userData')),
+      'Cleanup stays inside the isolated test profile',
+    );
     await rm(directory, { recursive: true, force: true });
     app.exit(app.exitCode ?? 0);
   }
