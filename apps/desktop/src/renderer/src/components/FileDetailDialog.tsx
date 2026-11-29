@@ -49,6 +49,10 @@ interface Props {
   onMeasured(fileId: string, size: Measured): void;
   /** Opens the file's asset. */
   onOpenAsset?(assetId: string): void;
+  /** Opens a training set the file is in. */
+  onOpenSet?(setId: string): void;
+  /** Changes when files were added to a training set; the details column reloads the sets. */
+  setsToken?: number;
   /** The list of the file browser the dialog was opened from; steps through it. */
   list: ViewerList | null;
   /** A counter; every change brings the open dialog to the top again, without a remount. */
@@ -110,6 +114,8 @@ export function FileDetailDialog({
   onFileChange,
   onMeasured,
   onOpenAsset,
+  onOpenSet,
+  setsToken,
   list,
   raise,
   leaveQuestionRef,
@@ -224,6 +230,8 @@ export function FileDetailDialog({
             items={items}
             onChangeTag={(channel, name) => changeFileTag(file.id, channel, name, onFileChange)}
             onOpenAsset={onOpenAsset && ((assetId) => leave(() => onOpenAsset(assetId)))}
+            onOpenSet={onOpenSet && ((setId) => leave(() => onOpenSet(setId)))}
+            setsToken={setsToken}
             focusFallbackRef={stageFocus.areaRef}
             caption={{
               editor: caption,

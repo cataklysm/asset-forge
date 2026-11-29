@@ -1,6 +1,7 @@
 import type { JobResult, JobStatus } from '@assetforge/contracts';
 import { ALREADY_PRESENT_LABEL, FILTERED_KIND_LABEL, FILTERED_LABEL, FILTERED_SIZE_LABEL } from './import';
 import { NO_PROVIDER } from './providers';
+import { EXPORT_TRAINING_SET_TITLE } from './training-sets';
 
 /** In the order of the status filter. */
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
@@ -76,4 +77,5 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   'image.generate': 'Generation',
   'file.download': 'Download',
   'vision.caption_file': 'Describe image',
+  'training_set.export': EXPORT_TRAINING_SET_TITLE,
 };
