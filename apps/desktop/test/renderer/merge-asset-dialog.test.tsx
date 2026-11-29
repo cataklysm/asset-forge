@@ -67,6 +67,16 @@ it('a partial result names the files left behind and stays open', async () => {
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
+it('a merge left unfinished without a failed file asks to run it again', async () => {
+  const user = userEvent.setup();
+  const { onMerged } = setup({ 'assets:merge': () => ({ merged: false, moved: 3, failed: 0 }) });
+  await pick(user);
+  await user.click(mergeButton());
+  expect(await screen.findByText('Not finished. Run it again')).toBeTruthy();
+  expect(screen.queryByText(/0 files/)).toBeNull();
+  expect(onMerged).not.toHaveBeenCalled();
+});
+
 it('both buttons are busy while the merge runs', async () => {
   const user = userEvent.setup();
   const gate = deferred<{ merged: boolean; moved: number; failed: number }>();

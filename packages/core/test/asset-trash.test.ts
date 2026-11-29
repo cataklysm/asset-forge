@@ -368,6 +368,41 @@ describe('purgeAsset', () => {
     expect((await listTrashedAssets(t.session, { offset: 0, limit: 10 })).items.map((a) => a.id)).toEqual([asset.id]);
   });
 
+  it('purges a file placed during the purge in one more pass, and gives up after that pass', async () => {
+    const t = await setup();
+    const { asset } = await withAsset(t);
+    await trashAsset(t.session, t.control, asset.id);
+    const purge = t.db.assets.purge.bind(t.db.assets);
+    let calls = 0;
+    t.db.assets.purge = async (id) => {
+      calls++;
+      // A running download places its file into the trashed asset meanwhile.
+      const late = await t.importOne(`late-${calls}.png`);
+      Object.assign(t.db.files.records.get(late.id)!, { assetId: asset.id, role: 'reference' });
+      return purge(id);
+    };
+
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: false, failed: 0 });
+    expect(calls).toBe(2);
+
+    t.db.assets.purge = purge;
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0 });
+    expect(t.db.files.records.size).toBe(0);
+
+    const second = await newAsset(t, 'Valve');
+    await trashAsset(t.session, t.control, second.id);
+    let once = 0;
+    t.db.assets.purge = async (id) => {
+      if (++once === 1) {
+        const late = await t.importOne('late-once.png');
+        Object.assign(t.db.files.records.get(late.id)!, { assetId: second.id, role: 'reference' });
+      }
+      return purge(id);
+    };
+    expect(await purgeAsset(t.session, t.control, second.id)).toEqual({ purged: true, failed: 0 });
+    expect(once).toBe(2);
+  });
+
   it('refuses a live asset', async () => {
     const t = await setup();
     const { asset } = await withAsset(t);

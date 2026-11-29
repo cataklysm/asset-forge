@@ -110,5 +110,7 @@ describe('asset trash and merge lines', () => {
     expect(mergeFailedLine(2)).toBe('2 files could not be moved');
     expect(purgeAssetFailedLine(1)).toBe('1 file could not be deleted');
     expect(purgeAssetFailedLine(2)).toBe('2 files could not be deleted');
+    expect(mergeFailedLine(0)).toBe('Not finished. Run it again');
+    expect(purgeAssetFailedLine(0)).toBe('Not finished. Run it again');
   });
 });

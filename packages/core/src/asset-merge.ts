@@ -8,6 +8,9 @@ import type { WorkspaceSession } from './session.js';
 /** The refusal of a merge of an asset into itself. */
 const SELF_MERGE = 'An asset cannot be merged into itself';
 
+/** How often the file loop runs before the merge gives up and the source stays: once, and once more. */
+const MERGE_PASSES = 2;
+
 /** A merge failure report: the id of the file that could not be moved and its error. */
 export type MergeFailureReport = (fileId: string, error: Error) => void;
 
@@ -16,7 +19,8 @@ export type MergeFailureReport = (fileId: string, error: Error) => void;
  * move after the other. A file that cannot be moved stays in the source and the remaining files are still tried;
  * when any file failed, nothing else changes and the source stays, so running the merge again continues. Otherwise
  * one transaction moves what the source owns into the target and deletes the source, and the source's empty
- * directory is removed, best effort.
+ * directory is removed, best effort. When a running job placed a file into the source meanwhile, the file loop
+ * runs once more before the source stays.
  *
  * @param session the open workspace
  * @param request the source that goes away and the target that stays
@@ -35,17 +39,39 @@ export async function mergeAssets(
   await requireAsset(session, targetId);
 
   const result: AssetMergeResult = { merged: false, moved: 0, failed: 0 };
-  for (const fileId of await session.database.files.listIdsOfAsset(sourceId)) {
-    if (await moveIntoTarget(session, { fileId, targetId }, onFailure)) result.moved++;
+  for (let pass = 0; pass < MERGE_PASSES; pass++) {
+    await moveFilesOfSource(session, request, result, onFailure);
+    if (result.failed > 0) return result;
+    const outcome = await session.database.assets.merge({ sourceId, targetId, now: session.now().toISOString() });
+    if (outcome === 'merged') {
+      await removeAssetDirectory(session, sourceId);
+      return { ...result, merged: true };
+    }
+    // A file placed by a running job meanwhile gets one more pass; anything else keeps the source.
+    if (outcome !== 'has_files') return result;
+  }
+  return result;
+}
+
+/**
+ * Moves every file the source holds now into the target and counts the outcome.
+ *
+ * @param session the open workspace
+ * @param request the source and the target
+ * @param result the counts so far, updated in place
+ * @param onFailure called once per file that could not be moved
+ * @returns resolves once every file was tried; never rejects for a single file
+ */
+async function moveFilesOfSource(
+  session: WorkspaceSession,
+  request: { sourceId: string; targetId: string },
+  result: AssetMergeResult,
+  onFailure: MergeFailureReport | undefined,
+): Promise<void> {
+  for (const fileId of await session.database.files.listIdsOfAsset(request.sourceId)) {
+    if (await moveIntoTarget(session, { fileId, targetId: request.targetId }, onFailure)) result.moved++;
     else result.failed++;
   }
-  if (result.failed > 0) return result;
-
-  const outcome = await session.database.assets.merge({ sourceId, targetId, now: session.now().toISOString() });
-  // A file or a move row that arrived meanwhile keeps the source; running the merge again continues.
-  if (outcome !== 'merged') return result;
-  await removeAssetDirectory(session, sourceId);
-  return { ...result, merged: true };
 }
 
 /**

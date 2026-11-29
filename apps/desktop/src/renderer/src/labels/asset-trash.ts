@@ -30,24 +30,27 @@ export function mergeFilesLine(count: number, targetName: string): string {
   return `${fileCount(count)} ${count === 1 ? 'moves' : 'move'} to ${targetName}`;
 }
 
+/** A merge or purge that stopped without a failed file, because a running job kept placing files meanwhile. */
+export const NOT_FINISHED_LINE = 'Not finished. Run it again';
+
 /**
  * The partial result of a merge that stopped.
  *
  * @param failed the number of files that could not be moved
- * @returns '1 file could not be moved', '2 files could not be moved'
+ * @returns '1 file could not be moved', '2 files could not be moved'; `NOT_FINISHED_LINE` for none
  */
 export function mergeFailedLine(failed: number): string {
-  return `${fileCount(failed)} could not be moved`;
+  return failed === 0 ? NOT_FINISHED_LINE : `${fileCount(failed)} could not be moved`;
 }
 
 /**
  * The partial result of a permanent delete of an asset.
  *
  * @param failed the number of files that could not be deleted
- * @returns '1 file could not be deleted', '2 files could not be deleted'
+ * @returns '1 file could not be deleted', '2 files could not be deleted'; `NOT_FINISHED_LINE` for none
  */
 export function purgeAssetFailedLine(failed: number): string {
-  return `${fileCount(failed)} could not be deleted`;
+  return failed === 0 ? NOT_FINISHED_LINE : `${fileCount(failed)} could not be deleted`;
 }
 
 /** The hint under the name of a new asset when a live asset has the same name. */

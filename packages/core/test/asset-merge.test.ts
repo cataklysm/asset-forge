@@ -102,6 +102,46 @@ describe('mergeAssets', () => {
     expect(reports.every(([, error]) => error === failing)).toBe(true);
   });
 
+  it('moves a file that arrived during the merge in one more pass', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+    const late = await t.importOne('late.png');
+    const merge = t.db.assets.merge.bind(t.db.assets);
+    let calls = 0;
+    t.db.assets.merge = async (request) => {
+      if (++calls === 1) await relocateFile(t.session, late.id, { assetId: source.id, role: 'reference' });
+      return merge(request);
+    };
+
+    expect(await mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).toEqual({
+      merged: true,
+      moved: 4,
+      failed: 0,
+    });
+    expect(calls).toBe(2);
+    expect(t.db.files.records.get(late.id)!.assetId).toBe(target.id);
+  });
+
+  it('gives up after the one extra pass when files keep arriving', async () => {
+    const t = await setup();
+    const { source, target } = await twoAssets(t);
+    const merge = t.db.assets.merge.bind(t.db.assets);
+    let calls = 0;
+    t.db.assets.merge = async (request) => {
+      calls++;
+      const late = await t.importOne(`late-${calls}.png`);
+      await relocateFile(t.session, late.id, { assetId: source.id, role: 'reference' });
+      return merge(request);
+    };
+
+    expect(await mergeAssets(t.session, { sourceId: source.id, targetId: target.id })).toEqual({
+      merged: false,
+      moved: 4,
+      failed: 0,
+    });
+    expect(calls).toBe(2);
+  });
+
   it('keeps the merge going when the report throws', async () => {
     const t = await setup();
     const { source, target } = await twoAssets(t);
