@@ -1,11 +1,12 @@
 import type { FileRecord, FileRole } from '@assetforge/contracts';
-import { purgeTrashedAsset } from './asset-trash.js';
+import { purgeTrashedAsset } from './asset-purge.js';
 import { InvalidOperationError, NotFoundError } from './errors.js';
 import { eachFile, type FileBatchItem } from './file-batch.js';
 import {
   afterPendingMove,
   moveToTrash,
   NOT_IN_TRASH,
+  type PurgeFailureReport,
   purgeFile,
   refusePending,
   removeFailedImport,
@@ -26,9 +27,6 @@ interface RestorePlacement {
   assetId: string | null;
   role: FileRole | null;
 }
-
-/** A purge failure report: the id of the file and its error. */
-type PurgeFailureReport = (fileId: string, error: Error) => void;
 
 /** How many files `emptyTrash` purges in one batch. */
 const EMPTY_CHUNK = 200;

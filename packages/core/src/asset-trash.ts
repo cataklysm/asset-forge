@@ -5,31 +5,22 @@ import {
   type AssetPurgeResult,
   type TrashedAssetList,
 } from '@assetforge/contracts';
+import { purgeTrashedAsset } from './asset-purge.js';
 import { InvalidOperationError, NotFoundError } from './errors.js';
-import { cancelJobsOnTrash, purgeAttachedFile } from './file-trash-steps.js';
+import { cancelJobsOnTrash, type PurgeFailureReport } from './file-trash-steps.js';
 import type { JobControl } from './job-types.js';
 import { cancelJob } from './jobs.js';
-import { assetDirectoryPath } from './paths.js';
 import { requireAsset, requireStoredAsset, TRASHED_ASSET_MESSAGE } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 
 /** The refusal of a restore or purge of a live asset. */
 const NOT_IN_TRASH = 'The asset is not in the trash';
 
-/** A purge failure report: the id of the file and its error. */
-type PurgeFailureReport = (fileId: string, error: Error) => void;
-
-/** What one asset purge did: whether the asset is gone, and how many of its files were purged or failed. */
-export interface AssetPurgeCount {
-  purged: boolean;
-  purgedFiles: number;
-  failed: number;
-}
-
 /**
  * Moves a live asset to the trash. The waiting jobs of its files are cancelled (a waiting generation only while it
- * is still pending; a running one finishes), as are the waiting downloads into it; then the asset row is marked in
- * one transaction. Nothing moves on disk, so the storage need not be reachable.
+ * is still pending; a running one finishes), as are the waiting downloads into it (only while still pending, so one
+ * that started meanwhile finishes); then the asset row is marked in one transaction. Nothing moves on disk, so the
+ * storage need not be reachable.
  *
  * @param session the open workspace
  * @param control the job control that stops running jobs of the files
@@ -43,7 +34,7 @@ export async function trashAsset(session: WorkspaceSession, control: JobControl,
     await cancelJobsOnTrash(session, control, fileId);
   }
   for (const job of await session.database.jobs.waitingDownloadsOfAsset(assetId)) {
-    await cancelJob(session, control, job.id);
+    await cancelJob(session, control, job.id, { pendingOnly: true });
   }
   if (!(await session.database.assets.trash(assetId, session.now().toISOString()))) {
     throw new InvalidOperationError(TRASHED_ASSET_MESSAGE);
@@ -83,7 +74,9 @@ export async function restoreAsset(session: WorkspaceSession, assetId: string): 
 /**
  * Deletes an asset in the trash for good: every file still attached goes through the file trash and its purge,
  * then, when none is left, the asset row with everything it owns; the empty asset directory is removed last, best
- * effort. A purge that stops half-way leaves the asset in the trash, and running it again continues.
+ * effort. A purge that stops half-way leaves the asset in the trash, and running it again continues. A file whose
+ * trash move succeeded but whose purge failed stays detached in the file trash (remembering the asset until the
+ * asset row goes); it no longer holds the asset, so the next run deletes the asset.
  *
  * @param session the open workspace
  * @param control the job control that stops running jobs of the files
@@ -101,79 +94,6 @@ export async function purgeAsset(
   await requireTrashedAsset(session, assetId);
   const { purged, failed } = await purgeTrashedAsset(session, control, assetId, onFailure);
   return { purged, failed };
-}
-
-/**
- * The purge of an asset in the trash as `emptyTrash` counts it. Never rejects: an asset that is gone or no longer
- * in the trash counts as not purged, a failure of the final write too.
- *
- * @param session the open workspace
- * @param control the job control that stops running jobs of the files
- * @param assetId the asset
- * @param onFailure called once per file that could not be purged
- * @returns whether the asset is gone and how many of its files were purged or failed
- */
-export async function purgeTrashedAsset(
-  session: WorkspaceSession,
-  control: JobControl,
-  assetId: string,
-  onFailure?: PurgeFailureReport,
-): Promise<AssetPurgeCount> {
-  const count: AssetPurgeCount = { purged: false, purgedFiles: 0, failed: 0 };
-  for (const fileId of await session.database.files.listIdsOfAsset(assetId)) {
-    await purgeOneFile(session, control, { assetId, fileId }, count, onFailure);
-  }
-  if (count.failed > 0) return count;
-  count.purged = await session.database.assets.purge(assetId).then(
-    (outcome) => outcome === 'purged',
-    () => false,
-  );
-  if (count.purged) await removeAssetDirectory(session, assetId);
-  return count;
-}
-
-/**
- * Purges one file of an asset being purged and counts the outcome. A file that no longer belongs to the asset
- * counts as neither purged nor failed.
- *
- * @param session the open workspace
- * @param control the job control that stops running jobs of the file
- * @param item the asset being purged and its attached file
- * @param count the counts so far, updated in place
- * @param onFailure called when the file could not be purged
- * @returns resolves once counted; never rejects
- */
-async function purgeOneFile(
-  session: WorkspaceSession,
-  control: JobControl,
-  item: { assetId: string; fileId: string },
-  count: AssetPurgeCount,
-  onFailure: PurgeFailureReport | undefined,
-): Promise<void> {
-  const { fileId } = item;
-  try {
-    if (await purgeAttachedFile(session, control, item.assetId, fileId)) count.purgedFiles++;
-  } catch (error) {
-    // A row that is already gone left the asset as asked.
-    if (error instanceof NotFoundError) return;
-    count.failed++;
-    try {
-      onFailure?.(fileId, error instanceof Error ? error : new Error(String(error)));
-    } catch {
-      // A failing report never changes the outcome of the purge.
-    }
-  }
-}
-
-/**
- * Removes the directory of an asset once nothing lies in it; best effort.
- *
- * @param session the open workspace
- * @param assetId the asset that is gone
- * @returns resolves once done; never rejects
- */
-export async function removeAssetDirectory(session: WorkspaceSession, assetId: string): Promise<void> {
-  await session.storage.removeEmptyDirectory(assetDirectoryPath(assetId)).catch(() => undefined);
 }
 
 /**
@@ -201,7 +121,7 @@ export function trashedAssetCount(session: WorkspaceSession): Promise<number> {
 }
 
 /**
- * The live assets whose name equals the typed one regardless of case, for the same-name hint.
+ * The live assets whose name equals the typed one regardless of case and diacritics, for the same-name hint.
  *
  * @param session the open workspace
  * @param name the typed name; surrounding white space is ignored

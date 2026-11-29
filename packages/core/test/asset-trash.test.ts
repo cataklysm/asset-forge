@@ -167,6 +167,8 @@ describe('trashAsset', () => {
 
     expect(status(t, 'queued')).toBe('cancelled');
     expect(status(t, 'running')).toBe('running');
+    // A download that starts between the listing and the cancel finishes too.
+    expect(t.control.pendingOnly).toEqual(['queued']);
   });
 
   it('refuses a second trash', async () => {

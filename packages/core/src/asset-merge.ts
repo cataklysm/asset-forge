@@ -1,6 +1,6 @@
 import type { AssetMergeResult } from '@assetforge/contracts';
 import { relocateFile } from './asset-files.js';
-import { removeAssetDirectory } from './asset-trash.js';
+import { removeAssetDirectory } from './asset-purge.js';
 import { InvalidOperationError } from './errors.js';
 import { requireAsset } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';

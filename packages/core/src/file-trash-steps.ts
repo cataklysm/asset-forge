@@ -11,6 +11,9 @@ import { requireReachableStorage } from './storage-reachability.js';
 
 // The steps the file trash and the asset purge share: the trash move, the purge and the job endings around them.
 
+/** A purge failure report: the id of the file and its error. */
+export type PurgeFailureReport = (fileId: string, error: Error) => void;
+
 /** The refusal of a purge while a generation of the file runs. */
 export const RUNNING_GENERATION_MESSAGE = 'This file still has a running generation';
 /** The refusal of a restore or purge of a file that is not in the trash. */
