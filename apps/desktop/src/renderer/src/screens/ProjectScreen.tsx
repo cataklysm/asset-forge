@@ -6,11 +6,11 @@ import { AssetPicker } from '../components/AssetPicker';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { CommitInput } from '../components/CommitInput';
 import { Pager } from '../components/Pager';
+import { Spinner } from '../components/Spinner';
 import { useLoad } from '../hooks/useLoad';
 import {
   ADD_ASSET_LABEL,
   label,
-  LOADING_LABEL,
   NO_ASSETS_ASSIGNED,
   PROJECT_DESCRIPTION_LABEL,
   PROJECT_MEMBERS_SECTION,
@@ -251,6 +251,7 @@ export function ProjectScreen({ id, onNavigate, initialMemberOffset = 0, onMembe
       listLabel={PROJECTS_BREADCRUMB_LINK}
       current={data?.name ?? null}
       onList={() => onNavigate({ name: 'projects' })}
+      busy={project.loading || members.loading}
     />
   );
 
@@ -259,7 +260,7 @@ export function ProjectScreen({ id, onNavigate, initialMemberOffset = 0, onMembe
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-6">
         {breadcrumb}
         <ErrorLines messages={loadErrors} />
-        {project.error === null && <p className={MUTED}>{LOADING_LABEL}</p>}
+        {project.error === null && <Spinner size="large" />}
       </div>
     );
   }

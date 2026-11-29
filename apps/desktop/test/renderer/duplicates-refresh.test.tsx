@@ -60,7 +60,7 @@ it('keeps mounted cards, focus, selection and scroll while a background detail r
   expect(checkbox.checked).toBe(true);
   expect(document.activeElement).toBe(checkbox);
   expect(comparison.scrollTop).toBe(120);
-  expect(screen.queryByText('Loading comparison…')).toBeNull();
+  expect(screen.queryByRole('progressbar', { name: 'Loading comparison' })).toBeNull();
   pending.resolve(details);
   await advance();
   expect(checkbox.isConnected).toBe(true);

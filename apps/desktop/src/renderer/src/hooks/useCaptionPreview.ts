@@ -4,7 +4,7 @@ import { call, describeError } from '../api';
 
 /** The preview counts of the caption start dialog. */
 export interface CaptionPreviewState {
-  /** The counts; null while they are read or failed. */
+  /** The counts; while new ones are read, the ones read before; null before the first answer or after a failure. */
   preview: CaptionPreview | null;
   /** True while the counts are read. */
   previewing: boolean;
@@ -42,12 +42,13 @@ export function useCaptionPreview(
 
   useEffect(() => {
     const current = targetRef.current;
-    setPreview(null);
     setPreviewError(null);
     if (!open || current === null || providerId === null) {
+      setPreview(null);
       setPreviewing(false);
       return;
     }
+    // The counts read before stay shown (dimmed, with a spinner) until the new ones come; the start waits for them.
     let superseded = false;
     setPreviewing(true);
     call('captions:preview', { target: current, providerId, force })
@@ -56,7 +57,9 @@ export function useCaptionPreview(
           if (!superseded) setPreview(next);
         },
         (error: unknown) => {
-          if (!superseded) setPreviewError(describeError(error));
+          if (superseded) return;
+          setPreview(null);
+          setPreviewError(describeError(error));
         },
       )
       .finally(() => {

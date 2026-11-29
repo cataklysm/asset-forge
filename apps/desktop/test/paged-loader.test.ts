@@ -515,6 +515,19 @@ describe('PagedLoader.refresh', () => {
     expect(callAt(h, 0)).toBe(requests + 1);
   });
 
+  it('reports refreshing during a round and keeps the shown pages meanwhile', async () => {
+    const h = rowHarness();
+    await loadPages(h, [0], 200);
+    expect(h.loader.refreshing).toBe(false);
+    const shown = h.loader.displayed;
+    h.loader.refresh();
+    expect(h.loader.refreshing).toBe(true);
+    expect(h.loader.displayed.total).toBe(shown.total);
+    h.open[0]!.resolve(200);
+    await flush();
+    expect(h.loader.refreshing).toBe(false);
+  });
+
   it('refetches page 0 of an empty list and shows the new rows', async () => {
     const h = rowHarness();
     await loadPages(h, [0], 0);

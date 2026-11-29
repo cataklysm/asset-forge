@@ -17,6 +17,7 @@ import {
 import { SiteExtractionCard } from '../components/SiteExtractionCard';
 import { EXTRACTION_PRIMARY, EXTRACTION_SECONDARY } from '../components/ExtractionDetail';
 import { SiteImportDialog } from '../components/SiteImportDialog';
+import { Spinner } from '../components/Spinner';
 import { CRAWL_TASK_PAGE_SIZE, useCrawlTask, useCrawlTasks } from '../components/site-crawl-tasks';
 import { runSiteAction, type SiteImportBusy } from '../components/site-import-actions';
 import { useJobs } from '../jobs-context';
@@ -224,8 +225,14 @@ export function ExtractionsScreen({ onOpenJobs }: { onOpenJobs?(): void } = {}) 
         <div className="flex min-h-0 min-w-0 flex-col px-6 py-5">
           {task === null ? (
             <div className={`flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm ${MUTED}`}>
-              <ScanSearch size={30} aria-hidden className="text-line-strong" />
-              <p>{selectedId === null ? SITE_REVIEW_EMPTY : 'Loading extraction…'}</p>
+              {selectedId === null ? (
+                <>
+                  <ScanSearch size={30} aria-hidden className="text-line-strong" />
+                  <p>{SITE_REVIEW_EMPTY}</p>
+                </>
+              ) : (
+                <Spinner size="large" label="Loading extraction" />
+              )}
             </div>
           ) : (
             <SiteCrawlReview

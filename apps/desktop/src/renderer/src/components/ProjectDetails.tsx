@@ -7,7 +7,6 @@ import {
   DELETE_LABEL,
   DELETE_PROJECT_TITLE,
   label,
-  LOADING_LABEL,
   MATCHING_CONTENT_LABEL,
   MATCHING_STATUS_TERM,
   MATCHING_TYPE_TERM,
@@ -23,6 +22,7 @@ import { ALERT, BORDER, BUTTON, LABEL, MUTED, SECTION_TITLE } from '../ui';
 import { matchedNames } from './AssetGrid';
 import { CoverImage } from './CoverImage';
 import { Link } from './Link';
+import { Spinner } from './Spinner';
 import { TagList } from './TagList';
 
 export { MATCHING_LIMIT } from '../hooks/useMatchingAssets';
@@ -137,7 +137,7 @@ function MatchingSection({ current, typeName, onOpenAsset, onShowAll }: Matching
           {current.error}
         </p>
       )}
-      {current === null && <p className={`text-sm ${MUTED}`}>{LOADING_LABEL}</p>}
+      {current === null && <Spinner size="large" />}
       {current !== null && 'list' in current && (
         <>
           {current.list.items.length === 0 && <p className="text-sm">–</p>}

@@ -9,6 +9,7 @@ import { AssetHeader, type AssetPatch } from '../components/AssetHeader';
 import { IMPORT_BUSY, ProjectsPanel, RelationsPanel } from '../components/AssetPanels';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { importFailures, ResultStrip, type BatchResult } from '../components/ResultStrip';
+import { Spinner } from '../components/Spinner';
 import { Tabs } from '../components/Tabs';
 import { WorkflowSection } from '../components/WorkflowSection';
 import { SiteImportDialog } from '../components/SiteImportDialog';
@@ -25,14 +26,13 @@ import {
   FILE_COUNT_FAILED_TITLE,
   FILE_COUNT_UNKNOWN,
   FILES_TAB_LABEL,
-  LOADING_LABEL,
   PROJECTS_TAB_LABEL,
   RELATIONS_TAB_LABEL,
   WORKFLOW_TAB_LABEL,
 } from '../labels';
 import type { AssetTab } from '../list-state';
 import { useTags } from '../tags-context';
-import { ALERT, MUTED } from '../ui';
+import { ALERT } from '../ui';
 
 // The asset screen: the header, the import, and the Files, Workflow, Projects and Relations tabs.
 
@@ -274,6 +274,7 @@ export function AssetScreen({
       onList={onBack}
       disabled={importing}
       title={importing ? IMPORT_BUSY : undefined}
+      busy={loaded.loading || assignments.loading || relations.loading}
     />
   );
 
@@ -286,7 +287,7 @@ export function AssetScreen({
             {loaded.error}
           </p>
         ) : (
-          <p className={MUTED}>{LOADING_LABEL}</p>
+          <Spinner size="large" />
         )}
       </div>
     );

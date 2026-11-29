@@ -281,7 +281,12 @@ export function TrainingSetView({ setId, onBack }: Props) {
   const shownError = error ?? loaded.error;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Breadcrumb listLabel={TRAINING_SETS_LABEL} current={detail?.name ?? null} onList={onBack} />
+      <Breadcrumb
+        listLabel={TRAINING_SETS_LABEL}
+        current={detail?.name ?? null}
+        onList={onBack}
+        busy={loaded.loading}
+      />
       <ErrorLine message={shownError} />
       {detail !== null && (
         <TrainingSetHeader

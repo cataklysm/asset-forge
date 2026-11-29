@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DuplicateFileCard, DuplicatePicture } from '../components/DuplicateFileCard';
 import { DuplicateViewer } from '../components/DuplicateViewer';
 import { Page } from '../components/Page';
+import { Spinner } from '../components/Spinner';
 import { DuplicatePager, DuplicateIndexStatus } from '../components/DuplicateControls';
 
 /** The viewer retains the context it was opened with while the catalog changes behind it. */
@@ -187,10 +188,13 @@ export function DuplicatesScreen({
             aria-label="Duplicate groups"
             className="flex w-72 shrink-0 flex-col border-r border-line bg-surface min-[1500px]:w-80"
           >
-            <div className="border-b border-line px-4 py-3 text-xs font-medium uppercase tracking-wider text-muted">
-              {data.groups.total} {data.groups.total === 1 ? 'group' : 'groups'} to review
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 text-xs font-medium uppercase tracking-wider text-muted">
+              <span>
+                {data.groups.total} {data.groups.total === 1 ? 'group' : 'groups'} to review
+              </span>
+              <Spinner busy={data.loading} />
             </div>
-            <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" aria-busy={data.loading}>
+            <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
               {data.groups.items.map((group) => (
                 <li key={group.id}>
                   <button
@@ -267,9 +271,9 @@ export function DuplicatesScreen({
                 </header>
                 <div className="min-h-0 flex-1 overflow-y-auto p-5">
                   {!data.detail ? (
-                    <p role="status" className="text-sm text-muted">
-                      Loading comparison…
-                    </p>
+                    <div className="flex justify-center p-8">
+                      <Spinner size="large" label="Loading comparison" />
+                    </div>
                   ) : !data.detail.total ? (
                     <p className="text-sm text-muted">This group has been resolved. Choose another group.</p>
                   ) : (

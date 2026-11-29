@@ -30,6 +30,7 @@ import { ALERT, BUTTON, ICON_BUTTON, LABEL, MUTED } from '../ui';
 import { Dialog } from './Dialog';
 import { ModelSelect } from './ModelSelect';
 import { ProviderSelect } from './ProviderSelect';
+import { Spinner } from './Spinner';
 import { PromptSelect } from './PromptSelect';
 import { SettingsButton } from './SettingsButton';
 
@@ -179,22 +180,27 @@ interface PreviewCountsProps {
 }
 
 /**
- * The preview counts; a dash for each while they are not there.
+ * The preview counts; a dash for each while they are not there, the counts read before (dimmed) while new ones
+ * are read, and a spinner beside them meanwhile.
  *
  * @param props the counts, whether they are read and the force flag
+ * @returns the counts and the spinner
  */
 function PreviewCounts({ preview, previewing, force }: PreviewCountsProps) {
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-2" aria-busy={previewing || undefined}>
-      {START_COUNTS.map(({ key, label, title }) => (
-        <div key={key} className="flex flex-col" title={title}>
-          <dt className={LABEL}>{label}</dt>
-          <dd className={`text-lg tabular-nums ${preview === null ? MUTED : 'text-text'}`}>
-            {preview === null ? '–' : shownCount(preview, key, force)}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex items-start gap-3">
+      <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2">
+        {START_COUNTS.map(({ key, label, title }) => (
+          <div key={key} className="flex flex-col" title={title}>
+            <dt className={LABEL}>{label}</dt>
+            <dd className={`text-lg tabular-nums ${preview === null || previewing ? MUTED : 'text-text'}`}>
+              {preview === null ? '–' : shownCount(preview, key, force)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Spinner busy={previewing} />
+    </div>
   );
 }
 

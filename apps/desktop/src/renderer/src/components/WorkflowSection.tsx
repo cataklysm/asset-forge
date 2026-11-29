@@ -2,7 +2,6 @@ import { WorkflowStepStateSchema, type AssetWorkflow, type WorkflowTemplate } fr
 import { useWorkflow, type StepPatch } from '../hooks/useWorkflow';
 import {
   label,
-  LOADING_LABEL,
   NOTES_LABEL,
   notesForLabel,
   OPTIONAL_STEP_LABEL,
@@ -17,6 +16,7 @@ import {
 import { formatProgress } from '../progress';
 import { ALERT, BORDER, BUTTON, MUTED, SELECT } from '../ui';
 import { CommitInput } from './CommitInput';
+import { Spinner } from './Spinner';
 
 /** The props of `WorkflowSection`. */
 interface Props {
@@ -56,7 +56,7 @@ export function WorkflowSection({ assetId, assetTypeId }: Props) {
       {workflow ? (
         <RunningWorkflow workflow={workflow} updateStep={state.updateStep} remove={state.remove} />
       ) : (
-        !resolved && <p className={MUTED}>{LOADING_LABEL}</p>
+        !resolved && <Spinner size="large" />
       )}
 
       {!workflow && resolved && state.loadError === null && (
