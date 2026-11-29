@@ -29,4 +29,4 @@ export * from './prompts';
 export * from './url-import';
 export * from './site-import';
 export * from './site-urls';
-export { LOCAL_IMPORT_SOURCES_MAX } from './ipc-import';
+export { LOCAL_IMPORT_SOURCES_MAX } from './import-limits';

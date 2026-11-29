@@ -159,9 +159,9 @@ export function JobsAppShell(
  */
 export function WorkspaceShell(props: Props) {
   return (
-      <LeaveGuardProvider key={props.workspace.id}>
-        <WorkspaceFrame {...props} />
-      </LeaveGuardProvider>
+    <LeaveGuardProvider key={props.workspace.id}>
+      <WorkspaceFrame {...props} />
+    </LeaveGuardProvider>
   );
 }
 
@@ -393,36 +393,40 @@ function WorkspaceFrame({ workspace, onClosed }: Props) {
     void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'settings', section: 'backup' });
 
   return (
-    <ImportPreferencesProvider key={workspace.id} onJobs={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'jobs' })} onExtractions={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'extractions' })}>
-    <WorkspaceProviders onRenamed={shell.renameInShell}>
-      <JobsAppShell
-        workspaceName={workspace.name}
-        rootPath={workspace.rootPath}
-        section={sectionOf(view)}
-        busy={busy}
-        backupFailure={backupFailureOf(backupState, workspace.id)}
-        onOpenBackupSettings={openBackupSettings}
-        onNavigate={(section) =>
-          void leaveTo({ current: view, confirmLeave, setError, setView }, viewOfSection(section))
-        }
-        onClose={() => void closeWorkspace({ confirmLeave, setError }, onClosed)}
-      >
-        {/* The screens bring their own padding. */}
-        {/* A running import keeps the screen, as it does for the navigation: Settings is disabled. */}
-        <OpenSettingsProvider onOpenSettings={openSettings} blocked={busy ? BUSY_TITLE : null}>
-          <StudioProvider onOpenPrompt={openPrompt}>
-            <BackupStateContext.Provider value={backupState}>
-              {error !== null && (
-                <p role="alert" className={`mx-6 mt-6 ${ALERT}`}>
-                  {error}
-                </p>
-              )}
-              {screenFor(view, { shell, busy, setBusy, setView, showAssets, visit: shown.visit })}
-            </BackupStateContext.Provider>
-          </StudioProvider>
-        </OpenSettingsProvider>
-      </JobsAppShell>
-    </WorkspaceProviders>
+    <ImportPreferencesProvider
+      key={workspace.id}
+      onJobs={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'jobs' })}
+      onExtractions={() => void leaveTo({ current: view, confirmLeave, setError, setView }, { name: 'extractions' })}
+    >
+      <WorkspaceProviders onRenamed={shell.renameInShell}>
+        <JobsAppShell
+          workspaceName={workspace.name}
+          rootPath={workspace.rootPath}
+          section={sectionOf(view)}
+          busy={busy}
+          backupFailure={backupFailureOf(backupState, workspace.id)}
+          onOpenBackupSettings={openBackupSettings}
+          onNavigate={(section) =>
+            void leaveTo({ current: view, confirmLeave, setError, setView }, viewOfSection(section))
+          }
+          onClose={() => void closeWorkspace({ confirmLeave, setError }, onClosed)}
+        >
+          {/* The screens bring their own padding. */}
+          {/* A running import keeps the screen, as it does for the navigation: Settings is disabled. */}
+          <OpenSettingsProvider onOpenSettings={openSettings} blocked={busy ? BUSY_TITLE : null}>
+            <StudioProvider onOpenPrompt={openPrompt}>
+              <BackupStateContext.Provider value={backupState}>
+                {error !== null && (
+                  <p role="alert" className={`mx-6 mt-6 ${ALERT}`}>
+                    {error}
+                  </p>
+                )}
+                {screenFor(view, { shell, busy, setBusy, setView, showAssets, visit: shown.visit })}
+              </BackupStateContext.Provider>
+            </StudioProvider>
+          </OpenSettingsProvider>
+        </JobsAppShell>
+      </WorkspaceProviders>
     </ImportPreferencesProvider>
   );
 }

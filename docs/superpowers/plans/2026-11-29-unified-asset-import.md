@@ -1,6 +1,6 @@
 # Unified asset import plan
 
-Status: proposal only. No application implementation is included.
+Status: implemented on `feature/unified-asset-import`, awaiting review. The feature has not been merged into main.
 
 ## Capability
 
@@ -220,5 +220,6 @@ No blocking clarification is needed to implement the proposed default: one popov
 decision per batch and reused backend paths. Folder recursion, persistent default roles, per-archive decisions,
 changed import limits and navigation during local imports are explicit follow-ups if requested.
 
-Ready for scoped implementation after the owner chooses to proceed. This document authorizes no code changes,
-deployment or changes to live assets, profiles or storage.
+Implemented after the owner's approval, with the local navigation guard and existing import limits preserved.
+Validation and any remaining boundaries are recorded in `docs/testing/unified-asset-import.tdd.md`. Live assets,
+profiles and storage are not changed by the test fixtures.

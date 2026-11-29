@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import { LOCAL_IMPORT_SOURCES_MAX } from '@assetforge/contracts';
+import { LOCAL_IMPORT_SOURCES_MAX } from '@assetforge/contracts/import-limits';
 import type { AssetForgeApi } from './api';
 import { isKnownChannel } from './channels';
 

@@ -3,13 +3,21 @@ export const ALREADY_PRESENT_LABEL = 'Already present';
 
 /** The shared import entry point and its source choices. */
 export const IMPORT_OPTIONS_LABEL = 'Import options';
+/** The native file source action. */
 export const IMPORT_FILES_LABEL = 'Import files';
+/** The captured destination caption. */
 export const IMPORT_DESTINATION_LABEL = 'Destination';
+/** The shared import role caption. */
 export const IMPORT_ROLE_LABEL = 'Import as';
+/** The empty file-browser drop hint. */
 export const DROP_FILES_HINT = 'Drop files here';
+/** An additional drop or activation while a local import is held. */
 export const IMPORT_BUSY_MESSAGE = 'An import is already running';
+/** An import cannot start while the workspace storage is unavailable. */
 export const IMPORT_UNAVAILABLE_MESSAGE = 'The workspace storage is unavailable';
+/** A dropped File without a native disk source. */
 export const DROP_FILES_INVALID_MESSAGE = 'Only files from your computer can be imported';
+/** Clears filters that could hide newly imported files. */
 export const IMPORT_CLEAR_FILTERS_LABEL = 'Show imported files';
 /** The local batch source limit message, before any source is imported. */
 export const tooManyImportFiles = (count: number): string => `At most ${count} files at once`;

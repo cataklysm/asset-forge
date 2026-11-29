@@ -1,19 +1,9 @@
 import { useState } from 'react';
-import { AssetStatusSchema, FileRoleSchema, type AssetDetail, type FileRole } from '@assetforge/contracts';
+import { AssetStatusSchema, type AssetDetail, type FileRole } from '@assetforge/contracts';
 import { ApiError, call, describeError } from '../api';
 import { distinct } from '../format';
 import type { ImportProgressState } from '../import-progress';
-import {
-  ANALYSE_ASSET_TITLE,
-  ANALYSE_LABEL,
-  CAPTION_ASSET_TITLE,
-  CAPTION_LABEL,
-  label,
-  RETRY_LABEL,
-  SITE_IMPORT_LABEL,
-  URL_IMPORT_LABEL,
-} from '../labels';
-import { roleOptions } from '../role-options';
+import { ANALYSE_ASSET_TITLE, ANALYSE_LABEL, CAPTION_ASSET_TITLE, CAPTION_LABEL, label, RETRY_LABEL } from '../labels';
 import { ALERT, BUTTON, PAGE_TITLE, SELECT } from '../ui';
 import { AssetActions } from './AssetActions';
 import { CommitInput } from './CommitInput';

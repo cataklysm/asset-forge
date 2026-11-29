@@ -40,6 +40,18 @@ import { renameHandlers, renameThroughDialog } from './rename-flow';
 const INITIAL: InboxListState = { filters: NO_FILE_FILTERS, scrollOffset: 0 };
 const OAK = assetSummary({ name: 'Oak' });
 
+it('accepts dropped files into Inbox without an asset target or file picker', async () => {
+  const api = install([], { 'files:import': () => [] });
+  Object.assign(window.assetForge, { getDroppedPaths: () => ['C:\\in\\drop.png'] });
+  render(<Harness />);
+  const zone = await screen.findByRole('region', { name: 'Import files to Inbox' });
+  fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'drop.png')] } });
+  await waitFor(() =>
+    expect(callsOf(api, 'files:import')).toEqual([{ sourcePaths: ['C:\\in\\drop.png'], unpackArchives: false }]),
+  );
+  expect(callsOf(api, 'dialog:pickFiles')).toEqual([]);
+});
+
 type ListRequest = IpcRequest<'files:list'>;
 
 /** Serves the files that `current()` returns, page by page; with `ids` only those. */

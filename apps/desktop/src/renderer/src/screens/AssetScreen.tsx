@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AssetDetail, FileRole, FileTarget } from '@assetforge/contracts';
+import type { AssetDetail, FileTarget } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
 import { ApiError, call, describeError } from '../api';
 import { attempt } from '../attempt';

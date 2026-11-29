@@ -3,7 +3,11 @@ import { expect, it, vi } from 'vitest';
 import { FileDropZone } from '../../src/renderer/src/components/FileDropZone';
 
 it('keeps the drop overlay across child drag transitions with no relatedTarget', () => {
-  render(<FileDropZone destinationName="Oak" role="reference" busy={false} onFiles={() => {}}><span>Child</span></FileDropZone>);
+  render(
+    <FileDropZone destinationName="Oak" role="reference" busy={false} onFiles={() => {}}>
+      <span>Child</span>
+    </FileDropZone>,
+  );
   const zone = screen.getByRole('region');
   const child = screen.getByText('Child');
   const dataTransfer = { types: ['Files'], files: [] };
@@ -17,10 +21,18 @@ it('keeps the drop overlay across child drag transitions with no relatedTarget',
 
 it('resets hover on Escape, blur and dragend without consuming ordinary text drops', () => {
   const onFiles = vi.fn();
-  render(<FileDropZone destinationName="Oak" busy={false} onFiles={onFiles}><span>Files</span></FileDropZone>);
+  render(
+    <FileDropZone destinationName="Oak" busy={false} onFiles={onFiles}>
+      <span>Files</span>
+    </FileDropZone>,
+  );
   const zone = screen.getByRole('region');
   const dataTransfer = { types: ['Files'], files: [] };
-  for (const reset of [() => fireEvent.keyDown(window, { key: 'Escape' }), () => fireEvent.blur(window), () => fireEvent.dragEnd(window)]) {
+  for (const reset of [
+    () => fireEvent.keyDown(window, { key: 'Escape' }),
+    () => fireEvent.blur(window),
+    () => fireEvent.dragEnd(window),
+  ]) {
     fireEvent.dragEnter(zone, { dataTransfer });
     expect(screen.getByText('Add files to Oak')).toBeTruthy();
     reset();

@@ -219,7 +219,18 @@ export function UrlImportResultView({
         </ul>
       )}
       <div className="flex justify-end">
-        {result.queued + result.alreadyQueued > 0 && navigation.onJobs !== undefined && <button type="button" className={BUTTON} onClick={() => { onClose(); navigation.onJobs?.(); }}>Open Jobs</button>}
+        {result.queued + result.alreadyQueued > 0 && navigation.onJobs !== undefined && (
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={() => {
+              onClose();
+              navigation.onJobs?.();
+            }}
+          >
+            Open Jobs
+          </button>
+        )}
         <button ref={closeRef} type="button" className={BUTTON} onClick={onClose}>
           {CLOSE_LABEL}
         </button>

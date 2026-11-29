@@ -3,8 +3,7 @@ import { FileTargetSchema, ImportProgressSchema, ImportResultSchema } from './fi
 import { FileOriginSchema, IMPORT_URL_STRING_MAX, MAX_IMPORT_URLS, UrlImportResultSchema } from './url-import';
 import { type ChannelContracts, EmptyRequestSchema, IdSchema } from './ipc-shared';
 
-/** Maximum disk sources in one local import, before ZIP entries are expanded. */
-export const LOCAL_IMPORT_SOURCES_MAX = 1000;
+import { LOCAL_IMPORT_SOURCES_MAX } from './import-limits';
 
 /** The import channels: files and URLs into the workspace, progress and cancel of an import, and file origins. */
 export const importChannels = {

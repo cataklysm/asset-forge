@@ -353,7 +353,9 @@ export function AppShell({
             />
           )}
           <main ref={mainRef} key={reloadKey} className="flex min-h-0 flex-1 flex-col overflow-auto">
-            <StorageAvailableContext.Provider value={!unreachable}><StorageReturnContext.Provider value={reloadKey}>{children}</StorageReturnContext.Provider></StorageAvailableContext.Provider>
+            <StorageAvailableContext.Provider value={!unreachable}>
+              <StorageReturnContext.Provider value={reloadKey}>{children}</StorageReturnContext.Provider>
+            </StorageAvailableContext.Provider>
           </main>
         </div>
       </div>

@@ -88,7 +88,10 @@ export function FileDropZone({ destinationName, role, busy, onFiles, children }:
       onDragLeave={(event) => {
         if (!isFileDrag(event.dataTransfer)) return;
         depth.current = Math.max(0, depth.current - 1);
-        if (depth.current === 0 || (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget))) {
+        if (
+          depth.current === 0 ||
+          (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget))
+        ) {
           depth.current = 0;
           setHovering(false);
         }
@@ -110,7 +113,9 @@ export function FileDropZone({ destinationName, role, busy, onFiles, children }:
           className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 rounded-dialog border-2 border-dashed border-accent bg-bg/95 p-6 text-center text-text"
         >
           <Upload size={30} className="text-accent" aria-hidden />
-          <p className="text-lg font-semibold">{!available ? IMPORT_UNAVAILABLE_MESSAGE : busy ? IMPORT_BUSY_MESSAGE : dropFilesTitle(destinationName)}</p>
+          <p className="text-lg font-semibold">
+            {!available ? IMPORT_UNAVAILABLE_MESSAGE : busy ? IMPORT_BUSY_MESSAGE : dropFilesTitle(destinationName)}
+          </p>
           {role !== undefined && <p className="text-sm text-muted">{label(role)}</p>}
         </div>
       )}

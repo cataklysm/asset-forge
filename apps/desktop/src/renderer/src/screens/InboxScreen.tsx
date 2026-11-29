@@ -239,7 +239,18 @@ export function InboxScreen({ state, onStateChange, onBusyChange }: Props) {
         {result !== null && (
           <ResultStrip title={result.title} failures={result.failures} onDismiss={() => setResult(null)} />
         )}
-        {localImport.completed > 0 && (hasFilters(state.filters) || state.filters.query.trim() !== '') && <div><button type="button" className={BUTTON} title="Clears file filters" onClick={() => setFilters(NO_FILE_FILTERS)}>{IMPORT_CLEAR_FILTERS_LABEL}</button></div>}
+        {localImport.completed > 0 && (hasFilters(state.filters) || state.filters.query.trim() !== '') && (
+          <div>
+            <button
+              type="button"
+              className={BUTTON}
+              title="Clears file filters"
+              onClick={() => setFilters(NO_FILE_FILTERS)}
+            >
+              {IMPORT_CLEAR_FILTERS_LABEL}
+            </button>
+          </div>
+        )}
         <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
           <button
             type="button"
