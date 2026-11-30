@@ -10,6 +10,15 @@ export const BACKUP_CHECK_WORKER_BUILD = '../.test-build/backup-check-worker.mjs
  */
 export async function setup(): Promise<void> {
   await build({
+    entryPoints: [fileURLToPath(new URL('../src/database-worker.ts', import.meta.url))],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    external: ['better-sqlite3'],
+    outfile: fileURLToPath(new URL('../.test-build/database-worker.mjs', import.meta.url)),
+    logLevel: 'warning',
+  });
+  await build({
     entryPoints: [fileURLToPath(new URL('../src/duplicate-search-worker.ts', import.meta.url))],
     bundle: true,
     platform: 'node',

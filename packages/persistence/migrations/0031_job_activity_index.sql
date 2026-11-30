@@ -1,0 +1,1 @@
+CREATE INDEX `job_type_status_created_at_id_idx` ON `job` (`type`,`status`,`created_at`,`id`);

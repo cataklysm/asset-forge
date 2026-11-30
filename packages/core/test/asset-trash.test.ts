@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ANALYZE_FILE_JOB,
   CAPTION_FILE_JOB,
@@ -36,6 +36,7 @@ import {
   trashAsset,
   trashedAssetCount,
   trashFiles,
+  sweepTrash,
   updateAsset,
   updateWorkflowStep,
   type JobControl,
@@ -354,6 +355,46 @@ describe('restoreAsset', () => {
 });
 
 describe('purgeAsset', () => {
+  it('deletes directly, retaining an exact-path journal for a failed binary removal until recovery', async () => {
+    const t = await setup();
+    const { asset, file } = await withAsset(t);
+    await trashAsset(t.session, t.control, asset.id);
+    const move = vi.spyOn(t.storage, 'move');
+    const begin = vi.spyOn(t.db.fileMoves, 'begin');
+    t.storage.failNext('remove', new Error('EBUSY'));
+
+    expect(await purgeAsset(t.session, t.control, asset.id)).toEqual({ purged: true, failed: 0, cancelled: false });
+    expect(move).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+    expect(await t.db.files.get(file.id)).toBeNull();
+    expect(await t.storage.exists(file.relativePath)).toBe(true);
+    expect(await t.db.files.listPurgePaths()).toEqual([{ fileId: file.id, relativePath: file.relativePath }]);
+
+    expect(await sweepTrash({ storage: t.storage, files: t.db.files })).toEqual({
+      removed: [file.relativePath],
+      skipped: [],
+    });
+    expect(await t.storage.exists(file.relativePath)).toBe(false);
+    expect(await t.db.files.listPurgedIds()).toEqual([]);
+  });
+
+  it('retains direct-purge cleanup when a dropped share reports a successful removal', async () => {
+    const t = await setup();
+    const { asset, file } = await withAsset(t);
+    await trashAsset(t.session, t.control, asset.id);
+    vi.spyOn(t.storage, 'remove').mockImplementationOnce(async () => {
+      t.storage.reachable = false;
+    });
+    expect(await purgeAsset(t.session, t.control, asset.id)).toMatchObject({ purged: true, failed: 0 });
+    expect(await t.db.files.listPurgePaths()).toEqual([{ fileId: file.id, relativePath: file.relativePath }]);
+    expect(await sweepTrash({ storage: t.storage, files: t.db.files })).toEqual({ removed: [], skipped: [] });
+    t.storage.reachable = true;
+    expect(await sweepTrash({ storage: t.storage, files: t.db.files })).toEqual({
+      removed: [file.relativePath],
+      skipped: [],
+    });
+  });
+
   it('purges every file, the asset and its directory', async () => {
     const t = await setup();
     const { asset } = await withAsset(t);

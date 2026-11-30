@@ -15,13 +15,7 @@ function fixture(paused = false) {
     database: {
       duplicates: { stats: async () => ({ paused }), setPaused, reset },
       jobs: {
-        listByStatus: async (status: string) =>
-          status === 'running'
-            ? [
-                { id: 'scanner', type: 'image.fingerprint' },
-                { id: 'other-cpu-job', type: 'file.extract' },
-              ]
-            : [],
+        activeIdsOfType: async (type: string) => (type === 'image.fingerprint' ? ['scanner'] : []),
       },
     },
   } as unknown as WorkspaceSession;

@@ -22,9 +22,9 @@ export interface AssetPurgeCount {
 
 /**
  * The purge of an asset in the trash as `emptyTrash` counts it. Never rejects: an asset that is gone or no longer
- * in the trash counts as not purged, a failure of the final write too. A file whose trash move succeeded but whose
- * purge failed stays detached in the file trash and no longer holds the asset, so running the purge again deletes
- * the asset. When a running job placed a file into the asset meanwhile, the file loop runs once more before the
+ * in the trash counts as not purged, a failure of the final write too. A failed file purge leaves the file attached;
+ * a committed purge leaves an exact-path cleanup journal until the binary is removed. When a running job placed a
+ * file into the asset meanwhile, the file loop runs once more before the
  * asset stays. With hooks, the total grows by the files of every pass, every file counts as done once handled, and
  * a cancel asked before a file stops the purge there: purged files are gone and the asset stays in the trash.
  *

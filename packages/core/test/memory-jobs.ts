@@ -1,6 +1,7 @@
 import {
   ACTIVE_JOB_STATUSES,
   FILE_DOWNLOAD_JOB,
+  FileDownloadPayloadSchema,
   FINISHED_JOB_STATUSES,
   JOB_ERROR_MESSAGES,
   JobStatusSchema,
@@ -77,6 +78,20 @@ export function restoreInPlace<T extends object>(rows: T[]): () => void {
 
 /** The job queue over an array, following the contract of the SQLite repository. */
 export class InMemoryJobRepository implements JobRepository {
+  async activeIdsOfType(type: string): Promise<string[]> {
+    return [...this.rows.values()]
+      .filter((job) => job.type === type && isActive(job.status))
+      .sort(oldestFirst)
+      .map((job) => job.id);
+  }
+
+  async hasActiveDownloadForProfile(profileId: string): Promise<boolean> {
+    return [...this.rows.values()].some((job) => {
+      if (job.type !== FILE_DOWNLOAD_JOB || !isActive(job.status)) return false;
+      const payload = FileDownloadPayloadSchema.safeParse(job.payload);
+      return payload.success && payload.data.v === 2 && payload.data.siteProfileId === profileId;
+    });
+  }
   /** Stored rows; callers may inspect them. Every method returns copies. */
   readonly rows: Job[] = [];
   readonly operationByJob = new Map<string, { id: string; name: string }>();

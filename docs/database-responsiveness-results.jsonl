@@ -1,0 +1,8 @@
+{"variant":"worker-maintenance-1","operation":"rename-tag","workers":false,"assets":2000,"files":10000,"elapsedMs":346,"maxEventLoopLagMs":362}
+{"variant":"worker-maintenance-1","operation":"rename-tag","workers":true,"assets":2000,"files":10000,"elapsedMs":346,"maxEventLoopLagMs":9}
+{"variant":"worker-maintenance-1","operation":"rebuild-index","workers":false,"assets":2000,"files":10000,"elapsedMs":384,"maxEventLoopLagMs":95}
+{"variant":"worker-maintenance-1","operation":"rebuild-index","workers":true,"assets":2000,"files":10000,"elapsedMs":491,"maxEventLoopLagMs":15}
+{"variant":"worker-maintenance-2","operation":"rename-tag","workers":false,"assets":2000,"files":10000,"elapsedMs":344,"maxEventLoopLagMs":349}
+{"variant":"worker-maintenance-2","operation":"rename-tag","workers":true,"assets":2000,"files":10000,"elapsedMs":336,"maxEventLoopLagMs":13}
+{"variant":"worker-maintenance-2","operation":"rebuild-index","workers":false,"assets":2000,"files":10000,"elapsedMs":427,"maxEventLoopLagMs":131}
+{"variant":"worker-maintenance-2","operation":"rebuild-index","workers":true,"assets":2000,"files":10000,"elapsedMs":499,"maxEventLoopLagMs":8}

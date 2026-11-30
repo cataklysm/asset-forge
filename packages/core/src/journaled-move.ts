@@ -21,6 +21,18 @@ const MOVE_FAILED = 'The file could not be moved; it may be in use, missing, or 
  *   commit's error when the move could not be completed (see `commitMove`)
  */
 export async function moveAndCommit(session: WorkspaceSession, file: FileRecord, target: string): Promise<FileRecord> {
+  await moveBinary(session, file, target);
+  return commitMove(session, file.id);
+}
+
+/**
+ * Moves a begun journal's binary without committing its metadata; failed moves abort their journal.
+ * @param session open workspace
+ * @param file source file
+ * @param target journaled destination
+ * @returns after the binary move, ready for an individual or atomic batch commit
+ */
+export async function moveBinary(session: WorkspaceSession, file: FileRecord, target: string): Promise<void> {
   try {
     await session.storage.move(file.relativePath, target);
   } catch (error) {
@@ -32,7 +44,6 @@ export async function moveAndCommit(session: WorkspaceSession, file: FileRecord,
     if (error instanceof AssetForgeError) throw error;
     throw new InvalidOperationError(MOVE_FAILED, { cause: error });
   }
-  return commitMove(session, file.id);
 }
 
 /**

@@ -102,8 +102,8 @@ export function createLibraryHandlers(dependencies: LibraryHandlerDependencies):
     'projects:create': (request) => manager.exclusive((session) => createProject(session, request)),
     'projects:update': (request) => manager.exclusive((session) => updateProject(session, request.id, request.patch)),
 
-    'assets:list': (request) => manager.read((session) => listAssets(session, request)),
-    'assets:get': (request) => manager.read((session) => getAssetDetail(session, request.id)),
+    'assets:list': (request) => manager.readStable((session) => listAssets(session, request)),
+    'assets:get': (request) => manager.readStable((session) => getAssetDetail(session, request.id)),
     'assets:create': (request) => manager.exclusive((session) => createAsset(session, request)),
     'assets:update': (request) => manager.exclusive((session) => updateAndRead(session, request)),
     // Validation and the two-step write must not interleave with a file move.

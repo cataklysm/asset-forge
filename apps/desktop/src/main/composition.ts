@@ -29,6 +29,8 @@ const DATABASE_FILE_NAME = 'assetforge.sqlite';
 
 /** What the host passes to the workspace wiring. */
 export interface CompositionOptions {
+  /** Persistent database operation workers. */
+  databaseWorkerUrl?: URL;
   /** The app's `userData` directory. */
   userDataPath: string;
   /**
@@ -87,6 +89,7 @@ export function createWorkspaceHost(options: CompositionOptions): WorkspaceHost 
         check,
         queueWorkerUrl: options.queueWorkerUrl,
         duplicateWorkerUrl: options.duplicateWorkerUrl,
+        databaseWorkerUrl: options.databaseWorkerUrl,
       }),
     deleteDatabase: (workspaceId) => deleteDatabaseDirectory(userDataPath, workspaceId),
     databaseExists: async (workspaceId) => isFile(databaseFilePath(userDataPath, workspaceId)),

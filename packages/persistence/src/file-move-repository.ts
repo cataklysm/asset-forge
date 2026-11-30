@@ -1,8 +1,14 @@
 import type { FileRecord, FileRole } from '@assetforge/contracts';
-import { InvalidOperationError, NotFoundError, type FileMove, type FileMoveRepository } from '@assetforge/core';
+import {
+  InvalidOperationError,
+  NotFoundError,
+  ValidationFailedError,
+  type FileMove,
+  type FileMoveRepository,
+} from '@assetforge/core';
 import { asc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { clearCoverOutside, toRecordWithTags } from './file-records.js';
+import { clearCoverOutside, toRecords } from './file-records.js';
 import { file, fileMove } from './schema.js';
 import { reindexAssets } from './search-index.js';
 
@@ -78,11 +84,23 @@ function refuseAgainstTrash(kind: FileMove['kind'], trashed: boolean): void {
  */
 export function createFileMoveRepository(database: BetterSQLite3Database): FileMoveRepository {
   return {
+    get: (fileId) => getMove(database, fileId),
     begin: (move) => beginMove(database, move),
     commit: (fileId) => commitMove(database, fileId),
+    commitMany: (fileIds) => commitMoves(database, fileIds),
     abort: (fileId) => abortMove(database, fileId),
     list: () => listMoves(database),
   };
+}
+
+/**
+ * @param database workspace connection
+ * @param fileId file id
+ * @returns its pending move, or null
+ */
+async function getMove(database: BetterSQLite3Database, fileId: string): Promise<FileMove | null> {
+  const row = database.select().from(fileMove).where(eq(fileMove.fileId, fileId)).get();
+  return row === undefined ? null : toMove(row);
 }
 
 /**
@@ -119,33 +137,65 @@ async function beginMove(database: BetterSQLite3Database, move: FileMove): Promi
  * @returns the moved file
  */
 async function commitMove(database: BetterSQLite3Database, fileId: string): Promise<FileRecord> {
+  return (await commitMoves(database, [fileId]))[0]!;
+}
+
+/**
+ * @param database workspace connection
+ * @param fileIds prepared move ids
+ * @returns files after one atomic commit with one index update per distinct asset
+ */
+async function commitMoves(database: BetterSQLite3Database, fileIds: readonly string[]): Promise<FileRecord[]> {
+  if (fileIds.length > 50 || new Set(fileIds).size !== fileIds.length)
+    throw new ValidationFailedError('Move batches require at most 50 distinct files');
+  if (fileIds.length === 0) return [];
+  return database.transaction((transaction) => {
+    const applied = fileIds.map((fileId) => applyMove(transaction, fileId));
+    reindexAssets(
+      transaction,
+      applied.flatMap(({ previousAssetId, row }) => [previousAssetId, row.assetId]),
+    );
+    return toRecords(
+      transaction,
+      applied.map(({ row }) => row),
+    );
+  });
+}
+
+/**
+ * Applies one validated journal inside its caller's transaction; the caller indexes and hydrates the whole batch.
+ * @param transaction current transaction
+ * @param fileId pending move
+ * @returns changed row and its former asset
+ */
+function applyMove(
+  transaction: BetterSQLite3Database,
+  fileId: string,
+): { previousAssetId: string | null; row: typeof file.$inferSelect } {
   // Throwing inside the transaction rolls back every statement. The same commit runs in startup
   // recovery, so an interrupted move into or out of the trash ends consistent in either direction.
-  return database.transaction((transaction) => {
-    const move = transaction.select().from(fileMove).where(eq(fileMove.fileId, fileId)).get();
-    if (!move) throw new NotFoundError(`File ${fileId} has no move in progress`);
-    const current = transaction
-      .select({ assetId: file.assetId, role: file.role, deletedAt: file.deletedAt })
-      .from(file)
-      .where(eq(file.id, fileId))
-      .get();
-    if (!current) throw new NotFoundError(`File ${fileId} does not exist`);
-    // A refused commit keeps the journal row and the file row as they are.
-    refuseAgainstTrash(move.kind, current.deletedAt !== null);
-    // The row was read in this transaction just above, so the update always returns it.
-    const row = transaction
-      .update(file)
-      .set({ relativePath: move.targetRelativePath, ...placementOf(move, current) })
-      .where(eq(file.id, fileId))
-      .returning()
-      .get()!;
-    // A trashed file is in no asset, so every chosen cover pointing at it is cleared; a restore
-    // never makes it a chosen cover again.
-    clearCoverOutside(transaction, fileId, row.assetId);
-    reindexAssets(transaction, [current.assetId, row.assetId]);
-    transaction.delete(fileMove).where(eq(fileMove.fileId, fileId)).run();
-    return toRecordWithTags(transaction, row);
-  });
+  const move = transaction.select().from(fileMove).where(eq(fileMove.fileId, fileId)).get();
+  if (!move) throw new NotFoundError(`File ${fileId} has no move in progress`);
+  const current = transaction
+    .select({ assetId: file.assetId, role: file.role, deletedAt: file.deletedAt })
+    .from(file)
+    .where(eq(file.id, fileId))
+    .get();
+  if (!current) throw new NotFoundError(`File ${fileId} does not exist`);
+  // A refused commit keeps the journal row and the file row as they are.
+  refuseAgainstTrash(move.kind, current.deletedAt !== null);
+  // The row was read in this transaction just above, so the update always returns it.
+  const row = transaction
+    .update(file)
+    .set({ relativePath: move.targetRelativePath, ...placementOf(move, current) })
+    .where(eq(file.id, fileId))
+    .returning()
+    .get()!;
+  // A trashed file is in no asset, so every chosen cover pointing at it is cleared; a restore
+  // never makes it a chosen cover again.
+  clearCoverOutside(transaction, fileId, row.assetId);
+  transaction.delete(fileMove).where(eq(fileMove.fileId, fileId)).run();
+  return { previousAssetId: current.assetId, row };
 }
 
 /**

@@ -36,6 +36,7 @@ import {
 } from './job-rows.js';
 import { qualified } from './qualified.js';
 import { file, job } from './schema.js';
+import { createJobActivityReader } from './job-activity-reader.js';
 
 /** A handle that can read and insert: the database or a transaction on it. */
 type JobWriter = Pick<BetterSQLite3Database, 'select' | 'insert'>;
@@ -106,6 +107,7 @@ export function createJobRepository(database: BetterSQLite3Database): JobReposit
     get: (id) => getJob(database, id),
     setExportResult: async (id, outcome) => setExportResult(database, id, outcome),
     listByStatus: (status) => listByStatus(database, status),
+    ...createJobActivityReader(database),
     claimNext: (input) => claimNext(database, input),
     nextRunAfter: (types, excludeLanes) => nextRunAfter(database, types, excludeLanes),
     finish: (id, input) => finish(database, id, input),
