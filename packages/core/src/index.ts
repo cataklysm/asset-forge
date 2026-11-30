@@ -67,6 +67,8 @@ export * from './ports/analysis-repositories.js';
 export * from './ports/caption-repositories.js';
 export * from './ports/asset-repositories.js';
 export * from './ports/file-repositories.js';
+export * from './ports/file-set-repository.js';
+export * from './asset-file-sets.js';
 export * from './ports/generation-repository.js';
 export * from './ports/image-provider.js';
 export * from './ports/job-repository.js';

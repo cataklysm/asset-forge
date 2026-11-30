@@ -295,8 +295,11 @@ export function TrashScreen({ state, onStateChange }: Props) {
   return (
     <Page
       title={TRASH_LABEL}
-      count={total}
-      countTitle="Files in the trash"
+      description={
+        total === null || trash.assetCount === null || trash.projectCount === null
+          ? 'Loading trash…'
+          : `${total} ${total === 1 ? 'file' : 'files'} · ${assetTotal} ${assetTotal === 1 ? 'asset' : 'assets'} · ${projectTotal} ${projectTotal === 1 ? 'project' : 'projects'}`
+      }
       actions={
         emptying.progress !== null ? (
           <CountProgressView
@@ -439,7 +442,18 @@ export function TrashScreen({ state, onStateChange }: Props) {
                     })
                   }
                   onDeleteKey={() => askPurge(selected)}
-                  emptyText={TRASH_EMPTY_TEXT}
+                  emptyText={assetTotal > 0 || projectTotal > 0 ? 'No individually deleted files' : TRASH_EMPTY_TEXT}
+                  emptyAction={
+                    assetTotal > 0 || projectTotal > 0 ? (
+                      <button
+                        type="button"
+                        className={BUTTON}
+                        onClick={() => setSection(assetTotal > 0 ? 'assets' : 'projects')}
+                      >
+                        View deleted {assetTotal > 0 ? 'assets' : 'projects'}
+                      </button>
+                    ) : undefined
+                  }
                   selectionDisabled={busy || emptying.progress !== null}
                   viewer={{
                     fileId: shown?.id ?? null,

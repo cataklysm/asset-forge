@@ -1,19 +1,20 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-bg: #060b1d;
-  --color-surface: #0c1428;
-  --color-raised: #131d36;
-  --color-nav-active: #26324d;
-  --color-line: #2a3550;
-  --color-line-strong: #4a5670;
-  --color-text: #e8ebf2;
-  --color-muted: #97a1b5;
+  --color-bg: #101419;
+  --color-surface: #181e26;
+  --color-raised: #222b36;
+  --color-nav-active: #183c49;
+  --color-line: #303b49;
+  --color-line-strong: #536378;
+  --color-text: #edf1f7;
+  --color-muted: #a6b2c3;
   --color-accent: #38c6f4;
   --color-accent-soft: #0f2b3d;
   --color-danger: #f87171;
   --color-danger-soft: #2a1015;
   --color-warning: #fbbf24;
+  --color-success: #4ade80;
   --color-ai: #b9a3ff;
   --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --radius-control: 6px;

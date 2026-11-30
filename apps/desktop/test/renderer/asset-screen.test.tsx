@@ -1,3 +1,4 @@
+import { openFileFilters } from './file-filter-flow';
 import { chooseImport, importRoleField, openImportOptions } from './import-flow';
 import { call } from '../../src/renderer/src/api';
 import { AppShell } from '../../src/renderer/src/components/AppShell';
@@ -270,6 +271,7 @@ it('offers to clear active file filters after a successful drop', async () => {
   Object.assign(window.assetForge, { getDroppedPaths: () => ['C:\\in\\a.png'] });
   const user = userEvent.setup();
   render(<Harness id={asset.id} />);
+  await openFileFilters();
   await user.selectOptions(await screen.findByRole('combobox', { name: 'File type' }), 'video');
   fireEvent.drop(screen.getByRole('region', { name: `Import files to ${asset.name}` }), {
     dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.png')] },
@@ -435,6 +437,7 @@ it('tabs show counts from list totals and the active tab survives remount', asyn
   // An active filter does not change the tab count.
   await screen.findByText('f0.png');
   api.set('files:list', (request) => (request.kind === 'model' ? pageOf([]) : listOf(files)(request)));
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'model');
   await screen.findByText('No matching files');
   expect(screen.getByRole('tab', { name: 'Files 7' })).toBeTruthy();
@@ -854,6 +857,7 @@ it('a role change that the active role filter no longer matches moves on to the 
   });
   render(<Harness id={asset.id} />);
   await screen.findByText('a.png');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'reference');
   const dialog = await openFile(user, 'b.png');
   expect(within(dialog).getByText('2 / 3')).toBeTruthy();
@@ -1265,6 +1269,7 @@ it('a failed count read under a filtered list marks the Files tab count until a 
     expect(countOf().textContent).toBe('3');
     expect(countOf().title).toBe('');
 
+    await openFileFilters();
     fireEvent.change(screen.getByRole('combobox', { name: 'File type' }), { target: { value: 'model' } });
     await screen.findByText('No matching files');
     countFails = true;
@@ -1378,6 +1383,7 @@ it('files tab: Analyse all sends the asset scope with the current filters', asyn
   const api = install(asset, { 'files:list': listOf([leaf]), ...analysisHandlers() });
   renderWithProvider(asset.id);
   await screen.findByText('leaf.png');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'texture');
   await user.click(screen.getByRole('button', { name: 'Analyse all' }));
   await screen.findByRole('dialog', { name: 'Analyse' });
@@ -1426,6 +1432,7 @@ it('files tab: the Proposals toggle lists only files with a proposal and blocks 
   });
   renderWithProvider(asset.id);
   await screen.findByText('plain.png');
+  await openFileFilters();
   const toggle = screen.getByRole('button', { name: 'Proposals' });
   expect(toggle.getAttribute('aria-pressed')).toBe('false');
   await user.click(toggle);
@@ -1457,7 +1464,8 @@ it('the header Analyse starts the whole asset', async () => {
   const asset = assetDetail();
   const api = install(asset, analysisHandlers());
   renderWithProvider(asset.id);
-  const header = await screen.findByRole('button', { name: 'Analyse' });
+  await user.click(await screen.findByRole('button', { name: 'Asset actions' }));
+  const header = screen.getByRole('menuitem', { name: 'Analyse asset' });
   expect(header.title).toBe(ANALYSE_ASSET_TITLE);
   await user.click(header);
   await screen.findByRole('dialog', { name: 'Analyse' });
@@ -1662,9 +1670,10 @@ it('without a configured provider the header Analyse is disabled with the reason
   const asset = assetDetail();
   install(asset, analysisHandlers(null));
   renderWithProvider(asset.id);
-  const header = (await screen.findByRole('button', { name: 'Analyse' })) as HTMLButtonElement;
+  await userEvent.click(await screen.findByRole('button', { name: 'Asset actions' }));
+  const header = screen.getByRole('menuitem', { name: 'Analyse asset' });
   await waitFor(() => expect(header.title).toBe(JOB_ERROR_MESSAGES.provider_not_configured));
-  expect(header.disabled).toBe(true);
+  expect(header.getAttribute('aria-disabled')).toBe('true');
 });
 
 it('renaming an asset tag re-reads the asset and reloads the files tab', async () => {
@@ -1743,6 +1752,7 @@ it('files tab: the tag filter of the tab follows a rename', async () => {
     </TagsProvider>,
   );
   await screen.findByText('c1.png');
+  await openFileFilters();
   await user.type(screen.getByRole('combobox', { name: 'Tags' }), 'front view{Enter}');
   expect(await screen.findByRole('button', { name: 'Remove front view' })).toBeTruthy();
   await renameThroughDialog(user, 'Front View', 'Front');
@@ -1764,6 +1774,7 @@ it('files tab: after a rename no list request carries the old tag name', async (
     </TagsProvider>,
   );
   await screen.findByText('c1.png');
+  await openFileFilters();
   await user.type(screen.getByRole('combobox', { name: 'Tags' }), 'front view{Enter}');
   await waitFor(() =>
     expect((callsOf(api, 'files:list') as ListRequest[]).some((r) => r.tagNames?.join() === 'front view')).toBe(true),
@@ -1790,6 +1801,7 @@ it('files tab: a rename reloads the list where it was, also with a filter on the
     </TagsProvider>,
   );
   await screen.findByText('File 0.png');
+  await openFileFilters();
   await user.type(screen.getByRole('combobox', { name: 'Tags' }), 'front view{Enter}');
   await screen.findByRole('button', { name: 'Remove front view' });
   const grid = await waitFor(() => {
@@ -2224,7 +2236,8 @@ it('the asset header Caption opens the caption start dialog for the asset', asyn
   const api = install(asset, { 'files:list': listOf([leaf]), ...captionHandlers() });
   renderWithProvider(asset.id);
   await screen.findByText('leaf.png');
-  const header = screen.getAllByRole('button', { name: 'Caption' }).find((b) => b.title === CAPTION_ASSET_TITLE)!;
+  await user.click(screen.getByRole('button', { name: 'Asset actions' }));
+  const header = screen.getByRole('menuitem', { name: 'Caption asset' });
   await user.click(header);
   await screen.findByRole('dialog', { name: 'Caption' });
   await waitFor(() => expect(callsOf(api, 'captions:preview')).toHaveLength(1));

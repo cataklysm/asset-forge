@@ -1,11 +1,12 @@
-import { CheckCheck, LayoutGrid, List, type LucideIcon } from 'lucide-react';
+import { useId, useState } from 'react';
+import { CheckCheck, LayoutGrid, List, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { FILE_KIND_OPTIONS, PROPOSALS_BLOCK_ANALYSE_ALL, PROPOSALS_BLOCK_CAPTION_ALL } from '../labels';
 import type { AssetView, FileFilters } from '../list-state';
 import { ROLES, roleOptions } from '../role-options';
-import { BUTTON, ICON_BUTTON, SELECT } from '../ui';
-import { AnalyseAllButton, CaptionAllButton } from './AnalysisDialogs';
+import { BORDER, BUTTON, ICON_BUTTON, SELECT } from '../ui';
+import { AnalyseAllButton, CaptionAllButton, useOpenSettings } from './AnalysisDialogs';
 import { CaptionFilter, type CaptionFilterValue } from './CaptionFilter';
-import { FilterBar } from './FilterBar';
+import { Spinner } from './Spinner';
 import { ProposalsToggle } from './ProposalsToggle';
 import { SearchField } from './SearchField';
 import { TagFilter } from './TagFilter';
@@ -38,6 +39,8 @@ export interface FileBrowserToolbarProps {
   onSelectAll?(): void;
   selecting?: boolean;
   selectionDisabled?: boolean;
+  /** Whole-list actions are hidden while a selection has its own action bar. */
+  selectedCount?: number;
   /** The proposal and caption filters, "Analyse all" and "Caption all"; absent where the host offers no analysis. */
   analysis?: {
     /** Whether only files with a tag proposal are shown. */
@@ -62,27 +65,53 @@ export interface FileBrowserToolbarProps {
  */
 export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
   const { total, filters, analysis } = props;
+  const settings = useOpenSettings();
   // The proposal filters are list filters only, never part of a target.
   const listOnly = analysis !== undefined && (analysis.proposals || analysis.caption === 'proposal');
+  const activeFilters =
+    Number(props.showRoleFilter && filters.role !== '') +
+    Number(filters.kind !== '') +
+    filters.tagNames.length +
+    Number(analysis?.proposals === true) +
+    Number((analysis?.caption ?? '') !== '');
+  const [showFilters, setShowFilters] = useState(activeFilters > 0);
+  const panelId = useId();
   return (
-    <FilterBar
-      resultCount={total === null ? null : `${total} ${total === 1 ? 'file' : 'files'}`}
-      onClear={props.canClear ? props.onClear : null}
-      busy={props.busy}
-    >
-      <>
+    <div className="shrink-0 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search files"
           placeholder="Search files"
           value={filters.query}
           onChange={(text) => props.onFilter({ query: text })}
         />
-        {props.showRoleFilter && <RoleSelect filters={filters} onFilter={props.onFilter} />}
-        <KindSelect filters={filters} onFilter={props.onFilter} />
-        {analysis !== undefined && (
-          <ProposalsToggle pressed={analysis.proposals} onToggle={analysis.onToggleProposals} />
-        )}
-        {analysis !== undefined && <CaptionFilter value={analysis.caption} onChange={analysis.onCaption} />}
+        <button
+          type="button"
+          className={BUTTON}
+          aria-expanded={showFilters}
+          aria-controls={showFilters ? panelId : undefined}
+          aria-label="Filters"
+          onClick={() => setShowFilters((value) => !value)}
+        >
+          <SlidersHorizontal size={15} aria-hidden />
+          Filters
+          {activeFilters > 0 && (
+            <span className="rounded-full bg-accent-soft px-1.5 text-xs text-accent">{activeFilters}</span>
+          )}
+        </button>
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Spinner busy={props.busy} />
+          {total !== null && (
+            <span className="whitespace-nowrap tabular-nums" aria-live="polite">
+              {total} {total === 1 ? 'file' : 'files'}
+            </span>
+          )}
+          {props.canClear && (
+            <button type="button" className={BUTTON} onClick={props.onClear}>
+              Clear filters
+            </button>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-2">
           {props.onSelectAll !== undefined && total !== null && total > 0 && (
             <button
@@ -95,13 +124,13 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
               {props.selecting ? 'Selecting…' : 'Select all'}
             </button>
           )}
-          {analysis !== undefined && (
+          {analysis !== undefined && (props.selectedCount ?? 0) === 0 && (
             <AnalyseAllButton
               blocked={listOnly ? PROPOSALS_BLOCK_ANALYSE_ALL : analysis.blocked}
               onClick={analysis.onAnalyseAll}
             />
           )}
-          {analysis?.onCaptionAll !== undefined && (
+          {analysis?.onCaptionAll !== undefined && (props.selectedCount ?? 0) === 0 && (
             <CaptionAllButton
               blocked={listOnly ? PROPOSALS_BLOCK_CAPTION_ALL : analysis.blocked}
               onClick={analysis.onCaptionAll}
@@ -121,14 +150,50 @@ export function FileBrowserToolbar(props: FileBrowserToolbarProps) {
             </button>
           ))}
         </div>
-      </>
-      <TagFilter
-        value={filters.tagNames}
-        labels={filters.tagLabels}
-        title="Image tags"
-        onChange={(tagNames, tagLabels) => props.onFilter({ tagNames, tagLabels })}
-      />
-    </FilterBar>
+      </div>
+      {showFilters && (
+        <div
+          id={panelId}
+          role="group"
+          aria-label="File filters"
+          className={`flex flex-wrap items-center gap-3 rounded-control border bg-surface p-3 ${BORDER}`}
+        >
+          {props.showRoleFilter && <RoleSelect filters={filters} onFilter={props.onFilter} />}
+          <KindSelect filters={filters} onFilter={props.onFilter} />
+          <TagFilter
+            value={filters.tagNames}
+            labels={filters.tagLabels}
+            title="Image tags"
+            onChange={(tagNames, tagLabels) => props.onFilter({ tagNames, tagLabels })}
+          />
+          {analysis !== undefined && (
+            <ProposalsToggle pressed={analysis.proposals} onToggle={analysis.onToggleProposals} />
+          )}
+          {analysis !== undefined && (
+            <label className="flex items-center gap-2 text-sm text-muted">
+              Caption status
+              <CaptionFilter value={analysis.caption} onChange={analysis.onCaption} />
+            </label>
+          )}
+        </div>
+      )}
+      {analysis?.blocked != null && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-control border bg-surface px-3 py-2 text-sm ${BORDER}`}
+        >
+          <span className="text-muted">{analysis.blocked}. Set up an analysis provider to tag and caption images.</span>
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={settings.open}
+            disabled={settings.blocked !== null}
+            title={settings.blocked ?? undefined}
+          >
+            Set up analysis
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

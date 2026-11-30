@@ -1,3 +1,4 @@
+import { openFileFilters } from './file-filter-flow';
 import { chooseImport, importRoleField, openImportOptions } from './import-flow';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -368,6 +369,7 @@ it('filters and scroll offset survive navigation; the selection does not', async
   expect(callsOf(api, 'files:list')).toContainEqual({ limit: 1, offset: 0, scope: { kind: 'inbox' } });
 
   await user.type(screen.getByRole('searchbox', { name: 'Search files' }), 'file');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'image');
   const expected = { limit: 60, offset: 0, scope: { kind: 'inbox' }, query: 'file', kind: 'image' };
   await waitFor(() => expect(callsOf(api, 'files:list').at(-1)).toEqual(expected));
@@ -398,6 +400,7 @@ it('the Caption filter and the Proposals filter survive navigation', async () =>
   const { unmount } = render(<Harness onState={onState} />);
   await screen.findByText('a.png');
 
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Caption' }), 'Missing');
   await user.click(screen.getByRole('button', { name: /Proposals/ }));
   const expected = { limit: 60, offset: 0, scope: { kind: 'inbox' }, caption: 'missing', hasProposal: true };
@@ -430,6 +433,7 @@ it('empty inbox and no-result states', async () => {
   );
   await waitFor(() => expect(callsOf(api, 'dialog:pickFiles')).toHaveLength(1));
 
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'model');
   expect(await screen.findByText('No matching files')).toBeTruthy();
   expect(screen.getAllByRole('button', { name: 'Import' })).toHaveLength(1);
@@ -878,6 +882,7 @@ it('the proposal filter lists only files with a proposal, marks them and blocks 
   );
   expect(within(tile('plain.png')).queryByRole('img', { name: 'Tag proposal' })).toBeNull();
 
+  await openFileFilters();
   const toggle = screen.getByRole('button', { name: 'Proposals' });
   expect(toggle.getAttribute('aria-pressed')).toBe('false');
   await user.click(toggle);

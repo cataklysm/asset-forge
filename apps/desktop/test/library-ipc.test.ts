@@ -97,6 +97,12 @@ describe('library IPC', () => {
       'relations:add': { fromAssetId: uuid, toAssetId: uuid, kind: 'uses' },
       'relations:remove': { fromAssetId: uuid, toAssetId: uuid, kind: 'uses' },
       'files:list': { ...page, scope: { kind: 'inbox' } },
+      'fileSets:list': { assetId: uuid },
+      'fileSets:create': { assetId: uuid, name: 'Shoot May' },
+      'fileSets:rename': { setId: uuid, name: 'Shoot June' },
+      'fileSets:delete': { setId: uuid },
+      'fileSets:addFiles': { setId: uuid, fileIds: [uuid] },
+      'fileSets:removeFiles': { setId: uuid, fileIds: [uuid] },
       'files:import': { sourcePaths: [join(base, 'x.png')] },
       'files:assign': { fileId: uuid, assetId: uuid, role: 'reference' },
       'files:unassign': { fileId: uuid },
@@ -118,7 +124,7 @@ describe('library IPC', () => {
       'assets:removeSource': { assetId: uuid, sourceId: uuid },
       'assets:openSource': { assetId: uuid, sourceId: uuid },
     };
-    expect(Object.keys(requests)).toHaveLength(38);
+    expect(Object.keys(requests)).toHaveLength(44);
     for (const [channel, request] of Object.entries(requests)) {
       expect(ipcContract[channel as IpcChannel].request.safeParse(request).success, channel).toBe(true);
       expect(await call(channel as IpcChannel, request), channel).toMatchObject({
@@ -142,6 +148,32 @@ describe('library IPC', () => {
     // A query without words is dropped, so it does not narrow the list.
     const symbols = await ok('assets:list', { ...page, query: '%' });
     expect(symbols.total).toBe(1);
+  });
+
+  it('creates, renames and removes asset-local file sets through the validated IPC channels', async () => {
+    await openWorkspace();
+    const types = await ok('assetTypes:list', {});
+    const asset = await ok('assets:create', { name: 'Photo shoot', typeId: types[0].id });
+    const set = await ok('fileSets:create', { assetId: asset.id, name: '  Shoot May  ' });
+    expect(set).toMatchObject({ assetId: asset.id, name: 'Shoot May', fileCount: 0 });
+    expect(ipcContract['fileSets:create'].response.safeParse(set).success).toBe(true);
+    expect(await call('fileSets:create', { assetId: asset.id, name: 'SHOOT MAY' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_operation' },
+    });
+    expect(await call('fileSets:create', { assetId: asset.id, name: '   ' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_request' },
+    });
+    expect(await call('fileSets:addFiles', { setId: set.id, fileIds: [uuid] })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_operation' },
+    });
+    await ok('fileSets:rename', { setId: set.id, name: 'Shoot June' });
+    expect(await ok('fileSets:list', { assetId: asset.id })).toMatchObject([{ id: set.id, name: 'Shoot June' }]);
+    await ok('fileSets:delete', { setId: set.id });
+    expect(await ok('fileSets:list', { assetId: asset.id })).toEqual([]);
+    expect(await ok('assets:get', { id: asset.id })).toMatchObject({ id: asset.id });
   });
 
   it('assets:list rejects more than 10 tag names', async () => {

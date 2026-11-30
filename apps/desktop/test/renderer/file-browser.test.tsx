@@ -1,3 +1,4 @@
+import { openFileFilters } from './file-filter-flow';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -840,6 +841,7 @@ it('the file type filter offers Video and asks for the kind video', async () => 
   const api = install({ 'files:list': listOf(many(2)) });
   render(<Harness />);
   await screen.findByText('File 0.png');
+  await openFileFilters();
   const select = screen.getByRole('combobox', { name: 'File type' });
   expect(
     within(select)

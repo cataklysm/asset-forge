@@ -271,16 +271,19 @@ export function PromptSettings() {
   };
 
   return (
-    <section className="flex max-w-4xl flex-col gap-4">
+    <section className="flex max-w-5xl flex-col gap-4">
       <h3 className={SECTION_TITLE}>{PROMPTS_TITLE}</h3>
+      <p className="text-sm text-muted">
+        Choose the instructions used for tags, image prompts and captions. Changes apply across workspaces.
+      </p>
       <div className="flex flex-col gap-4">
         {error !== null && (
           <p role="alert" className={ALERT}>
             {error}
           </p>
         )}
-        <div className="flex items-start gap-6">
-          <div className="flex w-64 shrink-0 flex-col gap-5">
+        <div className="flex flex-col items-stretch gap-5 min-[1150px]:flex-row">
+          <div className="flex w-full shrink-0 flex-col gap-5 min-[1150px]:w-48">
             {PURPOSES.map((purpose) => (
               <PurposeGroup
                 key={purpose}

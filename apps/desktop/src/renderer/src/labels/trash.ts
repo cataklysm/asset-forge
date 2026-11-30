@@ -12,7 +12,8 @@ export const PURGE_LABEL = 'Delete permanently';
 export const PURGE_TITLE = 'Removes the file from disk; asks first';
 export const PURGE_SELECTION_TITLE = 'Removes the files from disk; asks first';
 export const EMPTY_TRASH_LABEL = 'Empty trash';
-export const EMPTY_TRASH_TITLE = 'Removes every file in the trash from disk; asks first';
+export const EMPTY_TRASH_TITLE =
+  'Permanently removes all deleted files, assets and projects, including their files; asks first';
 
 /** The origin of a trashed file that came from the inbox. */
 export const INBOX_LABEL = 'Inbox';

@@ -21,6 +21,7 @@ import type { DescribeController } from './describe-controller.js';
 import { createAssetTrashHandlers } from './asset-trash-handlers.js';
 import { createProjectTrashHandlers } from './project-trash-handlers.js';
 import { createFileHandlers } from './file-handlers.js';
+import { createFileSetHandlers } from './file-set-handlers.js';
 import { createGenerationHandlers } from './generation-handlers.js';
 import { createShowExportFolder } from './export-folder-action.js';
 import { createTrainingSetHandlers, type TrainingSetHandlerDependencies } from './training-set-handlers.js';
@@ -104,6 +105,7 @@ export function createWorkspaceHandlers(
       ...(services.backup === undefined ? {} : { wiring: services.backup }),
     }),
     ...createFileHandlers({ manager, host, jobs }),
+    ...createFileSetHandlers(manager),
     ...createDuplicateHandlers(manager, jobs),
     ...createLibraryHandlers({ manager, dialogs, host }),
     ...createAnalysisHandlers({

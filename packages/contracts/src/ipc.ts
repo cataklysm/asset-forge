@@ -9,6 +9,7 @@ import { captionChannels } from './ipc-captions';
 import { changeChannels } from './ipc-changes';
 import { dialogChannels } from './ipc-dialogs';
 import { fileChannels } from './ipc-files';
+import { fileSetChannels } from './asset-file-sets';
 import { generationChannels } from './ipc-generations';
 import { importChannels } from './ipc-import';
 import { jobChannels } from './ipc-jobs';
@@ -38,6 +39,7 @@ export const ipcContract = {
   ...importChannels,
   ...siteChannels,
   ...fileChannels,
+  ...fileSetChannels,
   ...trashChannels,
   ...assetChannels,
   ...projectChannels,

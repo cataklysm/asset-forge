@@ -77,7 +77,7 @@ export function JobTable(props: JobTableProps) {
       role="grid"
       aria-label={JOBS_TITLE}
       aria-rowcount={rowCount(props.total, 1) + 1}
-      className="min-h-0 flex-1 overflow-y-scroll"
+      className="min-h-0 flex-1 overflow-auto"
     >
       {size !== null && size.height > 0 && <JobRows {...props} scrollRef={scrollRef} height={size.height} />}
     </div>
@@ -114,7 +114,11 @@ function JobRows(props: JobRowsProps) {
   const { virtualizer } = rows;
 
   return (
-    <div role="presentation" className="relative w-full text-sm" style={{ height: virtualizer.getTotalSize() }}>
+    <div
+      role="presentation"
+      className="relative w-full min-w-[66rem] text-sm"
+      style={{ height: virtualizer.getTotalSize() }}
+    >
       <HeaderRow />
       {virtualizer.getVirtualItems().map((row) => {
         const index = row.index;
@@ -152,7 +156,7 @@ function HeaderRow() {
           {header}
         </span>
       ))}
-      <span role="columnheader" aria-label={JOBS_ACTIONS_HEADER} />
+      <span role="columnheader" className="sticky right-0 self-stretch bg-surface" aria-label={JOBS_ACTIONS_HEADER} />
     </div>
   );
 }

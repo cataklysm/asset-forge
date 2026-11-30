@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { InMemoryFileSets } from './memory-file-sets.js';
 import { Readable } from 'node:stream';
 import {
   ACTIVE_JOB_STATUSES,
@@ -2141,6 +2142,7 @@ export class InMemoryDatabase implements WorkspaceDatabase {
     records: this.files.records,
     captionedIds: () => new Set(this.captions.captions.keys()),
   });
+  readonly fileSets = new InMemoryFileSets(this.files.records);
   readonly generations = new InMemoryGenerationRepository(
     this.jobs,
     (fileId) => {

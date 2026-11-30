@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+﻿import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { FileRecord, IpcRequest } from '@assetforge/contracts';
@@ -93,7 +93,7 @@ function tile(name: string): HTMLElement {
   return element;
 }
 
-const title = () => screen.getByRole('heading', { level: 2, name: /Trash/ }).textContent;
+const fileTabCount = () => screen.getByRole('tab', { name: /^Files/ }).textContent;
 
 async function selectTwo(user: ReturnType<typeof userEvent.setup>, first: string, last: string) {
   await screen.findByText(first);
@@ -115,7 +115,7 @@ it('lists the trash with its count', async () => {
   const { hero, loose } = files();
   const api = install([hero, loose]);
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash2'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 2'));
   expect(screen.getByText('hero.png')).toBeTruthy();
   expect(screen.getByText('loose.png')).toBeTruthy();
   const requests = callsOf(api, 'files:list') as ListRequest[];
@@ -153,7 +153,7 @@ it('Restore from the menu calls files:restoreMany without asking and reloads', a
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(callsOf(api, 'files:restoreMany')).toEqual([{ fileIds: [hero.id] }]);
   await waitFor(() => expect(screen.queryByText('hero.png')).toBeNull());
-  await waitFor(() => expect(title()).toBe('Trash1'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 1'));
 });
 
 it('Restore for a selection', async () => {
@@ -234,9 +234,11 @@ it('Empty trash asks with the total and deletes the trash step by step', async (
   const { hero, loose, third } = files();
   const api = install([hero, loose, third]);
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash3'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 3'));
   const empty = screen.getByRole('button', { name: 'Empty trash' });
-  expect(empty.getAttribute('title')).toBe('Removes every file in the trash from disk; asks first');
+  expect(empty.getAttribute('title')).toBe(
+    'Permanently removes all deleted files, assets and projects, including their files; asks first',
+  );
   await user.click(empty);
   const dialog = await screen.findByRole('dialog', { name: 'Delete 3 files permanently?' });
   expect(callsOf(api, 'files:purgeMany')).toEqual([]);
@@ -255,7 +257,7 @@ it('Empty trash shows its progress, removes the items as it goes and ends with a
   const api = install([hero], { handlers: assets.handlers });
   const onNavigate = vi.fn();
   render(<Harness onNavigate={onNavigate} />);
-  await waitFor(() => expect(title()).toBe('Trash1'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 1'));
   await confirmEmpty(user, 'Delete 1 file permanently?');
   // The screen is free at once; the bar replaces Empty trash while the run holds on the asset.
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -280,7 +282,7 @@ it('Cancel stops emptying the trash after the current step', async () => {
   const assets = trashedAssets(['Rock', 'Tree'], () => held.promise);
   const api = install([hero], { handlers: assets.handlers });
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash1'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 1'));
   await confirmEmpty(user, 'Delete 1 file permanently?');
   await waitFor(() => expect(callsOf(api, 'assets:purge')).toHaveLength(1));
   const cancel = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
@@ -304,7 +306,7 @@ it('a failed Empty trash ends with a failure toast', async () => {
     },
   });
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash1'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 1'));
   await confirmEmpty(user, 'Delete 1 file permanently?');
   const alert = await screen.findByRole('alert');
   expect(within(alert).getByRole('button', { name: 'Trash not emptied: Storage is not reachable' })).toBeTruthy();
@@ -333,7 +335,7 @@ it('the Empty trash confirmation follows a count reload that answers while it is
     },
   });
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash3'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 3'));
   holdCount = true;
   await openMenu(user, 'hero.png');
   await user.click(screen.getByRole('menuitem', { name: 'Restore' }));
@@ -364,7 +366,7 @@ it('the Empty trash confirmation closes when a count reload finds the trash empt
     },
   });
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash1'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 1'));
   holdCount = true;
   await openMenu(user, 'hero.png');
   await user.click(screen.getByRole('menuitem', { name: 'Restore' }));
@@ -389,7 +391,7 @@ it('Empty trash reports failures with the first message', async () => {
   const { hero, loose } = files();
   install([hero, loose], { failing: [loose.id] });
   render(<Harness />);
-  await waitFor(() => expect(title()).toBe('Trash2'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 2'));
   await confirmEmpty(user, 'Delete 2 files permanently?');
   const alert = await screen.findByRole('alert');
   expect(
@@ -401,7 +403,7 @@ it('Empty trash is disabled for an empty trash', async () => {
   install([]);
   render(<Harness />);
   expect(await screen.findByText('Trash is empty')).toBeTruthy();
-  await waitFor(() => expect(title()).toBe('Trash0'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 0'));
   expect((screen.getByRole('button', { name: 'Empty trash' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -552,7 +554,7 @@ it('Delete permanently from the detail dialog purges the file and moves on to th
   await purgeInDialog(user);
   expect(callsOf(api, 'files:purgeMany')).toEqual([{ fileIds: [hero.id] }]);
   expect(await screen.findByRole('dialog', { name: 'loose.png' })).toBeTruthy();
-  await waitFor(() => expect(title()).toBe('Trash1'));
+  await waitFor(() => expect(fileTabCount()).toBe('Files 1'));
 });
 
 it('a tag rename reloads the trash list', async () => {

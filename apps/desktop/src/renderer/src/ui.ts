@@ -6,14 +6,15 @@ export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 foc
 /** Hover background of list items that are links (tiles, table rows). */
 export const ITEM_HOVER = 'hover:bg-raised';
 
-/**
- * The one button look: every button in the application looks the same, only its size differs.
- * A toggle button (`aria-pressed`) shows its pressed state through the same look.
- */
-export const BUTTON_LOOK = `inline-flex items-center justify-center gap-2 rounded-control border border-line bg-raised text-sm text-text hover:border-line-strong disabled:opacity-50 aria-disabled:opacity-50 aria-pressed:border-accent aria-pressed:bg-nav-active ${FOCUS}`;
+/** Shared shape and keyboard treatment, independent of the action's emphasis. */
+const BUTTON_BASE = `inline-flex items-center justify-center gap-2 rounded-control border text-sm disabled:opacity-50 aria-disabled:opacity-50 ${FOCUS}`;
+/** Secondary actions and toggles share a quiet bordered treatment. */
+export const BUTTON_LOOK = `${BUTTON_BASE} border-line bg-raised text-text hover:border-line-strong aria-pressed:border-accent aria-pressed:bg-nav-active`;
 
 /** The standard button. */
 export const BUTTON = `${BUTTON_LOOK} h-9 px-3.5`;
+/** The main action of a screen; reserve the accent fill for one clear next step. */
+export const BUTTON_PRIMARY = `${BUTTON_BASE} h-9 px-3.5 border-accent bg-accent text-bg font-semibold hover:bg-accent/90`;
 /** An action that permanently removes data. */
 export const BUTTON_DANGER = `${BUTTON} border-danger/35 bg-danger/10 text-danger hover:border-danger hover:bg-danger/15`;
 /** A square button that holds only an icon. */

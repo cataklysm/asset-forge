@@ -188,14 +188,14 @@ function ownKey(
 /** The tile width in pixels. */
 const TILE_WIDTH = 280;
 /** The height of the cover frame. */
-const FRAME_HEIGHT = 210;
+const FRAME_HEIGHT = 180;
 /** The height of the image tag band over the cover. */
 const BAND_HEIGHT = 32;
 /** The gap between tiles. */
 const GAP = 16;
-// Frame (210) + padding 12 + name 24 + meta 20 + 8 + label 16 + 4 + chips 26 + padding 12 = 332.
+// Cover, title, a compact metadata row and one row of tags share a fixed virtualised tile height.
 /** The tile height in pixels. */
-const TILE_HEIGHT = 350;
+const TILE_HEIGHT = 304;
 /** The height of one grid row with its gap. */
 const ROW_HEIGHT = TILE_HEIGHT + GAP;
 // Room for the focus ring of the first row and column.
@@ -357,7 +357,7 @@ function FileCountBadge({ count }: { count: number }) {
       aria-label={text}
       className="absolute right-2 top-2 rounded-control bg-surface/85 px-2 py-0.5 text-xs tabular-nums text-text"
     >
-      {count}
+      {text}
     </span>
   );
 }
@@ -384,23 +384,20 @@ function AssetTile({ asset, typeName }: { asset: AssetSummary; typeName: string 
       </div>
       <div className="px-3 py-3">
         <p className={`leading-6 ${TILE_TITLE}`}>{asset.name}</p>
-        <p className={`flex justify-between gap-2 text-sm leading-5 ${MUTED}`}>
-          <span className="flex min-w-0 gap-3 overflow-hidden whitespace-nowrap">
-            <span className="truncate">
-              Type <span className="text-text">{typeName}</span>
-            </span>
-            <span className="truncate">
-              Status <span className="text-text">{label(asset.status)}</span>
-            </span>
+        <div className={`mt-1 flex items-center justify-between gap-2 text-xs leading-5 ${MUTED}`}>
+          <span className="truncate" aria-label={`Type ${typeName}`}>
+            {typeName}
+          </span>
+          <span className="rounded-full border border-line px-2" aria-label={`Status ${label(asset.status)}`}>
+            {label(asset.status)}
           </span>
           <span className="shrink-0 tabular-nums" title="Workflow progress">
-            {formatProgress(asset.workflowProgress)}
+            Steps {formatProgress(asset.workflowProgress)}
           </span>
-        </p>
+        </div>
         {asset.tags.length > 0 && (
           <>
-            <p className={`mt-2 text-xs leading-4 ${MUTED}`}>Asset tags</p>
-            <div className="mt-1">
+            <div className="mt-2">
               <TagList tags={asset.tags} kind="asset" max={3} matched={matchedNames(asset, 'asset')} />
             </div>
           </>

@@ -4,7 +4,10 @@ import { DatabaseWorkerClient } from './database-worker-client.js';
 import type { DatabaseWrites } from './database-writes.js';
 
 /** Repositories with expensive, serializable operations; synchronous settlement callbacks stay local. */
-type RoutedRepositories = Pick<WorkspaceDatabase, 'files' | 'fileMoves' | 'assets' | 'tags' | 'jobs' | 'siteCrawls'>;
+type RoutedRepositories = Pick<
+  WorkspaceDatabase,
+  'files' | 'fileSets' | 'fileMoves' | 'assets' | 'tags' | 'jobs' | 'siteCrawls'
+>;
 
 /**
  * Reuses a writer and a separate query-only reader, so large mutations do not queue interactive reads behind them.
@@ -37,6 +40,15 @@ export class DatabaseWorkers {
 
   /** @param repositories file lifecycle repositories */
   private routeFiles(repositories: RoutedRepositories): void {
+    Object.assign(repositories.fileSets, {
+      list: this.read('fileSets.list'),
+      get: this.read('fileSets.get'),
+      create: this.write('fileSets.create'),
+      rename: this.write('fileSets.rename'),
+      remove: this.write('fileSets.remove'),
+      addFiles: this.write('fileSets.addFiles'),
+      removeFiles: this.write('fileSets.removeFiles'),
+    });
     Object.assign(repositories.files, {
       list: this.read('files.list'),
       purge: this.write('files.purge'),

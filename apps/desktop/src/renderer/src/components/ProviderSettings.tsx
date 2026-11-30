@@ -18,7 +18,7 @@ import {
 } from '../labels';
 import { useProviders } from '../provider-context';
 import { useExclusiveRun } from '../hooks/useExclusiveRun';
-import { ALERT, BUTTON, BUTTON_INLINE, MUTED, SECTION_TITLE } from '../ui';
+import { ALERT, BUTTON_PRIMARY, BUTTON_INLINE, MUTED, SECTION_TITLE } from '../ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ProviderEditor } from './ProviderEditor';
 import { SettingsLoadState } from './SettingsLoadState';
@@ -150,8 +150,14 @@ function EntryColumn({ list, selection, busy, select, columnRef }: EntryColumnPr
   const locked = list.fromEnvironment;
   const atLimit = list.providers.length >= MAX_PROVIDERS;
   return (
-    <div ref={columnRef} className="flex w-64 shrink-0 flex-col gap-2">
-      <ul className="flex flex-col gap-1" aria-label={PROVIDERS_LIST_LABEL}>
+    <div
+      ref={columnRef}
+      className={`flex shrink-0 gap-3 ${list.providers.length === 0 ? 'w-full flex-row items-center justify-between' : 'w-full flex-col min-[1150px]:w-48'}`}
+    >
+      <p className="text-xs font-medium text-muted">
+        {list.providers.length === 0 ? 'No providers configured yet' : `${list.providers.length} configured providers`}
+      </p>
+      <ul className="flex flex-wrap gap-2 min-[1150px]:flex-col" aria-label={PROVIDERS_LIST_LABEL}>
         {list.providers.map((entry) => (
           <li key={entry.id} className="flex flex-col">
             <button
@@ -169,7 +175,7 @@ function EntryColumn({ list, selection, busy, select, columnRef }: EntryColumnPr
       <div>
         <button
           type="button"
-          className={BUTTON}
+          className={BUTTON_PRIMARY}
           title={atLimit ? PROVIDER_LIMIT_TITLE : NEW_PROVIDER_TITLE}
           disabled={busy || locked || atLimit}
           onClick={() => select(NEW)}
@@ -246,7 +252,7 @@ export function ProviderSettings() {
   };
 
   return (
-    <section className="flex max-w-4xl flex-col gap-4">
+    <section className="flex max-w-5xl flex-col gap-4">
       <div className="flex items-center gap-3">
         <h3 className={SECTION_TITLE}>{PROVIDERS_TITLE}</h3>
         {list?.fromEnvironment === true && (
@@ -255,6 +261,9 @@ export function ProviderSettings() {
           </span>
         )}
       </div>
+      <p className="text-sm text-muted">
+        Providers are shared across workspaces. Connect a server, save it, then choose your default models.
+      </p>
       {list === null || selection === null ? (
         <SettingsLoadState
           failed={failed && !loading}
@@ -275,7 +284,9 @@ export function ProviderSettings() {
               {error}
             </p>
           )}
-          <div className="flex items-start gap-6">
+          <div
+            className={`flex items-stretch gap-5 ${list.providers.length === 0 ? 'flex-col' : 'flex-col min-[1150px]:flex-row'}`}
+          >
             <EntryColumn list={list} selection={selection} busy={busy} select={select} columnRef={columnRef} />
             {(selection.selected !== null || selection.editingNew) && (
               <ProviderEditor

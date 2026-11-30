@@ -101,15 +101,23 @@ interface Props {
 /** The entries of the main navigation, in order. */
 const NAV: { section: Section; label: string; icon: LucideIcon }[] = [
   { section: 'assets', label: ASSETS_NAV_LABEL, icon: Package },
+  { section: 'inbox', label: INBOX_NAV_LABEL, icon: Inbox },
   { section: 'projects', label: PROJECTS_NAV_LABEL, icon: FolderOpen },
   { section: 'prompts', label: PROMPTS_LABEL, icon: ScrollText },
   { section: 'trainingSets', label: TRAINING_SETS_LABEL, icon: Images },
-  { section: 'inbox', label: INBOX_NAV_LABEL, icon: Inbox },
   { section: 'duplicates', label: 'Duplicates', icon: Copy },
   { section: 'trash', label: TRASH_LABEL, icon: Trash2 },
   { section: 'jobs', label: JOBS_NAV_LABEL, icon: ListChecks },
   { section: 'extractions', label: EXTRACTIONS_NAV_LABEL, icon: ScanSearch },
   { section: 'settings', label: SETTINGS_LABEL, icon: Settings },
+];
+
+/** Task groups keep the library separate from tools, background work and administration. */
+const NAV_GROUPS: { label: string; sections: readonly Section[] }[] = [
+  { label: 'Library', sections: ['assets', 'inbox', 'projects'] },
+  { label: 'Tools', sections: ['prompts', 'trainingSets', 'duplicates'] },
+  { label: 'Activity', sections: ['jobs', 'extractions'] },
+  { label: 'Manage', sections: ['trash', 'settings'] },
 ];
 
 /** The banner text while the storage cannot be reached. */
@@ -190,32 +198,41 @@ interface NavLinksProps {
 function NavLinks(props: NavLinksProps) {
   const { section, busy, activeJobs, trashCount, trashAssetCount, trashProjectCount, onNavigate } = props;
   return (
-    <nav aria-label={MAIN_NAV_LABEL} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
-      {NAV.map(({ section: target, label, icon: Icon }) => {
-        const count = navCount(target, activeJobs, trashCount, trashAssetCount, trashProjectCount);
-        const name = navName(target, label, count, trashCount, trashAssetCount, trashProjectCount);
-        return (
-          <a
-            key={target}
-            href="#"
-            aria-label={name}
-            aria-current={section === target ? 'page' : undefined}
-            aria-disabled={busy || undefined}
-            title={busy ? BUSY_TITLE : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              if (!busy) onNavigate(target);
-            }}
-            className={`flex h-10 shrink-0 items-center gap-2.5 rounded-control px-3 text-text aria-[current=page]:bg-nav-active aria-disabled:opacity-50 ${
-              busy ? '' : 'hover:bg-raised'
-            } ${FOCUS}`}
-          >
-            <Icon size={18} aria-hidden />
-            {label}
-            {count !== null && <span className={`ml-auto text-sm tabular-nums ${MUTED}`}>{count}</span>}
-          </a>
-        );
-      })}
+    <nav aria-label={MAIN_NAV_LABEL} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} role="group" aria-label={group.label}>
+          <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted" aria-hidden>
+            {group.label}
+          </p>
+          {NAV.filter((entry) => group.sections.includes(entry.section)).map(
+            ({ section: target, label, icon: Icon }) => {
+              const count = navCount(target, activeJobs, trashCount, trashAssetCount, trashProjectCount);
+              const name = navName(target, label, count, trashCount, trashAssetCount, trashProjectCount);
+              return (
+                <a
+                  key={target}
+                  href="#"
+                  aria-label={name}
+                  aria-current={section === target ? 'page' : undefined}
+                  aria-disabled={busy || undefined}
+                  title={busy ? BUSY_TITLE : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (!busy) onNavigate(target);
+                  }}
+                  className={`flex h-9 shrink-0 items-center gap-2.5 rounded-control px-3 text-sm text-muted aria-[current=page]:bg-nav-active aria-[current=page]:font-medium aria-[current=page]:text-accent aria-disabled:opacity-50 ${
+                    busy ? '' : 'hover:bg-raised'
+                  } ${FOCUS}`}
+                >
+                  <Icon size={18} aria-hidden />
+                  {label}
+                  {count !== null && <span className={`ml-auto text-sm tabular-nums ${MUTED}`}>{count}</span>}
+                </a>
+              );
+            },
+          )}
+        </div>
+      ))}
     </nav>
   );
 }
@@ -297,6 +314,9 @@ export function AppShell({
             onNavigate={onNavigate}
           />
           <div className={`shrink-0 border-t p-3 ${BORDER}`}>
+            <p className="mb-2 truncate px-1 text-xs font-medium text-muted" title={rootPath}>
+              {workspaceName}
+            </p>
             <button
               type="button"
               className={`w-full ${BUTTON}`}

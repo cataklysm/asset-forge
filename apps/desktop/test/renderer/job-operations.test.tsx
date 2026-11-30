@@ -32,6 +32,42 @@ const renderScreen = () =>
     </JobsProvider>,
   );
 
+it.each([
+  { failed: 3, cancelled: 0, succeeded: 0, status: 'Failed' },
+  { failed: 0, cancelled: 3, succeeded: 0, status: 'Cancelled' },
+  { failed: 1, cancelled: 0, succeeded: 2, status: 'Completed with errors' },
+  { failed: 0, cancelled: 0, succeeded: 3, status: 'Completed' },
+])('reports a completed operation as $status with its actual outcome', async ({ status, ...counts }) => {
+  installFakeApi({
+    'jobs:operations': () => ({
+      items: [operation({ total: 3, queued: 0, running: 0, ...counts })],
+      total: 1,
+    }),
+  });
+  renderScreen();
+  await screen.findByText(status);
+  const progress = screen.getByRole('progressbar', { name: 'Operation progress' });
+  expect(progress.getAttribute('aria-valuetext')).toBe(
+    `${counts.succeeded} succeeded, ${counts.failed} failed, ${counts.cancelled} cancelled; 3 of 3 processed`,
+  );
+  expect(screen.getByText(`${counts.succeeded} succeeded`)).toBeTruthy();
+});
+
+it.each([
+  { queued: 3, waiting: 0, status: 'Queued' },
+  { queued: 0, waiting: 3, status: 'Waiting' },
+])('names an operation with no running jobs as $status', async ({ status, ...counts }) => {
+  installFakeApi({
+    'jobs:operations': () => ({
+      items: [operation({ total: 3, running: 0, succeeded: 0, failed: 0, ...counts })],
+      total: 1,
+    }),
+  });
+  renderScreen();
+  expect(await screen.findByText(status)).toBeTruthy();
+  expect(screen.queryByText('0 running')).toBeNull();
+});
+
 it('starts with collapsed operations and fetches only the expanded operation members', async () => {
   const first = operation();
   const second = operation({

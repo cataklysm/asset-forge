@@ -615,6 +615,7 @@ export function installFakeApi(handlers: FakeHandlers): {
     ...fakeFileOrigins({}).handlers,
     ...fakeCaptions().handlers,
     'changes:since': () => noChanges(),
+    'fileSets:list': () => [],
     'workspace:backups': () => ({ databaseExists: true, backups: [], unreachable: false }),
     'backup:state': () => ({ workspaceId: null, running: false, last: null }),
     'backup:status': () => backupStatus(),

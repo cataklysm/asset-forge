@@ -193,7 +193,7 @@ interface VisionFieldsProps {
  *
  * @param props the entry, the draft and its handler
  */
-export function VisionFields({ entryId, draft, locked, extraMessage, update }: VisionFieldsProps) {
+export function VisionFields({ entryId, draft, locked, update }: VisionFieldsProps) {
   return (
     <>
       <div className="flex flex-col gap-1" title={TAGGING_MODEL_TITLE}>
@@ -219,7 +219,17 @@ export function VisionFields({ entryId, draft, locked, extraMessage, update }: V
           onChange={(promptModel) => update({ promptModel })}
         />
       </div>
+    </>
+  );
+}
 
+/** The advanced request options of a vision provider.
+ * @param props the current draft, lock state, validation and change handler
+ * @returns the optional model controls
+ */
+export function VisionOptions({ draft, locked, extraMessage, update }: Omit<VisionFieldsProps, 'entryId'>) {
+  return (
+    <>
       <NumberField
         title={TEMPERATURE_TITLE}
         label={TEMPERATURE_LABEL}
@@ -289,7 +299,7 @@ export function VisionFields({ entryId, draft, locked, extraMessage, update }: V
         <label className="flex flex-col gap-1" title={EXTRA_PARAMETERS_TITLE}>
           <span className={LABEL}>{EXTRA_PARAMETERS_LABEL}</span>
           <textarea
-            className={`font-mono ${INPUT}`}
+            className={`min-h-28 rounded-control border border-line bg-bg p-2.5 font-mono text-sm ${FOCUS}`}
             rows={4}
             maxLength={PROVIDER_EXTRA_MAX}
             spellCheck={false}

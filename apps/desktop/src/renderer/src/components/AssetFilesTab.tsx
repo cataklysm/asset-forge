@@ -34,6 +34,7 @@ import { assignFailures, batchResult, ResultStrip, type BatchResult, type Result
 import { AddToTrainingSetButton } from './AddToTrainingSetButton';
 import { useAddToTrainingSet } from '../use-add-to-training-set';
 import { SelectionBar } from './SelectionBar';
+import { FileSetBar, FileSetDialogs, useAssetFileSets } from './AssetFileSets';
 
 // The asset's Files tab: the file browser with the selection bar, its batch dialogs and the file detail dialog.
 
@@ -118,6 +119,9 @@ export function AssetFilesTab({
   const detail = detailDialog.file;
   const studio = useStudio();
   const addToSet = useAddToTrainingSet();
+  const fileSets = useAssetFileSets(asset.id, reloadToken, onFilesChanged, (ids) => {
+    setSelection((current) => dropSelected(current, ids));
+  });
   const analysis = useAnalysisDialogs({
     onStarted: (started) => setResult({ title: enqueueTitle(started), failures: [] }),
     onChanged: onFilesChanged,
@@ -127,7 +131,7 @@ export function AssetFilesTab({
   // the single actions and the batches, so that a single delete and the selection's delete never overlap; its busy
   // flag disables the batch buttons and the single-file actions while any of them runs.
   const acting = useExclusiveGuard();
-  const actingBusy = acting.busy;
+  const actingBusy = acting.busy || fileSets.busy;
   const trash = useTrash();
   const fileDelete = useFileDelete();
 
@@ -149,7 +153,7 @@ export function AssetFilesTab({
 
   // The tab count is the unfiltered total; a filtered list (or one whose search is still pending) does not count.
   const debouncedQuery = useDebouncedValue(filters.query.trim(), SEARCH_DEBOUNCE_MS);
-  const unfiltered = !hasFilters(filters) && debouncedQuery === '';
+  const unfiltered = !hasFilters(filters) && debouncedQuery === '' && fileSets.selectedId === '';
 
   const eligible = eligibleFiles(selection);
   const eligibleIds = eligible.map((file) => file.id);
@@ -285,21 +289,23 @@ export function AssetFilesTab({
 
   return (
     <div ref={containerRef} className="flex min-h-0 flex-1 flex-col gap-3 pt-4">
-      {importVersion > clearedImportVersion && (hasFilters(filters) || filters.query.trim() !== '') && (
-        <div>
-          <button
-            type="button"
-            className={BUTTON}
-            title="Clears file filters"
-            onClick={() => {
-              setFilters(NO_FILE_FILTERS);
-              setClearedImportVersion(importVersion);
-            }}
-          >
-            {IMPORT_CLEAR_FILTERS_LABEL}
-          </button>
-        </div>
-      )}
+      {importVersion > clearedImportVersion &&
+        (hasFilters(filters) || filters.query.trim() !== '' || fileSets.selectedId !== '') && (
+          <div>
+            <button
+              type="button"
+              className={BUTTON}
+              title="Clears file filters"
+              onClick={() => {
+                setFilters(NO_FILE_FILTERS);
+                fileSets.choose('');
+                setClearedImportVersion(importVersion);
+              }}
+            >
+              {IMPORT_CLEAR_FILTERS_LABEL}
+            </button>
+          </div>
+        )}
       {error !== null && (
         <p role="alert" className={ALERT}>
           {error}
@@ -308,7 +314,35 @@ export function AssetFilesTab({
       {result !== null && (
         <ResultStrip title={result.title} failures={result.failures} onDismiss={() => setResult(null)} />
       )}
+      <FileSetBar
+        sets={fileSets}
+        onChoose={(id) => {
+          fileSets.choose(id);
+          setSelection(NO_SELECTION);
+          closeDetail();
+        }}
+      />
       <SelectionBar count={selection.selected.size} onClear={() => setSelection(NO_SELECTION)}>
+        <button
+          type="button"
+          className={BUTTON}
+          disabled={noneEligible || actingBusy}
+          onClick={() => fileSets.startAdding(eligibleIds)}
+        >
+          Add to file set
+        </button>
+        {fileSets.selected !== null && (
+          <button
+            type="button"
+            className={BUTTON}
+            disabled={noneEligible || actingBusy}
+            onClick={() => {
+              void fileSets.removeFiles(eligibleIds);
+            }}
+          >
+            Remove from this set
+          </button>
+        )}
         <button
           type="button"
           className={BUTTON}
@@ -344,6 +378,7 @@ export function AssetFilesTab({
       </SelectionBar>
       <FileBrowser
         scope={{ kind: 'asset', assetId: asset.id }}
+        fileSetId={fileSets.selectedId || undefined}
         filters={filters}
         onFiltersChange={setFilters}
         showRoleFilter
@@ -354,8 +389,24 @@ export function AssetFilesTab({
         reloadToken={reloadToken}
         coverFileId={asset.coverFileId}
         onOpen={openDetail}
-        menuItems={(file) =>
-          fileMenuItems(file, {
+        menuItems={(file) => [
+          {
+            label: 'Add to file set',
+            disabled: actingBusy || file.status !== 'complete',
+            onSelect: () => fileSets.startAdding([file.id]),
+          },
+          ...(fileSets.selected === null
+            ? []
+            : [
+                {
+                  label: 'Remove from this set',
+                  disabled: actingBusy,
+                  onSelect: () => {
+                    void fileSets.removeFiles([file.id]);
+                  },
+                },
+              ]),
+          ...fileMenuItems(file, {
             cover: coverOf(file),
             onDetails: () => openDetail(file),
             onSetCover: (fileId) => reported(() => setCover(fileId))(),
@@ -363,8 +414,8 @@ export function AssetFilesTab({
             ...fileActions(file),
             onError: setError,
             onDelete: reported(() => remove(file)),
-          })
-        }
+          }),
+        ]}
         onDeleteKey={() => {
           deleteSelected();
         }}
@@ -373,9 +424,13 @@ export function AssetFilesTab({
           onCaptionAll: (filter) => analysis.captionStart({ kind: 'fileFilter', filter }),
           blocked: analysis.blocked,
         }}
-        emptyText="No files"
+        emptyText={
+          fileSets.selectedId === '' ? 'No files' : 'This set is empty. Go back to all files to add a selection.'
+        }
         emptyAction={
-          onImport === undefined ? undefined : <EmptyImportAction onImport={onImport} disabled={importDisabled} />
+          onImport === undefined || fileSets.selectedId !== '' ? undefined : (
+            <EmptyImportAction onImport={onImport} disabled={importDisabled} />
+          )
         }
         onTotal={(total) => {
           if (total !== null && unfiltered) onCountChange(total);
@@ -397,7 +452,19 @@ export function AssetFilesTab({
                   onError: setError,
                   onDelete: () => remove(detail),
                 }}
-                roleControl={<FileRoleSelect file={detail} onChanged={fileChanged} fullWidth />}
+                roleControl={
+                  <div className="flex flex-col gap-2">
+                    <FileRoleSelect file={detail} onChanged={fileChanged} fullWidth />
+                    <button
+                      type="button"
+                      className={BUTTON}
+                      disabled={actingBusy || detail.status !== 'complete'}
+                      onClick={() => fileSets.startAdding([detail.id])}
+                    >
+                      Add to file set
+                    </button>
+                  </div>
+                }
                 onFileChange={fileChanged}
                 onMeasured={detailDialog.setDimensions}
                 list={list}
@@ -408,6 +475,7 @@ export function AssetFilesTab({
       />
       {analysis.dialogs}
       {addToSet.dialog}
+      <FileSetDialogs sets={fileSets} />
 
       <AddTagsDialog
         open={dialog === 'tags'}

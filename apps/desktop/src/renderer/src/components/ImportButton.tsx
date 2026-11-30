@@ -12,7 +12,7 @@ import {
 } from '../labels';
 import { roleOptions } from '../role-options';
 import { useStorageAvailable } from '../storage-context';
-import { BORDER, BUTTON, FOCUS, ICON_BUTTON_INLINE, LABEL, SELECT } from '../ui';
+import { BORDER, BUTTON_PRIMARY, FOCUS, ICON_BUTTON_INLINE, LABEL, SELECT } from '../ui';
 import { ImportDestination } from './ImportDestination';
 
 /** A single import entry, with the shared destination and three source actions. */
@@ -90,7 +90,7 @@ export function ImportButton(props: Props) {
       <button
         ref={trigger}
         type="button"
-        className={BUTTON}
+        className={BUTTON_PRIMARY}
         disabled={props.disabled || !available}
         aria-haspopup="dialog"
         aria-expanded={visible}

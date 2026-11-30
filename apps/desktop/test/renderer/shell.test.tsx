@@ -1,3 +1,4 @@
+import { openFileFilters } from './file-filter-flow';
 import { chooseImport, importRoleField, openImportOptions } from './import-flow';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -916,14 +917,14 @@ it('Extractions follows Jobs in the workspace navigation', () => {
     .map((link) => link.textContent);
   expect(names).toEqual([
     'Assets',
+    'Inbox',
     'Projects',
     'Prompts',
     'Training sets',
-    'Inbox',
     'Duplicates',
-    'Trash',
     'Jobs',
     'Extractions',
+    'Trash',
     'Settings',
   ]);
 });
@@ -1003,7 +1004,8 @@ it('navigating to Trash renders the trash screen', async () => {
     },
   );
   await user.click(await screen.findByRole('link', { name: 'Trash, 1 file' }));
-  await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: /Trash/ }).textContent).toBe('Trash1'));
+  await screen.findByText('1 file · 0 assets · 0 projects');
+  expect(screen.getByRole('heading', { level: 2, name: 'Trash' })).toBeTruthy();
   expect(await screen.findByText('gone.png')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Trash, 1 file' }).getAttribute('aria-current')).toBe('page');
   const scopes = api.calls
@@ -1090,6 +1092,7 @@ it('a rename on the asset screen rewrites the gallery filter that is not mounted
       ...renameHandlers({ 'front view': 'Front View' }),
     },
   );
+  await openFileFilters();
   await user.type(await screen.findByRole('combobox', { name: 'Tags' }), 'front view{Enter}');
   expect(await screen.findByRole('button', { name: 'Remove front view' })).toBeTruthy();
   const grid = await screen.findByRole('grid', { name: 'Assets' });
@@ -1230,7 +1233,8 @@ it('merging an asset opened from the gallery shows the target and leaves no sele
   await user.click(await screen.findByRole('checkbox', { name: 'Select Oak tree' }));
   expect(screen.getByText('1 selected')).toBeTruthy();
   await user.click(screen.getByText('Oak tree', { selector: '[data-index] *' }));
-  await user.click(await screen.findByRole('button', { name: 'Merge into…' }));
+  await user.click(await screen.findByRole('button', { name: 'Asset actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Merge into…' }));
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('combobox'));
   await user.click(await screen.findByRole('option', { name: /Pine/ }));

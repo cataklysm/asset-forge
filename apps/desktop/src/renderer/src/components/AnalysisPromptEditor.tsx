@@ -21,7 +21,7 @@ import {
   RESET_PROMPT_TITLE,
   SAVE_LABEL,
 } from '../labels';
-import { BUTTON, INPUT, LABEL, TEXTAREA } from '../ui';
+import { BORDER, BUTTON, BUTTON_PRIMARY, INPUT, LABEL, TEXTAREA } from '../ui';
 import { NumberField } from './NumberField';
 
 /** The props of `AnalysisPromptEditor`. */
@@ -48,7 +48,7 @@ export function AnalysisPromptEditor({ prompt, draft, dirty, only, busy, onChang
   const reason = invalidReason(prompt, draft) ?? (dirty ? null : NO_CHANGES);
   return (
     <form
-      className="flex min-w-0 flex-1 flex-col gap-3"
+      className={`flex min-w-0 flex-1 flex-col gap-4 rounded-tile border bg-surface p-4 ${BORDER}`}
       onSubmit={(event) => {
         event.preventDefault();
         if (reason === null && !busy) onSave(draft);
@@ -92,7 +92,7 @@ export function AnalysisPromptEditor({ prompt, draft, dirty, only, busy, onChang
         />
       </label>
       <div className="flex items-center gap-2">
-        <button type="submit" className={BUTTON} disabled={busy || reason !== null} title={reason ?? undefined}>
+        <button type="submit" className={BUTTON_PRIMARY} disabled={busy || reason !== null} title={reason ?? undefined}>
           {SAVE_LABEL}
         </button>
         <button type="button" className={BUTTON} title={RESET_PROMPT_TITLE} disabled={busy} onClick={onReset}>

@@ -259,9 +259,9 @@ describe('InMemoryJobRepository lanes', () => {
     const all = await repo.list({ limit: 10, offset: 0 });
     expect(all.total).toBe(3);
     expect(all.items.map((i) => [i.id, i.providerId, i.providerName, i.model])).toEqual([
-      ['n1', null, null, null],
-      ['b1', 'b', null, 'm2'],
       ['a1', 'a', 'RunPod', 'm4'],
+      ['b1', 'b', null, 'm2'],
+      ['n1', null, null, null],
     ]);
 
     const a = await repo.list({ limit: 10, offset: 0, lane: 'a' });
@@ -269,7 +269,7 @@ describe('InMemoryJobRepository lanes', () => {
     expect(a.items[0]).toMatchObject({ id: 'a1', providerId: 'a', providerName: 'RunPod', model: 'm4', createdAt: T0 });
     expect((await repo.list({ limit: 10, offset: 0, lane: 'a', status: 'failed' })).total).toBe(0);
     expect((await repo.list({ limit: 10, offset: 0, lane: 'b' })).items[0]?.createdAt).toBe(T1);
-    expect((await repo.list({ limit: 10, offset: 0 })).items[0]?.createdAt).toBe(T2);
+    expect((await repo.list({ limit: 10, offset: 0 })).items[0]?.createdAt).toBe(T0);
   });
 });
 
@@ -279,7 +279,7 @@ describe('InMemoryJobRepository as the SQLite repository behaves', () => {
     setStatus(repo, 'a2', 'failed');
     const chosen = await repo.list({ limit: 10, offset: 0, ids: ['a1', 'a2', 'missing'] });
     expect(chosen.total).toBe(2);
-    expect(chosen.items.map((item) => item.id)).toEqual(['a2', 'a1']);
+    expect(chosen.items.map((item) => item.id)).toEqual(['a1', 'a2']);
     expect((await repo.list({ limit: 10, offset: 0, ids: ['a1', 'b1'], lane: 'b' })).items.map((i) => i.id)).toEqual([
       'b1',
     ]);

@@ -1,6 +1,7 @@
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { createAssetRepository } from './asset-repository.js';
 import { createFileRepository } from './file-repository.js';
+import { createFileSetRepository } from './file-set-repository.js';
 import { createFileMoveRepository } from './file-move-repository.js';
 import { createTagRepository } from './tag-repository.js';
 import { createJobRepository } from './job-repository.js';
@@ -10,6 +11,8 @@ import { ensureDerivedData } from './derived-data.js';
 /** Read operations may use an independent, query-only WAL connection during a writer's transaction. */
 export const DATABASE_READ_OPERATIONS = new Set([
   'files.list',
+  'fileSets.list',
+  'fileSets.get',
   'assets.list',
   'assets.getDetail',
   'assets.listTrashed',
@@ -30,6 +33,7 @@ export const DATABASE_READ_OPERATIONS = new Set([
  */
 export function createDatabaseOperations(database: BetterSQLite3Database) {
   const files = createFileRepository(database);
+  const fileSets = createFileSetRepository(database);
   const assets = createAssetRepository(database);
   const moves = createFileMoveRepository(database);
   const tags = createTagRepository(database);
@@ -37,6 +41,13 @@ export function createDatabaseOperations(database: BetterSQLite3Database) {
   const crawls = createSiteCrawlRepository(database);
   return {
     'files.list': files.list,
+    'fileSets.list': fileSets.list,
+    'fileSets.get': fileSets.get,
+    'fileSets.create': fileSets.create,
+    'fileSets.rename': fileSets.rename,
+    'fileSets.remove': fileSets.remove,
+    'fileSets.addFiles': fileSets.addFiles,
+    'fileSets.removeFiles': fileSets.removeFiles,
     'files.purge': files.purge,
     'files.purgeAttached': files.purgeAttached,
     'files.forgetPurge': files.forgetPurge,

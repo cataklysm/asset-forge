@@ -144,10 +144,14 @@ export function UrlImportDialog({ target, onClose, destinationName }: Props) {
             title={URLS_TITLE}
             spellCheck={false}
             wrap="off"
+            aria-describedby={`${fieldId}-hint`}
             value={text}
             readOnly={sending}
             onChange={(event) => setText(event.target.value)}
           />
+          <p id={`${fieldId}-hint`} className="text-sm text-muted">
+            {URLS_TITLE}
+          </p>
           <label className="inline-flex items-center gap-2 text-sm text-text" title={SKIP_DUPLICATES_TITLE}>
             <input
               type="checkbox"

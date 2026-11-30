@@ -1,3 +1,4 @@
+import { openFileFilters } from './file-filter-flow';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -116,6 +117,7 @@ it('the Caption filter offers Any, Missing, Present, Proposal', async () => {
   const api = install({ 'files:list': feedList(() => [fileRecord({ originalName: 'a.png' })]) });
   render(<Harness />);
   await screen.findByText('a.png');
+  await openFileFilters();
   const select = screen.getByRole('combobox', { name: 'Caption' });
   expect(
     within(select)
@@ -158,6 +160,7 @@ it('the in-place update reads chosen ids with the same caption keys', async () =
   );
   await screen.findByText('p.png');
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Caption' }), 'Proposal');
   await waitFor(() => expect(listRequests(api).at(-1)).toMatchObject({ hasCaptionProposal: true }));
   await screen.findByText('p.png');
@@ -200,6 +203,7 @@ it('Caption all over a filtered list uses the fileFilter target including captio
   install({ 'files:list': feedList(() => [fileRecord({ originalName: 'a.png' })]) });
   render(<Harness onCaptionAll={onCaptionAll} onAnalyseAll={onAnalyseAll} />);
   await screen.findByText('a.png');
+  await openFileFilters();
   const select = screen.getByRole('combobox', { name: 'Caption' });
 
   await user.selectOptions(select, 'Missing');

@@ -30,7 +30,7 @@ export async function listJobOperations(
   return database.transaction(
     (reader) => ({
       items: reader.all<JobOperation>(sql`${catalog} select * from groups where id in (${matching})
-      order by (queued+running+waiting > 0) desc, createdAt desc, id desc limit ${filter.limit} offset ${filter.offset}`),
+      order by createdAt asc, id asc limit ${filter.limit} offset ${filter.offset}`),
       total:
         reader.get<{ n: number }>(
           sql`select count(distinct coalesce(${job.operationId}, ${job.id})) n from ${job} where ${where ?? sql`1`}`,

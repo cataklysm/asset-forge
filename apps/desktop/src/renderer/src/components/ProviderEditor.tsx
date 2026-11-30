@@ -2,8 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   JOB_ERROR_MESSAGES,
   PROVIDER_NAME_MAX,
-  VISION_TIMEOUT_MAX_SECONDS,
-  VISION_TIMEOUT_MIN_SECONDS,
   type ProviderList,
   type ProviderView,
   type SaveProvider,
@@ -21,8 +19,6 @@ import {
   PROVIDER_STATE_LABEL,
   PROVIDER_STATE_LABELS,
   SAVE_LABEL,
-  TIMEOUT_LABEL,
-  TIMEOUT_TITLE,
 } from '../labels';
 import { providerStatus, useProviders, type ProvidersState } from '../provider-context';
 import {
@@ -33,13 +29,12 @@ import {
   invalidReason,
   sameDraft,
   saveInputOf,
-  timeoutOf,
   type ProviderDraft,
 } from '../provider-draft';
-import { BUTTON, INPUT, LABEL } from '../ui';
+import { BORDER, BUTTON, BUTTON_PRIMARY, INPUT, LABEL } from '../ui';
 import { ApiKeyField, KindField, VisionFields } from './ProviderFields';
 import { EditModelSelect } from './ModelSelect';
-import { NumberField } from './NumberField';
+import { ProviderAdvanced } from './ProviderAdvanced';
 
 /** The props of `ProviderEditor`. */
 interface Props {
@@ -90,6 +85,7 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyCha
   const update = (patch: Partial<ProviderDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const status = entry === null ? null : providerStatus(providers, entry.id);
   const failure = modelsFailure(providers, entry, draft);
+  const connectionChanged = draft.baseUrl !== stored.baseUrl || draft.apiKey !== '' || draft.clearKey;
 
   /**
    * Sends the draft unless it is locked, busy or invalid.
@@ -107,26 +103,40 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyCha
   }
 
   return (
-    <form className="flex min-w-0 flex-1 flex-col gap-4" onSubmit={onSubmit} aria-busy={busy || undefined}>
-      <KindField
-        entry={entry}
-        kind={draft.kind}
-        locked={locked}
-        onChange={(kind) => setDraft((current) => draftWithKind(current, kind))}
-      />
-
-      <label className="flex flex-col gap-1" title={PROVIDER_NAME_TITLE}>
-        <span className={LABEL}>{PROVIDER_NAME_LABEL}</span>
-        <input
-          type="text"
-          className={INPUT}
-          value={draft.name}
-          maxLength={PROVIDER_NAME_MAX}
-          disabled={locked}
-          autoComplete="off"
-          onChange={(event) => update({ name: event.target.value })}
+    <form
+      className={`flex min-w-0 flex-1 flex-col gap-4 rounded-tile border bg-surface p-4 ${BORDER}`}
+      onSubmit={onSubmit}
+      aria-busy={busy || undefined}
+    >
+      <div>
+        <h4 className="font-semibold">{entry === null ? 'Connect a provider' : entry.name}</h4>
+        <p className="mt-1 text-sm text-muted">
+          {draft.kind === 'venice'
+            ? 'Generate and edit images with Venice.'
+            : 'Connect a vision service to analyse and caption images.'}
+        </p>
+      </div>
+      <div className="grid items-end gap-4 min-[1100px]:grid-cols-2">
+        <KindField
+          entry={entry}
+          kind={draft.kind}
+          locked={locked}
+          onChange={(kind) => setDraft((current) => draftWithKind(current, kind))}
         />
-      </label>
+
+        <label className="flex flex-col gap-1" title={PROVIDER_NAME_TITLE}>
+          <span className={LABEL}>{PROVIDER_NAME_LABEL}</span>
+          <input
+            type="text"
+            className={INPUT}
+            value={draft.name}
+            maxLength={PROVIDER_NAME_MAX}
+            disabled={locked}
+            autoComplete="off"
+            onChange={(event) => update({ name: event.target.value })}
+          />
+        </label>
+      </div>
 
       <label className="flex flex-col gap-1" title={BASE_URL_TITLE}>
         <span className={LABEL}>{BASE_URL_LABEL}</span>
@@ -137,24 +147,15 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyCha
           disabled={locked}
           spellCheck={false}
           autoComplete="off"
-          placeholder={draft.kind === 'openai' ? OPENAI_BASE_URL_PLACEHOLDER : undefined}
+          placeholder={draft.kind === 'openai' ? OPENAI_BASE_URL_PLACEHOLDER : 'http://localhost:11434'}
           onChange={(event) => update({ baseUrl: event.target.value })}
         />
       </label>
 
       <ApiKeyField entry={entry} list={list} draft={draft} locked={locked} busy={busy} update={update} />
-
-      <NumberField
-        title={TIMEOUT_TITLE}
-        label={TIMEOUT_LABEL}
-        min={VISION_TIMEOUT_MIN_SECONDS}
-        max={VISION_TIMEOUT_MAX_SECONDS}
-        step={1}
-        value={draft.timeout}
-        disabled={locked}
-        invalid={timeoutOf(draft.timeout) === null}
-        onChange={(timeout) => update({ timeout })}
-      />
+      {entry === null && (
+        <p className="text-sm text-muted">Enter a name and server address, then save to load the available models.</p>
+      )}
 
       {draft.kind === 'venice' ? (
         <div className="flex flex-col gap-1" title={EDIT_MODEL_TITLE}>
@@ -167,14 +168,17 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyCha
           />
         </div>
       ) : (
-        <VisionFields
-          entryId={entry?.id ?? null}
-          draft={draft}
-          locked={locked}
-          extraMessage={extraMessageOf(draft)}
-          update={update}
-        />
+        <div className="grid gap-4 min-[1100px]:grid-cols-2">
+          <VisionFields
+            entryId={entry?.id ?? null}
+            draft={draft}
+            locked={locked}
+            extraMessage={extraMessageOf(draft)}
+            update={update}
+          />
+        </div>
       )}
+      <ProviderAdvanced draft={draft} locked={locked} update={update} />
 
       {status !== null && (
         <div className="flex items-center gap-2 text-sm">
@@ -185,14 +189,36 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyCha
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      {reason !== null && reason !== extraMessageOf(draft) && (
+        <p className="text-sm text-muted" role="status">
+          {reason}
+        </p>
+      )}
+      <div
+        className={`sticky bottom-0 -mx-4 -mb-4 flex flex-wrap items-center gap-2 rounded-b-tile border-t bg-surface p-4 ${BORDER}`}
+      >
         <button
           type="submit"
-          className={BUTTON}
+          className={BUTTON_PRIMARY}
           disabled={locked || busy || reason !== null}
           title={reason ?? undefined}
         >
           {SAVE_LABEL}
+        </button>
+        <button
+          type="button"
+          className={BUTTON}
+          disabled={locked || busy || entry === null || connectionChanged || status === 'checking'}
+          title={
+            entry === null || connectionChanged
+              ? 'Save the connection before checking it'
+              : 'Reload models from the saved server connection'
+          }
+          onClick={() => {
+            if (entry !== null) void providers.loadModels(entry.id, true);
+          }}
+        >
+          Check connection
         </button>
         <button
           type="button"
@@ -203,6 +229,7 @@ export function ProviderEditor({ entry, list, busy, onSave, onDelete, onDirtyCha
         >
           {DELETE_LABEL}
         </button>
+        {dirty && <span className="ml-auto text-xs text-warning">Unsaved changes</span>}
       </div>
     </form>
   );

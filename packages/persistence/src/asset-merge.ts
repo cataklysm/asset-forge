@@ -11,6 +11,7 @@ import {
 import { jsonField } from './payload-field.js';
 import { asset, assetWorkflow, file } from './schema.js';
 import { reindexAsset } from './search-index.js';
+import { mergeFileSets } from './file-set-repository.js';
 
 // Merging one asset into another: once every file of the source has moved, one transaction hands what the source
 // owns to the target and deletes the source. The target keeps its identity; see the merge table of the design.
@@ -41,6 +42,7 @@ export async function mergeAssets(database: BetterSQLite3Database, input: MergeI
     mergeAssignments(transaction, pair);
     mergeRelations(transaction, pair);
     mergeWorkflow(transaction, pair);
+    mergeFileSets(transaction, pair);
     transaction.update(file).set({ trashedAssetId: pair.targetId }).where(eq(file.trashedAssetId, pair.sourceId)).run();
     retargetDownloads(transaction, pair, input.now);
     deleteSearchRows(transaction, pair.sourceId);

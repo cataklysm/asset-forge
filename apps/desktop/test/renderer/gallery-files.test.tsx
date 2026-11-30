@@ -1,3 +1,5 @@
+import { openGalleryProcess } from './gallery-flow';
+import { openFileFilters } from './file-filter-flow';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type SetStateAction } from 'react';
@@ -172,7 +174,7 @@ it('Any shows the asset tiles again at their kept position', async () => {
   // The file view never asks the asset list for the kind.
   expect(callsOf(api, 'assets:list').some((request) => 'fileKind' in (request as object))).toBe(false);
 
-  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'All file types');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'Assets');
   expect(await screen.findByRole('grid', { name: 'Assets' })).toBeTruthy();
   expect(screen.queryByRole('listbox', { name: 'Files' })).toBeNull();
   // Row 13 of 336 px is at the top again: tile 65 is rendered, tile 2 is not.
@@ -198,6 +200,7 @@ it('a filter change in file view asks the asset list for nothing, and Any loads 
   const api = install({});
   render(<Harness initial={withFilters({ fileKind: 'image' })} />);
   await screen.findByText('File 0.png');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'reference');
   await user.type(screen.getByRole('searchbox'), 'oak');
   await waitFor(() =>
@@ -207,7 +210,7 @@ it('a filter change in file view asks the asset list for nothing, and Any loads 
   );
   expect(assetPageCalls(api)).toEqual([]);
 
-  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'All file types');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'Assets');
   await within(await screen.findByRole('grid', { name: 'Assets' })).findByText('Oak');
   expect(assetPageCalls(api)).toContainEqual({ limit: 60, offset: 0, query: 'oak', fileRole: 'reference' });
 });
@@ -254,6 +257,7 @@ it('without other filters the request still carries an empty asset filter, and c
       asset: {},
     }),
   );
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Caption' }), 'missing');
   await user.click(screen.getByRole('button', { name: 'Proposals' }));
   await waitFor(() =>
@@ -311,8 +315,10 @@ it('Analyse all sends a file filter target with the gallery filters', async () =
     </ProviderSettingsProvider>,
   );
   await screen.findByText('File 0.png');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Caption' }), 'missing');
-  await user.click(screen.getByRole('button', { name: 'Analyse all' }));
+  await openGalleryProcess();
+  await user.click(screen.getByRole('menuitem', { name: 'Analyse all' }));
   await screen.findByRole('dialog', { name: 'Analyse' });
   await waitFor(() => expect(callsOf(api, 'analysis:preview')).toHaveLength(1));
   expect(callsOf(api, 'analysis:preview')[0]).toEqual({
@@ -359,7 +365,9 @@ it('a run started from the selection and one started by Analyse all are reported
   await user.click(screen.getByRole('button', { name: 'Start' }));
   expect(within(await screen.findByRole('status')).getByText('2 queued')).toBeTruthy();
 
-  await user.click(screen.getByRole('button', { name: 'Analyse all' }));
+  await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+  await openGalleryProcess();
+  await user.click(screen.getByRole('menuitem', { name: 'Analyse all' }));
   await screen.findByRole('dialog', { name: 'Analyse' });
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(false),
@@ -381,8 +389,10 @@ it('Caption all is blocked while the caption proposal filter is on', async () =>
     </ProviderSettingsProvider>,
   );
   await screen.findByText('File 0.png');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Caption' }), 'proposal');
-  expect((screen.getByRole('button', { name: 'Caption all' }) as HTMLButtonElement).disabled).toBe(true);
+  await openGalleryProcess();
+  expect(screen.getByRole('menuitem', { name: 'Caption all' }).getAttribute('aria-disabled')).toBe('true');
 });
 
 it('the Caption and Proposals filters show only in file view and are cleared with Any', async () => {
@@ -395,9 +405,10 @@ it('the Caption and Proposals filters show only in file view and are cleared wit
   expect(screen.queryByRole('button', { name: 'Proposals' })).toBeNull();
 
   await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'Image');
+  await openFileFilters();
   await user.selectOptions(await screen.findByRole('combobox', { name: 'Caption' }), 'missing');
   await user.click(screen.getByRole('button', { name: 'Proposals' }));
-  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'All file types');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'File type' }), 'Assets');
   expect(screen.queryByRole('combobox', { name: 'Caption' })).toBeNull();
   const filters = (onState.mock.lastCall![0] as AssetListState).filters;
   expect(filters.caption ?? '').toBe('');
@@ -468,6 +479,7 @@ it('a filter change starts the file list at the top', async () => {
     />,
   );
   await screen.findByText('File 100.png');
+  await openFileFilters();
   await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'reference');
   expect((onFiles.mock.lastCall![0] as GalleryFilesState).scrollOffset).toBe(0);
   await screen.findByText('File 0.png');

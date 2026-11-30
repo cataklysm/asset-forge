@@ -446,12 +446,7 @@ export class InMemoryJobRepository implements JobRepository {
     }
     const items = [...groups.values()]
       .filter((group) => matches.has(group.id))
-      .sort(
-        (a, b) =>
-          Number(b.queued + b.running + b.waiting > 0) - Number(a.queued + a.running + a.waiting > 0) ||
-          b.createdAt.localeCompare(a.createdAt) ||
-          b.id.localeCompare(a.id),
-      );
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     return { items: items.slice(q.offset, q.offset + q.limit), total: items.length };
   }
 
@@ -467,7 +462,7 @@ export class InMemoryJobRepository implements JobRepository {
       .filter((r) => (q.status === undefined || r.status === q.status) && (q.lane === undefined || r.lane === q.lane))
       .filter((r) => q.ids === undefined || q.ids.includes(r.id))
       .filter((r) => q.operationId === undefined || (this.operationByJob.get(r.id)?.id ?? r.id) === q.operationId)
-      .sort((a, b) => oldestFirst(b, a));
+      .sort(oldestFirst);
     const items = matching.slice(q.offset, q.offset + q.limit).map((r) =>
       jobViewOf(r, {
         fileName: r.fileId === null ? null : this.fileName(r.fileId),

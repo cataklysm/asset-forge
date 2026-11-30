@@ -76,6 +76,37 @@ async function finishedJob(
 const failedJob = (n: number, now: string, dedupeKey: string | null = null) => finishedJob(n, now, dedupeKey);
 
 describe('job repository', () => {
+  test('appends operations and keeps page positions when an older operation finishes or is retried', async () => {
+    const first = { id: uuid(100), name: 'First' };
+    const second = { id: uuid(101), name: 'Second' };
+    await enqueue(T0, newJob(10, { operation: first }));
+    await enqueue(T1, newJob(11, { operation: second }));
+    expect((await db.jobs.operations({ limit: 1, offset: 0 })).items.map((item) => item.id)).toEqual([first.id]);
+    await claim(T2);
+    await db.jobs.finish(uuid(10), { status: 'failed', errorCode: 'provider_rejected', now: T2 });
+    await enqueue(T3, newJob(12, { operation: { id: uuid(102), name: 'Third' } }));
+    expect((await db.jobs.operations({ limit: 1, offset: 0 })).items.map((item) => item.id)).toEqual([first.id]);
+    expect((await db.jobs.operations({ limit: 1, offset: 1 })).items.map((item) => item.id)).toEqual([second.id]);
+    await db.jobs.retry({ id: uuid(10), now: T9 });
+    expect((await db.jobs.operations({ limit: 3, offset: 0 })).items.map((item) => item.id)).toEqual([
+      first.id,
+      second.id,
+      uuid(102),
+    ]);
+  });
+
+  test('appends jobs within an operation without replacing the first page', async () => {
+    const operation = { id: uuid(100), name: 'Analysis' };
+    await enqueue(T0, newJob(10, { operation }), newJob(11, { operation }));
+    await enqueue(T1, newJob(12, { operation }));
+    const first = await db.jobs.list({ limit: 2, offset: 0, operationId: operation.id });
+    expect(first.items.map((item) => item.id)).toEqual([uuid(10), uuid(11)]);
+    expect(first.total).toBe(3);
+    expect(
+      (await db.jobs.list({ limit: 2, offset: 2, operationId: operation.id })).items.map((item) => item.id),
+    ).toEqual([uuid(12)]);
+  });
+
   test('groups each enqueue as a distinct operation even at the same timestamp', async () => {
     await enqueue(T0, newJob(10), newJob(11));
     await enqueue(T0, newJob(12));
@@ -510,17 +541,17 @@ describe('job repository', () => {
     expect(await db.jobs.clearFinished()).toBe(0);
   });
 
-  test('list is newest first with a status filter, a total and the file name', async () => {
+  test('list is oldest first with a status filter, a total and the file name', async () => {
     await enqueue(T0, newJob(10, { fileId: FILE_ID }), newJob(11));
     await enqueue(T1, newJob(12));
     await failedJob(13, T2);
 
     const all = await db.jobs.list({ limit: 2, offset: 0 });
     expect(all.total).toBe(4);
-    expect(all.items.map((j) => j.id)).toEqual([uuid(13), uuid(12)]);
+    expect(all.items.map((j) => j.id)).toEqual([uuid(10), uuid(11)]);
     const rest = await db.jobs.list({ limit: 2, offset: 2 });
-    expect(rest.items.map((j) => j.id)).toEqual([uuid(11), uuid(10)]);
-    expect(rest.items[1]).toEqual({
+    expect(rest.items.map((j) => j.id)).toEqual([uuid(12), uuid(13)]);
+    expect(all.items[0]).toEqual({
       id: uuid(10),
       type: TYPE,
       status: 'queued',
@@ -542,7 +573,7 @@ describe('job repository', () => {
       result: null,
       trainingSetExport: null,
     });
-    expect(rest.items[0]).toMatchObject({ fileId: null, fileName: null });
+    expect(all.items[1]).toMatchObject({ fileId: null, fileName: null });
 
     const failed = await db.jobs.list({ limit: 10, offset: 0, status: 'failed' });
     expect(failed).toMatchObject({
@@ -1140,9 +1171,9 @@ describe('job lanes', () => {
     const all = await db.jobs.list({ limit: 10, offset: 0 });
     expect(all.total).toBe(3);
     expect(all.items.map((i) => [i.id, i.providerId, i.providerName, i.model])).toEqual([
-      [uuid(12), null, null, null],
-      [uuid(11), 'b', null, 'm2'],
       [uuid(10), 'a', 'RunPod', 'm4'],
+      [uuid(11), 'b', null, 'm2'],
+      [uuid(12), null, null, null],
     ]);
 
     const a = await db.jobs.list({ limit: 10, offset: 0, lane: 'a' });
@@ -1183,7 +1214,7 @@ describe('job lanes', () => {
       laneOutside: { resourceClasses: ['local_gpu', 'remote_api'], lanes: ['a'] },
     });
     expect(removed.total).toBe(2);
-    expect(removed.items.map((i) => i.id)).toEqual([uuid(13), uuid(11)]);
+    expect(removed.items.map((i) => i.id)).toEqual([uuid(11), uuid(13)]);
     // No known lane at all: every provider job with a lane.
     const none = await db.jobs.list({
       limit: 10,
@@ -1191,7 +1222,7 @@ describe('job lanes', () => {
       laneOutside: { resourceClasses: ['local_gpu'], lanes: [] },
       status: 'queued',
     });
-    expect(none.items.map((i) => i.id)).toEqual([uuid(11), uuid(10)]);
+    expect(none.items.map((i) => i.id)).toEqual([uuid(10), uuid(11)]);
   });
 
   test('list narrows to the given ids within the status and lane filters', async () => {
@@ -1199,7 +1230,7 @@ describe('job lanes', () => {
 
     const chosen = await db.jobs.list({ limit: 10, offset: 0, ids: [uuid(10), uuid(12)] });
     expect(chosen.total).toBe(2);
-    expect(chosen.items.map((i) => i.id)).toEqual([uuid(12), uuid(10)]);
+    expect(chosen.items.map((i) => i.id)).toEqual([uuid(10), uuid(12)]);
     expect(
       (await db.jobs.list({ limit: 10, offset: 0, ids: [uuid(10), uuid(12)], lane: 'a' })).items.map((i) => i.id),
     ).toEqual([uuid(10)]);
@@ -1262,8 +1293,8 @@ describe('download jobs', () => {
     await enqueue(T1, newJob(11, { lane: 'p1', payload: { version: 2, model: 'm2', mode: 'apply' } }));
     const { items } = await db.jobs.list({ limit: 10, offset: 0 });
     expect(items.map((i) => [i.id, i.providerId, i.providerName, i.model, i.host, i.url, i.result])).toEqual([
-      [uuid(11), 'p1', null, 'm2', null, null, null],
       [uuid(10), null, null, null, 'example.org:8443', 'https://Example.org:8443/a.png', null],
+      [uuid(11), 'p1', null, 'm2', null, null, null],
     ]);
   });
 

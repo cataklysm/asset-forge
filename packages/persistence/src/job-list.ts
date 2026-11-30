@@ -1,6 +1,6 @@
 import { IMAGE_GENERATE_JOB, type JobView } from '@assetforge/contracts';
 import { jobViewOf, type JobRepository } from '@assetforge/core';
-import { and, count, desc, eq, inArray, isNotNull, isNull, or, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, isNull, or, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { exportResultOf, inLane, resultOf, toJob, type JobReader, type JobRow } from './job-rows.js';
 import { file, generation, job } from './schema.js';
@@ -23,7 +23,7 @@ interface JobListEntry {
 }
 
 /**
- * One page of jobs, newest first, and the number of jobs matching the filters; both read in one transaction.
+ * One page of jobs, oldest first, and the number of jobs matching the filters; both read in one transaction.
  *
  * @param database the workspace database
  * @param filter the page and the filters
@@ -84,7 +84,7 @@ function outsideLanes({ resourceClasses, lanes }: NonNullable<JobListFilter['lan
  * @param reader the caller's transaction
  * @param where the condition of the filters
  * @param page the limit and the offset
- * @returns the entries, newest first
+ * @returns the entries, oldest first
  */
 function selectJobPage(reader: JobReader, where: SQL | undefined, page: JobListFilter): JobListEntry[] {
   return (
@@ -103,7 +103,7 @@ function selectJobPage(reader: JobReader, where: SQL | undefined, page: JobListF
         and(eq(job.type, IMAGE_GENERATE_JOB), sql`${generation.id} = json_extract(${job.payload}, '$.generationId')`),
       )
       .where(where)
-      .orderBy(desc(job.createdAt), desc(job.id))
+      .orderBy(asc(job.createdAt), asc(job.id))
       .limit(page.limit)
       .offset(page.offset)
       .all()

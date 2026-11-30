@@ -55,6 +55,15 @@ it('the Assets tab shows the trashed assets', async () => {
   expect(await screen.findByText('Old oak')).toBeTruthy();
 });
 
+it('names each trash count and never calls the whole trash empty when it contains an asset', async () => {
+  install({ count: 0, assetCount: 1, projectCount: 0 });
+  render(<Harness />);
+  expect(await screen.findByText('0 files · 1 asset · 0 projects')).toBeTruthy();
+  expect(await screen.findByText('No individually deleted files')).toBeTruthy();
+  expect(screen.queryByText('Trash is empty')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Trash' })).toBeTruthy();
+});
+
 it('Empty trash with files and assets in the trash names both counts in its confirmation', async () => {
   const user = userEvent.setup();
   const api = install(

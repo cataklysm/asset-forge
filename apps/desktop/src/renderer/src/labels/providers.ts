@@ -47,7 +47,7 @@ export function providerOptionLabel(name: string, state: string): string {
 export const PROVIDER_CHECKING = 'The provider is being checked';
 
 /** The provider section of the settings (ProviderSettings). */
-export const PROVIDERS_TITLE = 'Vision providers';
+export const PROVIDERS_TITLE = 'AI providers';
 export const PROVIDERS_LIST_LABEL = 'Providers';
 export const NEW_PROVIDER_LABEL = 'New';
 export const NEW_PROVIDER_TITLE = 'Adds a provider';

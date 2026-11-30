@@ -58,19 +58,20 @@ describe('design tokens and window appearance', () => {
   it('declares every design token with the spec value', () => {
     const css = readFileSync(new URL('../src/renderer/src/index.css', import.meta.url), 'utf8');
     for (const [name, value] of Object.entries({
-      bg: '#060b1d',
-      surface: '#0c1428',
-      raised: '#131d36',
-      'nav-active': '#26324d',
-      line: '#2a3550',
-      'line-strong': '#4a5670',
-      text: '#e8ebf2',
-      muted: '#97a1b5',
+      bg: '#101419',
+      surface: '#181e26',
+      raised: '#222b36',
+      'nav-active': '#183c49',
+      line: '#303b49',
+      'line-strong': '#536378',
+      text: '#edf1f7',
+      muted: '#a6b2c3',
       accent: '#38c6f4',
       'accent-soft': '#0f2b3d',
       danger: '#f87171',
       'danger-soft': '#2a1015',
       warning: '#fbbf24',
+      success: '#4ade80',
       ai: '#b9a3ff',
     }))
       expect(css).toMatch(new RegExp(`--color-${name}: *${value};`, 'i'));
@@ -82,8 +83,14 @@ describe('design tokens and window appearance', () => {
     expect(contrast(css, 'ai', 'surface')).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(['bg', 'surface', 'raised'])('keeps text and status colours readable on %s', (background) => {
+    const css = readFileSync(new URL('../src/renderer/src/index.css', import.meta.url), 'utf8');
+    for (const foreground of ['text', 'muted', 'accent', 'success', 'danger', 'warning'])
+      expect(contrast(css, foreground, background), `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('the window background equals the page token and the minimum size is 1024 × 680', () => {
-    expect(WINDOW_APPEARANCE).toEqual({ backgroundColor: '#060b1d', minWidth: 1024, minHeight: 680 });
+    expect(WINDOW_APPEARANCE).toEqual({ backgroundColor: '#101419', minWidth: 1024, minHeight: 680 });
   });
 
   it('every button style shares one look and ui.ts has no light/dark literals', () => {

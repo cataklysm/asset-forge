@@ -184,6 +184,8 @@ export interface FileRepository {
 
 /** What a file list asks for: the scope, the filters and the page. */
 export interface FileQuery extends Page {
+  /** Only members of this asset-local set, within the scope and all other criteria. */
+  fileSetId?: string;
   /** Which files the list covers: all, the inbox, one asset or the trash. */
   scope: FileScope;
   /**

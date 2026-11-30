@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { JobStatusSchema, type JobOperation, type JobStatus } from '@assetforge/contracts';
+import { JobOperationRow } from '../components/JobOperationRow';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { JobStatusSchema, type JobStatus } from '@assetforge/contracts';
 import { call, describeError } from '../api';
 import { useLoad } from '../hooks/useLoad';
 import { useChanges, useJobs } from '../jobs-context';
@@ -10,8 +10,8 @@ import { MoveJobsDialog } from '../components/MoveJobsDialog';
 import { Spinner } from '../components/Spinner';
 import { JobsActions } from './JobsScreen';
 import { formatDateTime } from '../format';
-import { JOB_TYPE_LABELS, JOB_STATUS_LABELS } from '../labels';
-import { ALERT, BORDER, BUTTON, FOCUS, MUTED, SELECT } from '../ui';
+import { JOB_STATUS_LABELS } from '../labels';
+import { ALERT, BUTTON, MUTED, SELECT } from '../ui';
 
 const PAGE_SIZE = 20;
 
@@ -155,14 +155,14 @@ export function JobOperationsScreen({ renderJobs }: { renderJobs(id: string): Re
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         {current?.items.map((operation) => (
-          <OperationRow
+          <JobOperationRow
             key={operation.id}
             operation={operation}
             open={open === operation.id}
             onToggle={() => setOpen(open === operation.id ? null : operation.id)}
           >
             {open === operation.id ? renderJobs(operation.id) : null}
-          </OperationRow>
+          </JobOperationRow>
         ))}
         {current?.total === 0 && <p className={MUTED}>No jobs</p>}
         {current === null && loaded.loading && <Spinner size="large" />}
@@ -206,68 +206,5 @@ export function JobOperationsScreen({ renderJobs }: { renderJobs(id: string): Re
         />
       )}
     </Page>
-  );
-}
-
-/** One expandable operation, with counts for all members regardless of summary filters. */
-function OperationRow({
-  operation: op,
-  open,
-  onToggle,
-  children,
-}: {
-  operation: JobOperation;
-  open: boolean;
-  onToggle(): void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const done = op.succeeded + op.failed + op.cancelled;
-  const Icon = open ? ChevronDown : ChevronRight;
-  const active = op.queued + op.running + op.waiting;
-  let status = op.failed > 0 ? 'Finished with errors' : 'Finished';
-  if (active > 0) status = `${op.running} running`;
-  return (
-    <section className={`mb-2 rounded-control border bg-surface ${BORDER}`}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={onToggle}
-        className={`flex w-full items-center gap-3 rounded-control p-4 text-left hover:bg-raised ${FOCUS}`}
-      >
-        <Icon size={18} className="shrink-0" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">
-            {op.name ?? JOB_TYPE_LABELS[op.type] ?? op.type}
-            {op.assetName !== null && ` · ${op.assetName}`}
-          </div>
-          <div className={`mt-1 text-xs ${MUTED}`}>{formatDateTime(op.createdAt)}</div>
-        </div>
-        <div className="w-48 shrink-0">
-          <span className="text-sm tabular-nums">
-            {done} / {op.total} finished
-          </span>
-          <progress
-            aria-label="Operation progress"
-            className="mt-1 block h-1 w-full accent-accent"
-            max={op.total}
-            value={done}
-          />
-        </div>
-        <div className="flex w-44 shrink-0 flex-wrap gap-x-3 gap-y-1 text-xs">
-          <span>{status}</span>
-          {op.queued > 0 && <span className={MUTED}>{op.queued} queued</span>}
-          {op.waiting > 0 && <span>{op.waiting} waiting</span>}
-          {op.failed > 0 && <span className="text-danger">{op.failed} failed</span>}
-          {op.cancelled > 0 && <span className={MUTED}>{op.cancelled} cancelled</span>}
-        </div>
-      </button>
-      {open && (
-        <div id={id} className={`border-t ${BORDER}`}>
-          {children}
-        </div>
-      )}
-    </section>
   );
 }

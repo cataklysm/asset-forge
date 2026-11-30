@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { ModelSelect } from '../../src/renderer/src/components/ModelSelect';
 import { ProviderSettingsProvider, useProviders } from '../../src/renderer/src/provider-context';
 import { SettingsScreen } from '../../src/renderer/src/screens/SettingsScreen';
-import { BUTTON, BUTTON_INLINE, ICON_BUTTON } from '../../src/renderer/src/ui';
+import { BUTTON, BUTTON_INLINE, BUTTON_PRIMARY, ICON_BUTTON } from '../../src/renderer/src/ui';
 import { deferred, fakeError, fakeProviders, installFakeApi, providerView, type FakeHandlers } from './fake-api';
 
 const STORED = providerView({
@@ -56,7 +56,7 @@ const optionTexts = (el: HTMLSelectElement) =>
   within(el)
     .getAllByRole('option')
     .map((o) => o.textContent);
-const providersSection = () => screen.getByRole('heading', { name: 'Vision providers' }).closest('section')!;
+const providersSection = () => screen.getByRole('heading', { name: 'AI providers' }).closest('section')!;
 
 async function loaded() {
   await waitFor(() => expect(field('Base URL').value).not.toBe(''));
@@ -127,7 +127,8 @@ it('the screen shows the provider section and the prompts section', async () => 
   renderScreen();
   await loaded();
   expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Vision providers' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'AI providers' })).toBeTruthy();
+  await userEvent.click(screen.getByRole('tab', { name: 'Analysis prompts' }));
   expect(screen.getByRole('heading', { name: 'Analysis prompts' })).toBeTruthy();
 });
 
@@ -281,7 +282,7 @@ it('every button uses a ui.ts class', async () => {
   install();
   renderScreen();
   await loaded();
-  const allowed = new Set([BUTTON, ICON_BUTTON, BUTTON_INLINE]);
+  const allowed = new Set([BUTTON, ICON_BUTTON, BUTTON_INLINE, BUTTON_PRIMARY]);
   for (const el of screen.getAllByRole('button')) expect(allowed.has(el.className)).toBe(true);
 });
 

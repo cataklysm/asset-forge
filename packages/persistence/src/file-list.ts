@@ -8,6 +8,8 @@ import { matchingAssetIds } from './asset-search.js';
 import { qualified } from './qualified.js';
 import {
   file,
+  assetFileSet,
+  assetFileSetMember,
   fileAnalysisProposal,
   fileCaption,
   fileCaptionProposal,
@@ -88,6 +90,10 @@ export function fileListWhere(reader: ListTransaction, filter: FileListFilter): 
   if (filter.role !== undefined) conditions.push(eq(file.role, filter.role));
   if (filter.kind !== undefined) conditions.push(eq(file.kind, filter.kind));
   if (filter.ids !== undefined) conditions.push(inArray(file.id, [...filter.ids]));
+  if (filter.fileSetId !== undefined)
+    conditions.push(sql`${qualified(file, file.id)} in (
+    select m.file_id from ${assetFileSetMember} m join ${assetFileSet} s on s.id=m.set_id
+    where s.id=${filter.fileSetId} and s.asset_id=${qualified(file, file.assetId)})`);
   if (filter.hasProposal !== undefined) conditions.push(proposalMatches(filter.hasProposal));
   if (filter.caption !== undefined) conditions.push(captionMatches(filter.caption));
   if (filter.hasCaptionProposal !== undefined) conditions.push(captionProposalMatches(filter.hasCaptionProposal));

@@ -6,7 +6,7 @@ import { AnalysisPromptsProvider } from '../../src/renderer/src/analysis-prompts
 import { PromptSettings } from '../../src/renderer/src/components/PromptSettings';
 import { ProviderSettingsProvider } from '../../src/renderer/src/provider-context';
 import { SettingsScreen } from '../../src/renderer/src/screens/SettingsScreen';
-import { BUTTON, BUTTON_INLINE, ICON_BUTTON } from '../../src/renderer/src/ui';
+import { BUTTON, BUTTON_INLINE, BUTTON_PRIMARY, ICON_BUTTON } from '../../src/renderer/src/ui';
 import {
   deferred,
   fakeAnalysisPrompts,
@@ -352,7 +352,7 @@ it('uses only the shared button styles', async () => {
   install();
   renderSection();
   await loaded();
-  const allowed = new Set([BUTTON, ICON_BUTTON, BUTTON_INLINE]);
+  const allowed = new Set([BUTTON, ICON_BUTTON, BUTTON_INLINE, BUTTON_PRIMARY]);
   for (const el of screen.getAllByRole('button')) expect(allowed.has(el.className)).toBe(true);
 });
 
@@ -376,8 +376,9 @@ it('the section is editable in the environment mode of the provider settings', a
   install(fakeProviders({ providers: [ENVIRONMENT], fromEnvironment: true }).handlers);
   renderSettings();
   await screen.findByText('From environment');
+  expect((within(section('AI providers')).getByLabelText('Name') as HTMLInputElement).disabled).toBe(true);
+  await userEvent.click(screen.getByRole('tab', { name: 'Analysis prompts' }));
   await loaded();
-  expect((within(section('Vision providers')).getByLabelText('Name') as HTMLInputElement).disabled).toBe(true);
   expect((within(section('Analysis prompts')).getByLabelText('Name') as HTMLInputElement).disabled).toBe(false);
 });
 
@@ -388,7 +389,8 @@ it('the section is there when the provider settings cannot be read', async () =>
     },
   });
   renderSettings();
-  await waitFor(() => expect(within(section('Vision providers')).getByRole('button', { name: 'Retry' })).toBeTruthy());
+  await waitFor(() => expect(within(section('AI providers')).getByRole('button', { name: 'Retry' })).toBeTruthy());
+  await userEvent.click(screen.getByRole('tab', { name: 'Analysis prompts' }));
   await loaded();
   expect(within(section('Analysis prompts')).queryByRole('button', { name: 'Retry' })).toBeNull();
 });

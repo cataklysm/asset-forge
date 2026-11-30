@@ -8,6 +8,7 @@ import type {
 import type { CaptionRepository, CaptionTargetReader } from './caption-repositories.js';
 import type { FileMoveRepository, FileOriginRepository, FileRepository } from './file-repositories.js';
 import type { GenerationRepository } from './generation-repository.js';
+import type { FileSetRepository } from './file-set-repository.js';
 import type { JobRepository } from './job-repository.js';
 import type { SiteCrawlRepository } from './site-crawl-repository.js';
 import type { ProjectAssetRepository, ProjectRepository } from './project-repositories.js';
@@ -84,6 +85,8 @@ export interface WorkspaceDatabase {
   storages: StorageRepository;
   /** The file rows. */
   files: FileRepository;
+  /** Asset-local sets of files. */
+  fileSets: FileSetRepository;
   /** The journal of file moves. */
   fileMoves: FileMoveRepository;
   /** The asset types. */

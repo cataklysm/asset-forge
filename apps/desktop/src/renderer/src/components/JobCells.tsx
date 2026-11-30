@@ -167,7 +167,7 @@ export function JobCells({ job, tabIndex, fileLink, onCancel, onRetry }: JobCell
  */
 function JobActions({ job, tabIndex, onCancel, onRetry, onFolderFailure }: JobCellsProps) {
   return (
-    <span role="gridcell" className="flex justify-end">
+    <span role="gridcell" className="sticky right-0 flex h-full items-center justify-end bg-surface">
       {job.status === 'succeeded' && job.trainingSetExport !== null && onFolderFailure !== undefined && (
         <ShowExportFolderButton jobId={job.id} tabIndex={tabIndex} onFailure={onFolderFailure} />
       )}

@@ -35,6 +35,8 @@ import { CheckCheck } from 'lucide-react';
 
 /** What the host of a file browser gives it. */
 export interface FileBrowserProps {
+  /** Optional asset-local file set, intersected with every other criterion and analysis target. */
+  fileSetId?: string;
   /** The files listed: an asset's, the inbox or the trash. */
   scope: FileScope;
   /** The filters as the host keeps them. */
@@ -153,12 +155,13 @@ export function FileBrowser(props: FileBrowserProps) {
   const caption: CaptionFilterValue = analysable ? (filters.caption ?? '') : '';
   const assetFilter = across?.assetFilter ?? null;
   const { proposals: _proposals, caption: _caption, ...shared } = effective;
-  const scopeText = JSON.stringify([scope, withProposals, caption, assetFilter]);
+  const scopeText = JSON.stringify([scope, withProposals, caption, assetFilter, props.fileSetId]);
   const filterKey = listKey(shared, scopeText);
   const key = filterKey;
   const filtered = hasFilters(shared) || withProposals || caption !== '';
   // The target of "Analyse all" and "Caption all": the shown filter without the list-only proposal filters.
-  const target = () => ({ ...toFileQuery(scope, effective), ...captionTargetFilter(caption) });
+  const setFilterRequest = props.fileSetId === undefined ? {} : { fileSetId: props.fileSetId };
+  const target = () => ({ ...toFileQuery(scope, effective), ...captionTargetFilter(caption), ...setFilterRequest });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const restore = useRef<ViewRestore>(props.restore ?? TOP);
@@ -167,6 +170,7 @@ export function FileBrowser(props: FileBrowserProps) {
 
   // The list's request without paging; also the base of a read of chosen ids.
   const listRequest = {
+    ...setFilterRequest,
     ...toFileQuery(scope, effective),
     ...(withProposals ? { hasProposal: true } : {}),
     ...captionListRequest(caption),
@@ -297,6 +301,7 @@ export function FileBrowser(props: FileBrowserProps) {
             onSelectAll={selectAllLater.selectAll}
             selecting={selectAllLater.selecting}
             selectionDisabled={props.selectionDisabled}
+            selectedCount={selection.selected.size}
             analysis={
               props.analysis === undefined
                 ? undefined

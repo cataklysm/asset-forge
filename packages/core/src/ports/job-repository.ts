@@ -11,7 +11,7 @@ import type { Job, NewJob } from '../job-types.js';
 
 /** The persistent job queue of a workspace. Every transition is guarded by the status it starts from. */
 export interface JobRepository {
-  /** Summaries of complete operations, active first; filters select operations containing matching jobs. */
+  /** Summaries of complete operations, oldest first regardless of status; filters select operations containing matching jobs. */
   operations(filter: {
     limit: number;
     offset: number;
@@ -170,7 +170,7 @@ export interface JobRepository {
    */
   counts(): Promise<Record<JobStatus, number>>;
   /**
-   * Newest created_at first, then id descending; with `lane` only the jobs of that lane (null: the jobs without one). `fileName` is the file's
+   * Oldest created_at first, then id ascending; with `lane` only the jobs of that lane (null: the jobs without one). `fileName` is the file's
    * original name, `providerId` the lane, `providerName` and `model` come from `analysisJobFields` of the payload,
    * `url` and `host` from `downloadJobFields`, `result` from the stored column. A `FILE_DOWNLOAD_JOB` answers
    * `providerId`, `providerName` and `model` null. `ids` narrows the list to those jobs within the other filters.

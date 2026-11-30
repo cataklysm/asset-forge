@@ -3,8 +3,8 @@ import { AssetStatusSchema, type AssetDetail, type FileRole } from '@assetforge/
 import { ApiError, call, describeError } from '../api';
 import { distinct } from '../format';
 import type { ImportProgressState } from '../import-progress';
-import { ANALYSE_ASSET_TITLE, ANALYSE_LABEL, CAPTION_ASSET_TITLE, CAPTION_LABEL, label, RETRY_LABEL } from '../labels';
-import { ALERT, BUTTON, PAGE_TITLE, SELECT } from '../ui';
+import { label, RETRY_LABEL } from '../labels';
+import { ALERT, BORDER, BUTTON, FOCUS, PAGE_TITLE, SELECT } from '../ui';
 import { AssetActions } from './AssetActions';
 import { CommitInput } from './CommitInput';
 import { ImportStatus } from './ImportProgressView';
@@ -96,7 +96,7 @@ interface Props extends ImportControlsProps {
  * @returns the header
  */
 export function AssetHeader(props: Props) {
-  const { asset, types, typesError, onRetryTypes, onSave, errors } = props;
+  const { asset, typesError, onRetryTypes, onSave, errors } = props;
   // The name as typed, for the same-name hint; saving is never blocked by it.
   const [typedName, setTypedName] = useState(asset.name);
   return (
@@ -112,36 +112,56 @@ export function AssetHeader(props: Props) {
           onCommit={(name) => onSave({ name })}
           onDraft={setTypedName}
         />
-        <select
-          className={SELECT}
-          aria-label="Type"
-          value={asset.typeId}
-          onChange={(event) => void onSave({ typeId: event.target.value })}
-        >
-          {(types ?? []).map((type) => (
-            <option key={type.id} value={type.id}>
-              {type.name}
-            </option>
-          ))}
-        </select>
-        <select
-          className={SELECT}
-          aria-label="Status"
-          value={asset.status}
-          onChange={(event) => void onSave({ status: AssetStatusSchema.parse(event.target.value) })}
-        >
-          {AssetStatusSchema.options.map((status) => (
-            <option key={status} value={status}>
-              {label(status)}
-            </option>
-          ))}
-        </select>
         <ImportControls {...props} />
       </div>
       {typedName.trim() !== asset.name.trim() && (
         <SameNameHint name={typedName} excludeId={props.assetId} onOpen={props.onOpenAsset} />
       )}
-      <AssetFields {...props} />
+      <details className={`rounded-control border bg-surface ${BORDER}`}>
+        <summary className={`cursor-pointer rounded-control px-3 py-2 text-sm text-muted hover:text-text ${FOCUS}`}>
+          Asset details{' '}
+          <span className="ml-2 text-xs">
+            {props.types?.find((type) => type.id === asset.typeId)?.name} · {label(asset.status)} · {asset.tags.length}{' '}
+            {asset.tags.length === 1 ? 'tag' : 'tags'} · {asset.sources.length}{' '}
+            {asset.sources.length === 1 ? 'source' : 'sources'}
+          </span>
+        </summary>
+        <div className={`space-y-3 border-t p-3 ${BORDER}`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-muted">
+              Type
+              <select
+                className={SELECT}
+                aria-label="Type"
+                value={asset.typeId}
+                onChange={(event) => void onSave({ typeId: event.target.value })}
+              >
+                {(props.types ?? []).map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-muted">
+              Status
+              <select
+                className={SELECT}
+                aria-label="Status"
+                value={asset.status}
+                onChange={(event) => void onSave({ status: AssetStatusSchema.parse(event.target.value) })}
+              >
+                {AssetStatusSchema.options.map((status) => (
+                  <option key={status} value={status}>
+                    {label(status)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <AssetFields {...props} />
+        </div>
+      </details>
       {/* Without types the type select is empty: the failed load is named and can be repeated. */}
       {typesError !== null && (
         <div className="flex items-center gap-2">
@@ -183,13 +203,10 @@ function ImportControls(props: Props) {
         onSite={props.onSiteImport}
       />
       <ImportStatus state={importProgress} />
-      <AnalysisButtons {...props} />
-      {props.onFindDuplicates && (
-        <button type="button" className={BUTTON} disabled={importing} onClick={props.onFindDuplicates}>
-          Find duplicates
-        </button>
-      )}
       <AssetActions
+        compact
+        onFindDuplicates={props.onFindDuplicates}
+        analysis={{ blocked: props.analysisBlocked, onAnalyse: props.onAnalyse, onCaption: props.onCaption }}
         assetId={props.assetId}
         assetName={props.asset.name}
         fileCount={props.fileCount}
@@ -198,37 +215,6 @@ function ImportControls(props: Props) {
         onMerged={props.onMerged}
       />
     </div>
-  );
-}
-
-/**
- * Analyse and Caption of the asset, both disabled with the provider's blocked reason.
- *
- * @param props the blocked reason and the two actions
- * @returns the buttons
- */
-function AnalysisButtons({ analysisBlocked, onAnalyse, onCaption }: ImportControlsProps) {
-  return (
-    <>
-      <button
-        type="button"
-        className={BUTTON}
-        disabled={analysisBlocked !== null}
-        title={analysisBlocked ?? ANALYSE_ASSET_TITLE}
-        onClick={onAnalyse}
-      >
-        {ANALYSE_LABEL}
-      </button>
-      <button
-        type="button"
-        className={BUTTON}
-        disabled={analysisBlocked !== null}
-        title={analysisBlocked ?? CAPTION_ASSET_TITLE}
-        onClick={onCaption}
-      >
-        {CAPTION_LABEL}
-      </button>
-    </>
   );
 }
 

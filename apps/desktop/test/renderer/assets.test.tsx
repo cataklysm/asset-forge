@@ -1,3 +1,5 @@
+import { openGalleryProcess } from './gallery-flow';
+import { openFileFilters } from './file-filter-flow';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -159,8 +161,8 @@ it('a tile shows the number of its files in the corner', async () => {
   install({ 'assets:list': listOf([one, three]) });
   render(<Harness />);
   await screen.findByText('One');
-  expect(within(itemOf('One')).getByLabelText('1 file').textContent).toBe('1');
-  expect(within(itemOf('Three')).getByLabelText('3 files').textContent).toBe('3');
+  expect(within(itemOf('One')).getByLabelText('1 file').textContent).toBe('1 file');
+  expect(within(itemOf('Three')).getByLabelText('3 files').textContent).toBe('3 files');
 });
 
 it('arrow keys move the focus and leave the selection alone', async () => {
@@ -214,7 +216,8 @@ it('Analyse all starts the current asset filter and shows the outcome', async ()
   const api = install({ 'assets:list': listOf(many(2)), ...ANALYSIS });
   renderWithProvider({ ...INITIAL, filters: { ...NO_FILTERS, status: 'in_review', tagNames: ['oak'] } });
   await screen.findByText('Asset 0');
-  await user.click(screen.getByRole('button', { name: 'Analyse all' }));
+  await openGalleryProcess();
+  await user.click(screen.getByRole('menuitem', { name: 'Analyse all' }));
   await screen.findByRole('dialog', { name: 'Analyse' });
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(false),
@@ -242,7 +245,8 @@ it('Analyse all carries every gallery filter into the asset filter target', asyn
   };
   renderWithProvider({ ...INITIAL, filters });
   await screen.findByText('Asset 0');
-  await user.click(screen.getByRole('button', { name: 'Analyse all' }));
+  await openGalleryProcess();
+  await user.click(screen.getByRole('menuitem', { name: 'Analyse all' }));
   await screen.findByRole('dialog', { name: 'Analyse' });
   await waitFor(() => expect(api.calls.some((c) => c.channel === 'analysis:preview')).toBe(true));
   expect(api.calls.find((c) => c.channel === 'analysis:preview')?.request).toEqual({
@@ -271,9 +275,10 @@ it('without a configured provider Analyse all is disabled', async () => {
   });
   renderWithProvider();
   await screen.findByText('Oak tree');
-  const all = screen.getByRole('button', { name: 'Analyse all' }) as HTMLButtonElement;
+  await openGalleryProcess();
+  const all = screen.getByRole('menuitem', { name: 'Analyse all' }) as HTMLButtonElement;
   await waitFor(() => expect(all.title).toBe(JOB_ERROR_MESSAGES.provider_not_configured));
-  expect(all.disabled).toBe(true);
+  expect(all.getAttribute('aria-disabled')).toBe('true');
 });
 
 it('the table view shows the columns and keeps the selection rules', async () => {
@@ -324,8 +329,8 @@ it('tiles separate cover file tags from asset tags', async () => {
   expect(imageTags.textContent).not.toContain('Oak');
   expect(assetTags.textContent).toContain('Oak');
   expect(assetTags.textContent).not.toContain('Bark');
-  expect(tile.textContent).toContain('Type Tree');
-  expect(tile.textContent).toContain('Status Draft');
+  expect(within(tile).getByLabelText('Type Tree').textContent).toBe('Tree');
+  expect(within(tile).getByLabelText('Status Draft').textContent).toBe('Draft');
 });
 
 it('tags that matched the tag filter are highlighted', async () => {
@@ -356,6 +361,7 @@ it('list state round trip keeps filters, selection and scroll offset', async () 
   await screen.findByText('Asset 0');
 
   await user.type(screen.getByRole('searchbox', { name: 'Search assets' }), 'oak');
+  await openFileFilters();
   await user.type(screen.getByRole('combobox', { name: 'Tags' }), 'Bark{Enter}');
   const expected = { limit: 60, offset: 0, query: 'oak', tagNames: ['bark'] };
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual(expected));
@@ -670,7 +676,7 @@ it('the file type filter offers Video and lists the video files of all assets', 
     within(select)
       .getAllByRole('option')
       .map((o) => o.textContent),
-  ).toEqual(['All file types', 'Image', 'Video', '3D model', 'Document', 'Other']);
+  ).toEqual(['Assets', 'Image', 'Video', '3D model', 'Document', 'Other']);
   await userEvent.setup().selectOptions(select, 'Video');
   await waitFor(() =>
     expect(api.calls.filter((c) => c.channel === 'files:list').at(-1)?.request).toEqual({
@@ -693,6 +699,7 @@ it('the project filter searches projects by the typed text, shows the pick as a 
     'projects:get': () => forest,
   });
   render(<Harness />);
+  await openFileFilters();
   await user.type(await screen.findByRole('combobox', { name: 'Project' }), 'fo');
   await user.click(await screen.findByRole('option', { name: 'Forest' }));
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0, projectId: forest.id }));
@@ -720,6 +727,7 @@ it('a project filter naming a deleted project shows a fallback name and stays re
   expect(screen.queryByRole('alert')).toBeNull();
   await userEvent.setup().click(remove);
   await waitFor(() => expect(listRequests(api).at(-1)).toEqual({ limit: 60, offset: 0 }));
+  await openFileFilters();
   expect(screen.getByRole('combobox', { name: 'Project' })).toBeTruthy();
 });
 
@@ -770,7 +778,8 @@ it('Caption all opens the caption start dialog for the current asset filter', as
   const api = install({ 'assets:list': listOf(many(2)), ...CAPTIONS });
   renderWithProvider({ ...INITIAL, filters: { ...NO_FILTERS, status: 'in_review', tagNames: ['oak'] } });
   await screen.findByText('Asset 0');
-  const all = screen.getByRole('button', { name: 'Caption all' });
+  await openGalleryProcess();
+  const all = screen.getByRole('menuitem', { name: 'Caption all' });
   expect(all.title).toBe('Write captions for the images of the assets in this list');
   await user.click(all);
   await screen.findByRole('dialog', { name: 'Caption' });

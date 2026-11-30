@@ -28,6 +28,8 @@ export const FileListFilterBaseSchema = z.object({
   tagNames: z.array(TagNameSchema).max(10).optional(),
   role: FileRoleSchema.optional(),
   kind: FileKindSchema.optional(),
+  /** Membership of an asset's file set; intersected with the requested scope and other filters. */
+  fileSetId: IdSchema.optional(),
   /** `missing`: files that can carry a caption and have none; `present`: files with a caption. */
   caption: z.enum(['missing', 'present']).optional(),
   /** Asset properties the file's asset must have; only valid with the scope `all`. */

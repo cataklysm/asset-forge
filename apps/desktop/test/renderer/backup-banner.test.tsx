@@ -93,7 +93,8 @@ it('the main navigation to Settings leaves the focus alone', async () => {
   const nav = screen.getByRole('navigation');
   await user.click(within(nav).getByRole('link', { name: 'Settings' }));
   expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
-  expect(document.activeElement).not.toBe(screen.getByRole('heading', { name: 'Backup' }));
+  expect(screen.getByRole('tab', { name: 'Providers' }).getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).not.toBe(screen.getByText('Backup', { selector: 'h3' }));
 });
 
 it('an unmount while the first request runs asks nothing more', async () => {

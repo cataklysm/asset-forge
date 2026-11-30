@@ -15,7 +15,7 @@ export interface MainWindowOptions extends AppUrlOptions {
 }
 
 /** The background equals the page token `--color-bg`, so the window does not flash light before the page paints. */
-export const WINDOW_APPEARANCE = { backgroundColor: '#060b1d', minWidth: 1024, minHeight: 680 } as const;
+export const WINDOW_APPEARANCE = { backgroundColor: '#101419', minWidth: 1024, minHeight: 680 } as const;
 
 /**
  * Creates the main window, locks its navigation to the app and loads the app page.

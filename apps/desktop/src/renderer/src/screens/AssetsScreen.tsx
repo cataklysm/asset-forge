@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Package, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import type { AssetSummary } from '@assetforge/contracts';
 import { enqueueTitle } from '../analysis';
@@ -35,7 +35,7 @@ import {
 import { PAGE_SIZE } from '../paged-list';
 import { failedFirstEntry, isListBusy } from '../paged-view';
 import { useTags } from '../tags-context';
-import { BUTTON, MUTED } from '../ui';
+import { BUTTON_PRIMARY, MUTED } from '../ui';
 import { GalleryFiles, type FileViewAnalysisHandlers } from './GalleryFiles';
 import { applyFilterChange, fileViewFiltersOf, galleryTarget } from './gallery-filter-change';
 
@@ -248,6 +248,10 @@ export function AssetsScreen(props: Props) {
           positionRef: position,
         };
   const errors = [types.error, library.error].filter((message): message is string => message !== null);
+  const startCreating = () => {
+    if (types.error !== null) types.reload();
+    setCreating(true);
+  };
 
   const toolbar = (
     <AssetToolbar
@@ -260,6 +264,10 @@ export function AssetsScreen(props: Props) {
       view={fileView ? files.view : view}
       onSwitchView={fileView ? (next) => onFilesChange((current) => ({ ...current, view: next })) : switchView}
       total={fileView ? fileTotal : total}
+      onSelectAll={fileView ? undefined : picks.onSelectAll}
+      selecting={picks.selecting}
+      selectionDisabled={remove.deleting || busy}
+      selectedCount={fileView ? files.selection.selected.size : picks.selection.selected.size}
       busy={fileView ? fileBusy : isListBusy(paged)}
       {...(fileView ? { fileView: fileViewFiltersOf(filters, setFilter) } : {})}
       errors={errors}
@@ -274,15 +282,7 @@ export function AssetsScreen(props: Props) {
       count={library.data?.total ?? null}
       countTitle="Assets in the library"
       actions={
-        <button
-          type="button"
-          className={BUTTON}
-          onClick={() => {
-            // A failed load of the types would leave the form's type select empty: it is tried again.
-            if (types.error !== null) types.reload();
-            setCreating(true);
-          }}
-        >
+        <button type="button" className={BUTTON_PRIMARY} onClick={startCreating}>
           <Plus size={16} aria-hidden />
           New asset
         </button>
@@ -308,7 +308,9 @@ export function AssetsScreen(props: Props) {
             busy={remove.deleting || busy || picks.selecting}
             onDelete={(assets) => void remove.deleteAssets(assets)}
             onClear={picks.clear}
-            onSelectAll={total !== null && total > 0 ? picks.onSelectAll : undefined}
+            onSelectAll={
+              picks.selection.selected.size > 0 && total !== null && total > 0 ? picks.onSelectAll : undefined
+            }
             selecting={picks.selecting}
           />
           {remove.progress !== null && (
@@ -338,7 +340,20 @@ export function AssetsScreen(props: Props) {
               ))}
             </div>
           ) : viewProps === null ? (
-            <p className={MUTED}>{filtered ? 'No matching assets' : 'No assets'}</p>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-tile border border-dashed border-line bg-surface px-6 py-12 text-center">
+              <Package size={32} className="text-muted" aria-hidden />
+              <h3 className="text-lg font-semibold">{filtered ? 'No matching assets' : 'No assets'}</h3>
+              <p className={`max-w-md text-sm ${MUTED}`}>
+                {filtered
+                  ? 'Try a different search or clear the filters above.'
+                  : 'Create an asset to organise reference images, models and documents in one place.'}
+              </p>
+              {!filtered && (
+                <button type="button" className={BUTTON_PRIMARY} onClick={startCreating}>
+                  Create first asset
+                </button>
+              )}
+            </div>
           ) : view === 'grid' ? (
             <AssetGrid key={viewKey} {...viewProps} />
           ) : (
