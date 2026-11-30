@@ -101,6 +101,42 @@ async function trash(fileId: string, createdAt?: string) {
   return db.fileMoves.commit(fileId);
 }
 
+test('reads only the requested move journal entry and minimal purge fields', async () => {
+  const id = await addFile('minimal.png', { assetId: PUMP, role: 'reference' });
+  const other = await addFile('other.png');
+  await db.fileMoves.begin(trashMove(id));
+  await db.fileMoves.begin(trashMove(other));
+  expect(await db.fileMoves.get(id)).toEqual(trashMove(id));
+  expect(await db.fileMoves.get(uuid(999))).toBeNull();
+  const record = await db.files.getForDeletion(id);
+  expect(record).toEqual({
+    id,
+    assetId: PUMP,
+    status: 'complete',
+    deletedAt: null,
+    relativePath: `assets/${PUMP}/${id}_minimal.png`,
+    originalName: 'minimal.png',
+  });
+});
+
+test('commits prepared moves and their final search document atomically, rolling every row back on refusal', async () => {
+  const first = await addFile('firstneedle.png', { assetId: PUMP, role: 'reference' });
+  const second = await addFile('secondneedle.png', { assetId: PUMP, role: 'reference' });
+  const third = await addFile('remainingneedle.png', { assetId: PUMP, role: 'reference' });
+  await db.fileMoves.begin(trashMove(first));
+  await db.fileMoves.begin(trashMove(second));
+  await expect(db.fileMoves.commitMany([first, uuid(999)])).rejects.toThrow();
+  expect(await db.files.get(first)).toMatchObject({ deletedAt: null, assetId: PUMP });
+  expect(await db.fileMoves.get(first)).not.toBeNull();
+  const committed = await db.fileMoves.commitMany([first, second]);
+  expect(committed.map((file) => file.id)).toEqual([first, second]);
+  expect(committed.every((file) => file.deletedAt !== null && file.assetId === null)).toBe(true);
+  expect(await db.assets.list({ query: 'firstneedle', offset: 0, limit: 10 })).toMatchObject({ total: 0 });
+  expect(await db.assets.list({ query: 'remainingneedle', offset: 0, limit: 10 })).toMatchObject({ total: 1 });
+  expect(await db.files.get(third)).toMatchObject({ deletedAt: null });
+  expect(handle.pragma('foreign_key_check')).toEqual([]);
+});
+
 async function restore(fileId: string, target: { assetId: string; role: FileRole } | null) {
   await db.fileMoves.begin({
     fileId,

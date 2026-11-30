@@ -62,6 +62,9 @@ export default defineConfig(({ command }) => ({
           'preview-worker': PREVIEW_WORKER_ENTRY,
           'backup-check-worker': BACKUP_CHECK_WORKER_ENTRY,
           'queue-worker': QUEUE_WORKER_ENTRY,
+          'database-worker': fileURLToPath(
+            new URL('../../packages/persistence/src/database-worker.ts', import.meta.url),
+          ),
           'duplicate-search-worker': fileURLToPath(
             new URL('../../packages/persistence/src/duplicate-search-worker.ts', import.meta.url),
           ),

@@ -6,7 +6,7 @@ import { reportRecoveryFailure, type RecoveryFailureReport } from './recovery-lo
 /** What the sweep of the trash directory reads and writes. */
 export interface TrashSweepDependencies {
   storage: Storage;
-  files: Pick<FileRepository, 'get' | 'listPurgedIds' | 'forgetPurge'>;
+  files: Pick<FileRepository, 'get' | 'listPurgedIds' | 'listPurgePaths' | 'forgetPurge'>;
   /** Told about the listing, a binary or a tombstone that could not be removed. */
   onFailure?: RecoveryFailureReport;
 }
@@ -21,7 +21,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Startup cleanup of the trash directory: an entry named `<file id>_…` whose id has a purge
  * tombstone and no row is a binary left behind by a purge and is removed. Every other entry stays,
  * also one without row and tombstone. A tombstone is deleted once no entry of its id is left. Does
- * nothing while the storage is unreachable. Never throws.
+ * nothing while the storage is unreachable. Exact-path tombstones from asset purges also recover binaries outside
+ * the trash, without inferring their paths from a directory listing. Never throws.
  *
  * @param dependencies the storage and the files of the workspace
  * @returns the relative paths removed and those skipped after a failure
@@ -30,6 +31,7 @@ export async function sweepTrash(dependencies: TrashSweepDependencies): Promise<
   const result: SweepResult = { removed: [], skipped: [] };
   const input = await readSweepInput(dependencies);
   if (input === null) return result;
+  await removeJournaledPaths(dependencies, input.purged, input.paths, result);
   const left = await removeLeftBinaries(dependencies, input.purged, input.entries, result);
   await forgetTombstones(dependencies, input.purged, left);
   return result;
@@ -43,15 +45,50 @@ export async function sweepTrash(dependencies: TrashSweepDependencies): Promise<
  */
 async function readSweepInput(
   dependencies: TrashSweepDependencies,
-): Promise<{ purged: Set<string>; entries: string[] } | null> {
+): Promise<{ purged: Set<string>; entries: string[]; paths: { fileId: string; relativePath: string }[] } | null> {
   try {
     if (!(await dependencies.storage.isReachable())) return null;
     const purged = new Set(await dependencies.files.listPurgedIds());
     if (purged.size === 0) return null;
-    return { purged, entries: await dependencies.storage.list(TRASH_DIR) };
+    return {
+      purged,
+      entries: await dependencies.storage.list(TRASH_DIR),
+      paths: await dependencies.files.listPurgePaths(),
+    };
   } catch (error) {
     reportRecoveryFailure(dependencies.onFailure, 'trash list', null, error);
     return null;
+  }
+}
+
+/**
+ * Cleans exact paths committed by asset purges; excludes them from legacy trash-name inference even on failure.
+ * @param dependencies workspace storage and journal
+ * @param purged legacy candidates, updated in place
+ * @param paths exact committed paths
+ * @param result cleanup outcomes
+ * @returns resolves once every path was tried; failed tombstones remain for the next open
+ */
+async function removeJournaledPaths(
+  dependencies: TrashSweepDependencies,
+  purged: Set<string>,
+  paths: { fileId: string; relativePath: string }[],
+  result: SweepResult,
+): Promise<void> {
+  for (const { fileId } of paths) purged.delete(fileId);
+  for (const { fileId, relativePath } of paths) {
+    if (!UUID.test(fileId)) continue;
+    try {
+      if ((await dependencies.files.get(fileId)) !== null) continue;
+      if (!(await dependencies.storage.isReachable())) return;
+      await dependencies.storage.remove(relativePath);
+      result.removed.push(relativePath);
+      if (!(await dependencies.storage.isReachable())) return;
+      await dependencies.files.forgetPurge(fileId);
+    } catch (error) {
+      result.skipped.push(relativePath);
+      reportRecoveryFailure(dependencies.onFailure, 'trash binary', fileId, error);
+    }
   }
 }
 

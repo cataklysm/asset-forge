@@ -14,8 +14,16 @@ import type { Page } from './page.js';
 // The file rows of a workspace: the files themselves, the journal of their moves and the addresses they were
 // downloaded from.
 
+/** The lifecycle fields needed for deletion; excludes display-only tags, captions and proposal markers. */
+export type FileDeletionRecord = Pick<
+  FileRecord,
+  'id' | 'assetId' | 'status' | 'deletedAt' | 'relativePath' | 'originalName'
+>;
+
 /** The file rows of a workspace, from the pending import to the purge. */
 export interface FileRepository {
+  /** Reads lifecycle fields without hydrating the file browser's display metadata. */
+  getForDeletion(id: string): Promise<FileDeletionRecord | null>;
   /**
    * Inserts the pending row an import starts with, before anything is written to the storage.
    *
@@ -133,6 +141,15 @@ export interface FileRepository {
    */
   purge(id: string, purgedAt: string): Promise<boolean>;
   /**
+   * Deletes a complete file directly from a trashed asset, recording its exact path atomically.
+   * Rechecks ownership, path, asset deletion, pending moves and running generations in the transaction.
+   * @param input the expected placement and deletion time
+   * @returns false when the file or its placement changed; true once journaled and deleted
+   */
+  purgeAttached(input: { id: string; assetId: string; relativePath: string; purgedAt: string }): Promise<boolean>;
+  /** @returns exact paths recorded by direct asset purges, excluding legacy trash-only tombstones */
+  listPurgePaths(): Promise<{ fileId: string; relativePath: string }[]>;
+  /**
    * The ids of every row attached to the asset, in any status.
    *
    * @param assetId the asset
@@ -230,6 +247,8 @@ export interface FileMove {
 
 /** The journal that makes a file move recoverable: a row while the binary moves, gone with the commit. */
 export interface FileMoveRepository {
+  /** Reads one journal entry by its primary key; null when no move is pending. */
+  get(fileId: string): Promise<FileMove | null>;
   /**
    * Writes the journal row before the binary moves; rejects with InvalidOperationError if the file already has a
    * move row.
@@ -247,6 +266,12 @@ export interface FileMoveRepository {
    * @returns the updated record
    */
   commit(fileId: string): Promise<FileRecord>;
+  /**
+   * Commits at most 50 distinct pending moves atomically, indexing each affected asset only once.
+   * @param fileIds prepared moves, in request order
+   * @returns updated files in request order; any failure leaves every journal and row unchanged
+   */
+  commitMany(fileIds: readonly string[]): Promise<FileRecord[]>;
   /**
    * Deletes the journal row without applying it; no-op if missing.
    *

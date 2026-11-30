@@ -75,8 +75,8 @@ export function createAssetTrashHandlers(
           ),
         ),
       ),
-    'assets:listTrashed': (request) => manager.exclusive((session) => listTrashedAssets(session, request)),
-    'assets:getTrashed': (request) => manager.exclusive((session) => getTrashedAsset(session, request.assetId)),
+    'assets:listTrashed': (request) => manager.readStable((session) => listTrashedAssets(session, request)),
+    'assets:getTrashed': (request) => manager.readStable((session) => getTrashedAsset(session, request.assetId)),
     'assets:merge': (request) =>
       touchingJobs(jobs, () =>
         manager.exclusive((session) =>
@@ -84,7 +84,7 @@ export function createAssetTrashHandlers(
         ),
       ),
     'assets:findByName': (request) =>
-      manager.exclusive((session) => findAssetsByName(session, request.name, request.excludeId)),
+      manager.readStable((session) => findAssetsByName(session, request.name, request.excludeId)),
   };
 }
 

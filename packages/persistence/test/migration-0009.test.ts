@@ -141,6 +141,7 @@ describe('migration 0009', () => {
       expect(check.pragma('table_info(file_purge)')).toEqual([
         expect.objectContaining({ name: 'file_id', type: 'TEXT', notnull: 1, pk: 1 }),
         expect.objectContaining({ name: 'purged_at', type: 'TEXT', notnull: 1, pk: 0 }),
+        expect.objectContaining({ name: 'relative_path', type: 'TEXT', notnull: 0, pk: 0 }),
       ]);
       // No foreign key: a tombstone outlives its file row by design.
       expect(check.pragma('foreign_key_list(file_purge)')).toEqual([]);

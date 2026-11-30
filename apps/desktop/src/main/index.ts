@@ -118,6 +118,7 @@ function start(): void {
     backupWorkerUrl: new URL('./backup-check-worker.js', import.meta.url),
     queueWorkerUrl: new URL('./queue-worker.js', import.meta.url),
     duplicateWorkerUrl: new URL('./duplicate-search-worker.js', import.meta.url),
+    databaseWorkerUrl: new URL('./database-worker.js', import.meta.url),
     moveToTrash: (absolutePath) => shell.trashItem(absolutePath),
     imageProbe: { measure: (path) => pool.measure(path) },
     videoProbe: { measure: (path, format) => previews.measureVideo(path, format) },

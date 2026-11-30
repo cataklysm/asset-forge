@@ -1,9 +1,8 @@
-import { IMAGE_GENERATE_JOB } from '@assetforge/contracts';
 import type { FileList, FileRecord, ImportStatus } from '@assetforge/contracts';
 import {
   InvalidOperationError,
   NotFoundError,
-  RUNNING_GENERATION_MESSAGE,
+  type FileDeletionRecord,
   type FileQuery,
   type FileRepository,
 } from '@assetforge/core';
@@ -11,20 +10,9 @@ import { and, asc, count, desc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { countQuery, fileListWhere, live, pageQuery, trashed } from './file-list.js';
 import { clearCoverOutside, toRecordWithTags, toRecords } from './file-records.js';
-import {
-  file,
-  fileAnalysis,
-  fileAnalysisProposal,
-  fileCaption,
-  fileCaptionProposal,
-  fileMove,
-  fileOrigin,
-  filePurge,
-  fileTag,
-  job,
-} from './schema.js';
+import { file, fileOrigin } from './schema.js';
 import { assetOfFile, reindexAssets } from './search-index.js';
-import { dropUnusedTags } from './tag-links.js';
+import { createFilePurgeRepository } from './file-purge-repository.js';
 import { listFileIdsOfAsset } from './asset-trash-repository.js';
 
 /**
@@ -44,16 +32,37 @@ export function createFileRepository(database: BetterSQLite3Database): FileRepos
     findCompleteBySha256: (sha256) => findCompleteBySha256(database, sha256),
     listByStatus: (status) => listByStatus(database, status),
     get: (id) => getFile(database, id),
+    getForDeletion: (id) => getForDeletion(database, id),
     setPlacement: (id, placement) => setPlacement(database, id, placement),
     list: (query) => listFiles(database, query),
     completeOriginalNames: (assetId) => completeOriginalNames(database, assetId),
-    purge: (id, purgedAt) => purge(database, id, purgedAt),
+    ...createFilePurgeRepository(database),
     listIdsOfAsset: (assetId) => listFileIdsOfAsset(database, assetId),
-    listPurgedIds: () => listPurgedIds(database),
-    forgetPurge: (id) => forgetPurge(database, id),
     countTrashed: () => countTrashed(database),
     listTrashedIds: () => listTrashedIds(database),
   };
+}
+
+/**
+ * @param database workspace connection
+ * @param id file id
+ * @returns lifecycle fields without display metadata
+ */
+async function getForDeletion(database: BetterSQLite3Database, id: string): Promise<FileDeletionRecord | null> {
+  return (
+    database
+      .select({
+        id: file.id,
+        assetId: file.assetId,
+        status: file.status,
+        deletedAt: file.deletedAt,
+        relativePath: file.relativePath,
+        originalName: file.originalName,
+      })
+      .from(file)
+      .where(eq(file.id, id))
+      .get() ?? null
+  );
 }
 
 /**
@@ -331,86 +340,6 @@ async function listFiles(database: BetterSQLite3Database, query: FileQuery): Pro
     },
     { behavior: 'deferred' },
   );
-}
-
-/**
- * Deletes a trashed or failed file with its tags, analysis, proposal, caption, caption proposal and jobs, and leaves a tombstone for a trashed
- * one, in one transaction.
- *
- * @param database the workspace database
- * @param id the file
- * @param purgedAt the time stamped on the tombstone
- * @returns true when it was deleted; false for an unknown file or one neither trashed nor failed; rejects with
- *   `InvalidOperationError` while it is being moved or a generation of it runs
- */
-async function purge(database: BetterSQLite3Database, id: string, purgedAt: string): Promise<boolean> {
-  return database.transaction((transaction) => {
-    const row = transaction
-      .select({ deletedAt: file.deletedAt, status: file.status })
-      .from(file)
-      .where(eq(file.id, id))
-      .get();
-    if (!row || (row.deletedAt === null && row.status !== 'failed')) return false;
-    // An open move may have put the binary outside the trash; it is resolved first, never dropped.
-    if (transaction.select({ fileId: fileMove.fileId }).from(fileMove).where(eq(fileMove.fileId, id)).get()) {
-      throw new InvalidOperationError('The file is being moved');
-    }
-    // A running generation still links its result to this file; its job row must outlive the run.
-    const generating = transaction
-      .select({ id: job.id })
-      .from(job)
-      .where(and(eq(job.fileId, id), eq(job.type, IMAGE_GENERATE_JOB), eq(job.status, 'running')))
-      .get();
-    if (generating) throw new InvalidOperationError(RUNNING_GENERATION_MESSAGE);
-    // Dependents first, so the foreign keys hold at every statement. A chosen cover is cleared by
-    // its `set null` rule (only a failed inbox file could still be one; a trashed file is none), the
-    // origins by their cascade.
-    const tagIds = transaction.select({ tagId: fileTag.tagId }).from(fileTag).where(eq(fileTag.fileId, id)).all();
-    transaction.delete(fileTag).where(eq(fileTag.fileId, id)).run();
-    dropUnusedTags(
-      transaction,
-      tagIds.map((link) => link.tagId),
-    );
-    transaction.delete(fileAnalysis).where(eq(fileAnalysis.fileId, id)).run();
-    transaction.delete(fileAnalysisProposal).where(eq(fileAnalysisProposal.fileId, id)).run();
-    transaction.delete(fileCaption).where(eq(fileCaption.fileId, id)).run();
-    transaction.delete(fileCaptionProposal).where(eq(fileCaptionProposal.fileId, id)).run();
-    transaction.delete(job).where(eq(job.fileId, id)).run();
-    const left = assetOfFile(transaction, id);
-    transaction.delete(file).where(eq(file.id, id)).run();
-    // The tombstone tells the trash sweep that a leftover binary of this id may go.
-    if (row.deletedAt !== null) {
-      transaction.insert(filePurge).values({ fileId: id, purgedAt }).onConflictDoNothing().run();
-    }
-    reindexAssets(transaction, [left]);
-    return true;
-  });
-}
-
-/**
- * The files with a tombstone.
- *
- * @param database the workspace database
- * @returns their ids in id order
- */
-async function listPurgedIds(database: BetterSQLite3Database): Promise<string[]> {
-  return database
-    .select({ id: filePurge.fileId })
-    .from(filePurge)
-    .orderBy(asc(filePurge.fileId))
-    .all()
-    .map((row) => row.id);
-}
-
-/**
- * Removes the tombstone of a file.
- *
- * @param database the workspace database
- * @param id the file
- * @returns nothing
- */
-async function forgetPurge(database: BetterSQLite3Database, id: string): Promise<void> {
-  database.delete(filePurge).where(eq(filePurge.fileId, id)).run();
 }
 
 /**

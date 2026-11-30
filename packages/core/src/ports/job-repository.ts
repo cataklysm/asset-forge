@@ -41,6 +41,10 @@ export interface JobRepository {
    * @returns the jobs, oldest created_at first, then id
    */
   listByStatus(status: JobStatus): Promise<Job[]>;
+  /** @param type job type @returns active ids only, without deserializing unrelated job payloads */
+  activeIdsOfType(type: string): Promise<string[]>;
+  /** @param profileId site profile @returns whether a valid v2 download of this profile is active */
+  hasActiveDownloadForProfile(profileId: string): Promise<boolean>;
   /**
    * Oldest job (created_at, id) of the class and one of `types` that is `queued`, or `retry_wait` with run_after <= now,
    * whose lane is not in `excludeLanes` (`null` in it excludes the jobs without a lane). Atomically sets `running`,

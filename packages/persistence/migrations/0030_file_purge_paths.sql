@@ -1,0 +1,1 @@
+ALTER TABLE `file_purge` ADD `relative_path` text;

@@ -2,16 +2,7 @@ import type { FileRecord, FileRole } from '@assetforge/contracts';
 import { purgeTrashedAsset } from './asset-purge.js';
 import { InvalidOperationError, NotFoundError } from './errors.js';
 import { eachFile, type FileBatchItem } from './file-batch.js';
-import {
-  afterPendingMove,
-  moveToTrash,
-  NOT_IN_TRASH,
-  type PurgeFailureReport,
-  purgeFile,
-  refusePending,
-  removeFailedImport,
-  requireFile,
-} from './file-trash-steps.js';
+import { afterPendingMove, NOT_IN_TRASH, type PurgeFailureReport, purgeFile, requireFile } from './file-trash-steps.js';
 import type { JobControl } from './job-types.js';
 import { moveAndCommit } from './journaled-move.js';
 import { assetFilePath, inboxPath } from './paths.js';
@@ -19,6 +10,8 @@ import { purgeTrashedProjects } from './project-trash.js';
 import { TRASHED_ASSET_MESSAGE } from './require-asset.js';
 import type { WorkspaceSession } from './session.js';
 import { requireReachableStorage } from './storage-reachability.js';
+
+export { trashFiles } from './trash-files-batch.js';
 
 export { purgeAttachedFile, RUNNING_GENERATION_MESSAGE } from './file-trash-steps.js';
 
@@ -45,46 +38,6 @@ export const TRASHED_FILE_MESSAGE = 'The file is in the trash';
 export function requireLiveFile(file: FileRecord): void {
   if (file.deletedAt !== null) throw new InvalidOperationError(TRASHED_FILE_MESSAGE);
   if (file.assetTrashed) throw new InvalidOperationError(TRASHED_ASSET_MESSAGE);
-}
-
-/**
- * Moves files into the trash. A complete file keeps its tags, analysis and proposal; its origin is
- * recorded so a restore can return it. A failed import has nothing worth keeping and is removed
- * outright. A file whose binary is missing is still trashed, without a move.
- *
- * @param session the open workspace
- * @param control the job control that stops running jobs of the files
- * @param fileIds the files, in request order
- * @returns one item per file: the trashed file, null for a removed failed import, or the error
- */
-export function trashFiles(
-  session: WorkspaceSession,
-  control: JobControl,
-  fileIds: readonly string[],
-): Promise<FileBatchItem[]> {
-  return eachFile(fileIds, (fileId) => trashFile(session, control, fileId));
-}
-
-/**
- * Moves one file into the trash, or removes it when its import failed.
- *
- * @param session the open workspace
- * @param control the job control that stops running jobs of the file
- * @param fileId the file
- * @returns the trashed file; null for a removed failed import
- */
-async function trashFile(session: WorkspaceSession, control: JobControl, fileId: string): Promise<FileRecord | null> {
-  const file = await requireFile(session, fileId);
-  refusePending(file);
-  if (file.deletedAt !== null) throw new InvalidOperationError('The file is already in the trash');
-  if (file.assetTrashed) throw new InvalidOperationError(TRASHED_ASSET_MESSAGE);
-  await requireReachableStorage(session.storage);
-
-  if (file.status === 'failed') {
-    await removeFailedImport(session, file);
-    return null;
-  }
-  return moveToTrash(session, control, file);
 }
 
 /**

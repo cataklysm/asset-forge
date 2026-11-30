@@ -21,6 +21,31 @@ function deferred<T = void>() {
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('WorkspaceManager sessions', () => {
+  it('stable reads bypass an exclusive operation and close waits for their captured session', async () => {
+    const { manager, databases } = setup();
+    const summary = await manager.create({ name: 'Demo', rootPath: ROOT });
+    const db = databases.get(summary.id)!;
+    const mutation = deferred();
+    const reading = deferred();
+    const running = manager.exclusive(() => mutation.promise);
+    await flush();
+    expect(await manager.readStable(async (session) => session.summary.id)).toBe(summary.id);
+    const read = manager.readStable(async () => {
+      await reading.promise;
+      return db.closed;
+    });
+    mutation.resolve();
+    await running;
+    const closing = manager.close();
+    await flush();
+    expect(db.closed).toBe(false);
+    await expect(manager.readStable(async () => null)).rejects.toBeInstanceOf(NoWorkspaceOpenError);
+    reading.resolve();
+    expect(await read).toBe(false);
+    await closing;
+    expect(db.closed).toBe(true);
+  });
+
   it("read hands out the open workspace's session", async () => {
     const { manager, databases, storages } = setup();
     const summary = await manager.create({ name: 'Demo', rootPath: ROOT });

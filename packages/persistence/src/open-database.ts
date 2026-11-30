@@ -11,6 +11,7 @@ import { migrateWithBackup, type BackupOptions } from './migrate-with-backup.js'
 import { RunningSnapshots } from './running-snapshots.js';
 import { DatabaseWrites, guardRepositories } from './database-writes.js';
 import { insertInWorker, QUEUE_WORKER_THRESHOLD } from './queue-insertion.js';
+import { DatabaseWorkers } from './database-worker-routing.js';
 import { createAssetRepository } from './asset-repository.js';
 import { createAssetSourceRepository } from './asset-source-repository.js';
 import { createAssetTypeRepository } from './asset-type-repository.js';
@@ -42,6 +43,8 @@ export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.m
 
 /** The options of `openWorkspaceDatabase`. */
 export interface OpenWorkspaceDatabaseOptions {
+  /** Persistent heavy-operation workers; one serialized writer and one query-only WAL reader. */
+  databaseWorkerUrl?: URL;
   /** Read-only duplicate matching worker. */
   duplicateWorkerUrl?: URL;
   /** Built queue worker; large job insertions use a separate connection while main writes wait asynchronously. */
@@ -152,30 +155,57 @@ function workspaceDatabase(opened: OpenedDatabase): WorkspaceDatabase {
     trainingSets: createTrainingSetRepository(database),
     duplicates: createDuplicateRepository(sqlite, databaseFilePath, options.duplicateWorkerUrl),
   };
-  configureQueueWorker(repositories, opened, writes);
+  const workers = options.databaseWorkerUrl
+    ? new DatabaseWorkers(options.databaseWorkerUrl, databaseFilePath, writes)
+    : undefined;
+  if (workers) workers.route(repositories);
+  else configureQueueWorker(repositories, opened, writes);
   const initialVersion = sqlite.pragma('data_version', { simple: true }) as number;
   return {
-    ...(options.queueWorkerUrl === undefined ? repositories : guardRepositories(repositories, writes)),
-    async ensureDerivedData() {
-      await writes.run(() => ensureDerivedData(database, options.derivedData));
-    },
+    ...(options.queueWorkerUrl === undefined && !workers ? repositories : guardRepositories(repositories, writes)),
+    ensureDerivedData: () => deriveWorkspaceData(opened, writes, workers),
     changeCount() {
       const ownChanges = (sqlite.prepare('select total_changes() as n').get() as { n: number }).n;
       return ownChanges + (sqlite.pragma('data_version', { simple: true }) as number) - initialVersion;
     },
     snapshot: ({ signal }) => snapshots.track(signal, (combined) => snapshotOf(opened, combined)),
-    close: () => closeIndexedDatabase(repositories.duplicates, sqlite, snapshots, writes),
+    close: () => closeIndexedDatabase(repositories.duplicates, sqlite, snapshots, writes, workers),
   };
 }
 
-/** Stops read workers before snapshots/writes and the main database are closed. */
+/**
+ * Uses the worker in the app; synchronous test hooks keep the in-process implementation.
+ * @param opened workspace connection and maintenance options
+ * @param writes shared writer coordinator
+ * @param workers optional persistent connection owners
+ * @returns after maintenance commits
+ */
+function deriveWorkspaceData(opened: OpenedDatabase, writes: DatabaseWrites, workers?: DatabaseWorkers): Promise<void> {
+  const options = opened.options.derivedData;
+  return writes.run(() =>
+    workers && !options?.afterBatch ? workers.derive(options?.batchSize) : ensureDerivedData(opened.database, options),
+  );
+}
+
+/**
+ * Stops workers before snapshots and the main connection close.
+ * @param duplicates read-only duplicate worker
+ * @param sqlite main connection
+ * @param snapshots active backups
+ * @param writes accepted mutations
+ * @param workers optional persistent workers
+ * @returns after all connections release the database
+ */
 async function closeIndexedDatabase(
   duplicates: DuplicateRepository,
   sqlite: Database.Database,
   snapshots: RunningSnapshots,
   writes: DatabaseWrites,
+  workers?: DatabaseWorkers,
 ): Promise<void> {
   await duplicates.dispose();
+  await writes.close();
+  await workers?.close();
   await closeAfterWrites(sqlite, snapshots, writes);
 }
 

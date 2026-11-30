@@ -34,6 +34,8 @@ export const job = sqliteTable(
   (table) => [
     index('job_operation_id_idx').on(table.operationId, table.createdAt, table.id),
     index('job_claim_idx').on(table.status, table.resourceClass, table.createdAt, table.id),
+    // Targeted active-job lookups avoid scanning and hydrating every other job type.
+    index('job_type_status_created_at_id_idx').on(table.type, table.status, table.createdAt, table.id),
     // At most one active job per dedupe key; finished jobs keep theirs.
     uniqueIndex('job_active_dedupe_idx').on(table.dedupeKey).where(oneOf(table.status, ACTIVE_JOB_STATUSES)),
     // The newest job of a type for one file (`latestForFile`).

@@ -20,7 +20,11 @@ const otherUuid = '7a1c2d3e-4f50-4a6b-9c7d-8e9f0a1b2c3d';
 
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'af-asset-trash-ipc-'));
-  manager = createWorkspaceManager({ userDataPath: join(base, 'userData'), migrationsFolder: MIGRATIONS_FOLDER });
+  manager = createWorkspaceManager({
+    userDataPath: join(base, 'userData'),
+    migrationsFolder: MIGRATIONS_FOLDER,
+    databaseWorkerUrl: new URL('../.test-build/database-worker.mjs', import.meta.url),
+  });
   handlers = createWorkspaceHandlers(
     manager,
     {

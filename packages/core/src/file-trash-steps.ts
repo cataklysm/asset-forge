@@ -2,12 +2,13 @@ import { IMAGE_GENERATE_JOB, type FileRecord } from '@assetforge/contracts';
 import { resolvePendingFileMove } from './file-move-recovery.js';
 import { InvalidOperationError, NotFoundError } from './errors.js';
 import { settleGenerationOfJob } from './generations.js';
-import { commitMove, moveAndCommit } from './journaled-move.js';
+import { commitMove, moveBinary } from './journaled-move.js';
 import type { JobControl } from './job-types.js';
 import { cancelJob } from './jobs.js';
 import { stagingPath, TRASH_DIR, trashPath } from './paths.js';
 import type { WorkspaceSession } from './session.js';
 import { requireReachableStorage } from './storage-reachability.js';
+import type { FileDeletionRecord } from './ports/file-repositories.js';
 
 // The steps the file trash and the asset purge share: the trash move, the purge and the job endings around them.
 
@@ -43,13 +44,28 @@ export async function requireFile(session: WorkspaceSession, fileId: string): Pr
  * @param file the file as read before
  * @returns the current file
  */
-export async function afterPendingMove(session: WorkspaceSession, file: FileRecord): Promise<FileRecord> {
+export async function afterPendingMove<File extends { id: string }>(
+  session: WorkspaceSession,
+  file: File,
+): Promise<File | FileRecord> {
   const resolved = await resolvePendingFileMove(
     { storage: session.storage, files: session.database.files, fileMoves: session.database.fileMoves },
     file.id,
   );
   if (resolved === null) return file;
   return requireFile(session, file.id);
+}
+
+/**
+ * Reads only lifecycle data on the permanent deletion path.
+ * @param session open workspace
+ * @param fileId file id
+ * @returns lifecycle fields; throws for a missing file
+ */
+async function requireDeletionFile(session: WorkspaceSession, fileId: string): Promise<FileDeletionRecord> {
+  const file = await session.database.files.getForDeletion(fileId);
+  if (file === null) throw new NotFoundError(`File ${fileId} does not exist`);
+  return file;
 }
 
 /**
@@ -112,7 +128,7 @@ async function refuseRunningGeneration(session: WorkspaceSession, fileId: string
  * @param file the file
  * @throws InvalidOperationError for a pending file
  */
-export function refusePending(file: FileRecord): void {
+export function refusePending(file: Pick<FileRecord, 'status'>): void {
   if (file.status === 'pending') throw new InvalidOperationError(STILL_IMPORTING);
 }
 
@@ -130,6 +146,22 @@ export async function moveToTrash(
   control: JobControl,
   file: FileRecord,
 ): Promise<FileRecord> {
+  await prepareTrashMove(session, control, file);
+  return commitMove(session, file.id);
+}
+
+/**
+ * Prepares a recoverable trash move, leaving its commit to the caller's bounded batch.
+ * @param session open workspace
+ * @param control job cancellation
+ * @param file validated complete file
+ * @returns after its journal and binary are ready to commit
+ */
+export async function prepareTrashMove(
+  session: WorkspaceSession,
+  control: JobControl,
+  file: FileRecord,
+): Promise<void> {
   await cancelJobsOnTrash(session, control, file.id);
   const target = trashPath(file.id, file.originalName);
   await session.database.fileMoves.begin({
@@ -140,8 +172,7 @@ export async function moveToTrash(
     targetRole: null,
     createdAt: session.now().toISOString(),
   });
-  if (!(await isBinaryPresent(session, file))) return commitMove(session, file.id);
-  return moveAndCommit(session, file, target);
+  if (await isBinaryPresent(session, file)) await moveBinary(session, file, target);
 }
 
 /**
@@ -152,7 +183,10 @@ export async function moveToTrash(
  * @returns resolves once the row is gone
  * @throws NotFoundError when the row was already gone
  */
-export async function removeFailedImport(session: WorkspaceSession, file: FileRecord): Promise<void> {
+export async function removeFailedImport(
+  session: WorkspaceSession,
+  file: Pick<FileRecord, 'id' | 'relativePath'>,
+): Promise<void> {
   await session.storage.remove(stagingPath(file.id));
   await session.storage.remove(file.relativePath);
   const purged = await session.database.files.purge(file.id, session.now().toISOString());
@@ -189,13 +223,28 @@ async function isBinaryPresent(session: WorkspaceSession, file: FileRecord): Pro
  * @throws InvalidOperationError for a file not in the trash or with a running generation
  */
 export async function purgeFile(session: WorkspaceSession, control: JobControl, fileId: string): Promise<null> {
-  const trashed = await requireFile(session, fileId);
+  const trashed = await requireDeletionFile(session, fileId);
   if (trashed.deletedAt === null) throw new InvalidOperationError(NOT_IN_TRASH);
   await requireReachableStorage(session.storage);
   await refuseRunningGeneration(session, trashed.id);
   const file = await afterPendingMove(session, trashed);
   // An earlier restore whose commit failed has just been completed: the file is live again.
   if (file.deletedAt === null) throw new InvalidOperationError(NOT_IN_TRASH);
+  return finishPurgeFile(session, control, file);
+}
+
+/**
+ * Commits a validated file's purge after cancelling pending work atomically, then removes its binary.
+ * @param session open workspace
+ * @param control job cancellation control
+ * @param file validated lifecycle fields
+ * @returns null once purged
+ */
+async function finishPurgeFile(
+  session: WorkspaceSession,
+  control: JobControl,
+  file: FileDeletionRecord,
+): Promise<null> {
   await cancelJobsOnPurge(session, control, file.id);
   const purged = await session.database.files.purge(file.id, session.now().toISOString());
   if (purged) await removePurgedBinary(session, file);
@@ -206,8 +255,8 @@ export async function purgeFile(session: WorkspaceSession, control: JobControl, 
 /**
  * Purges a file still attached to an asset being purged: the internal path of the asset purge, which the refusal
  * of single-file trash and purge for files of a trashed asset does not apply to. A failed import is removed
- * outright; a complete file is moved to the trash with the journaled trash move and then purged. A running
- * generation of the file refuses the purge before the move, so the file stays attached. A file that an open move
+ * outright; a complete file is purged directly with its original path journaled in the same transaction. A running
+ * generation of the file refuses the purge, so the file stays attached. A file that an open move
  * row hands to another asset is left alone there.
  *
  * @param session the open workspace
@@ -223,7 +272,7 @@ export async function purgeAttachedFile(
   assetId: string,
   fileId: string,
 ): Promise<boolean> {
-  const attached = await requireFile(session, fileId);
+  const attached = await requireDeletionFile(session, fileId);
   refusePending(attached);
   await requireReachableStorage(session.storage);
   if (attached.status === 'failed') {
@@ -234,8 +283,18 @@ export async function purgeAttachedFile(
   const file = await afterPendingMove(session, attached);
   // The resolved move took the file to another asset or to the inbox: it is no longer part of this purge.
   if (file.deletedAt === null && file.assetId !== assetId) return false;
-  if (file.deletedAt === null) await moveToTrash(session, control, file);
-  await purgeFile(session, control, file.id);
+  if (file.deletedAt !== null) await finishPurgeFile(session, control, file);
+  else {
+    await cancelJobsOnPurge(session, control, file.id);
+    const purged = await session.database.files.purgeAttached({
+      id: file.id,
+      assetId,
+      relativePath: file.relativePath,
+      purgedAt: session.now().toISOString(),
+    });
+    if (!purged) throw new InvalidOperationError('The file or its asset changed during deletion');
+    await removePurgedBinary(session, file, true);
+  }
   return true;
 }
 
@@ -253,16 +312,21 @@ async function refuseUnpurged(session: WorkspaceSession, fileId: string): Promis
 }
 
 /**
- * Removes the binary of a purged file from the trash directory, then its tombstone; best effort. The tombstone
+ * Removes a purged binary from the trash or an atomically journaled original path, then its tombstone; best effort. The tombstone
  * stays when the storage is no longer reachable afterwards, because a dropped share answers `remove` without an
  * error and without removing anything.
  *
  * @param session the open workspace
  * @param file the purged file as it was read
+ * @param journaledPath true only after a guarded direct purge committed this exact path
  * @returns resolves once done; never rejects
  */
-async function removePurgedBinary(session: WorkspaceSession, file: FileRecord): Promise<void> {
-  if (!file.relativePath.startsWith(`${TRASH_DIR}/`)) return;
+async function removePurgedBinary(
+  session: WorkspaceSession,
+  file: Pick<FileRecord, 'id' | 'relativePath'>,
+  journaledPath = false,
+): Promise<void> {
+  if (!journaledPath && !file.relativePath.startsWith(`${TRASH_DIR}/`)) return;
   try {
     await session.storage.remove(file.relativePath);
     if (!(await session.storage.isReachable())) return;

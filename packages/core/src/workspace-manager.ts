@@ -57,6 +57,8 @@ export interface BackupListingOfWorkspace {
 export class WorkspaceManager {
   private open_: OpenWorkspace | null = null;
   private readonly queue = new SerialQueue();
+  /** Pure reads may bypass mutations, but must release their session before its database closes. */
+  private readonly activeReads = new Set<Promise<unknown>>();
   /** The regular and final backups. */
   private readonly backups: WorkspaceBackupService;
   /** The live progress of the running `importFiles`; set from the start of the work until it settles. */
@@ -254,7 +256,7 @@ export class WorkspaceManager {
    * @returns the page
    */
   listFiles(query: FileQuery): Promise<FileList> {
-    return this.read((session) => listFiles(session, query));
+    return this.readStable((session) => listFiles(session, query));
   }
 
   /**
@@ -285,6 +287,23 @@ export class WorkspaceManager {
    */
   async read<T>(work: (session: WorkspaceSession) => Promise<T>): Promise<T> {
     return work(this.session());
+  }
+
+  /**
+   * Reads without waiting for mutations and holds the captured database until the read settles.
+   * The callback must only read; it must not enqueue exclusive work or a workspace lifecycle operation.
+   * @param work pure reads of the captured session
+   * @returns their result
+   */
+  async readStable<T>(work: (session: WorkspaceSession) => Promise<T>): Promise<T> {
+    const session = this.session();
+    const pending = Promise.resolve().then(() => work(session));
+    this.activeReads.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this.activeReads.delete(pending);
+    }
   }
 
   /**
@@ -503,6 +522,7 @@ export class WorkspaceManager {
     const open = this.open_;
     if (!open) return;
     this.open_ = null;
+    await Promise.allSettled([...this.activeReads]);
     try {
       await this.backups.endSession(options);
     } finally {

@@ -115,6 +115,6 @@ export async function resolvePendingFileMove(
   dependencies: MoveRecoveryDependencies,
   fileId: string,
 ): Promise<MoveResolution | null> {
-  const move = (await dependencies.fileMoves.list()).find((candidate) => candidate.fileId === fileId);
-  return move === undefined ? null : resolveFileMove(dependencies, move);
+  const move = await dependencies.fileMoves.get(fileId);
+  return move === null ? null : resolveFileMove(dependencies, move);
 }

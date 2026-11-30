@@ -74,7 +74,32 @@ const ok = (items: FileBatchItem[]) => {
   return items.map((i) => i.file);
 };
 
+it('purges a settled file without loading display metadata or listing every open move', async () => {
+  const { session, db, importOne, control } = await setup();
+  const file = await importOne('purge-fast.png');
+  ok(await trashFiles(session, control, [file.id]));
+  const reads = vi.spyOn(db.files, 'get').mockRejectedValue(new Error('Display records are not needed for purge'));
+  const moves = vi.spyOn(db.fileMoves, 'list').mockRejectedValue(new Error('Only the current move is needed'));
+  const [result] = await purgeFiles(session, control, [file.id]);
+  expect(result?.error).toBeNull();
+  expect(reads).not.toHaveBeenCalled();
+  expect(moves).not.toHaveBeenCalled();
+});
+
 describe('trashFiles', () => {
+  it('commits bounded groups, preserves duplicate-id outcomes and recovers a failed atomic batch', async () => {
+    const { session, db, importOne, control } = await setup();
+    const files = await Promise.all(Array.from({ length: 51 }, (_, index) => importOne(`batch-${index}.png`)));
+    const commit = vi.spyOn(db.fileMoves, 'commitMany');
+    commit.mockRejectedValueOnce(new Error('Batch transaction rolled back'));
+    const result = await trashFiles(session, control, [...files.map((file) => file.id), files[0]!.id]);
+    expect(result.slice(0, 51).every((item) => item.error === null)).toBe(true);
+    expect(result[51]!.error).toMatchObject({ code: 'invalid_operation', message: 'The file is already in the trash' });
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0]![0]).toHaveLength(50);
+    expect(await db.fileMoves.list()).toEqual([]);
+  });
+
   it('trashing an asset file moves the binary into the trash directory and records the origin', async () => {
     const { session, storage, db, asset, importOne, control } = await setup();
     const file = await importOne('pump.png', { assetId: asset.id, role: 'reference' });
@@ -647,6 +672,24 @@ describe('emptyTrash', () => {
 });
 
 describe('sweepTrash', () => {
+  it('keeps exact-path journals on failure and never removes a file that still has a row', async () => {
+    const { storage, db, importOne } = await setup();
+    const live = await importOne('live.png');
+    const path = `assets/owner/${UNKNOWN_ID}_left.png`;
+    storage.files.set(path, Buffer.from('left'));
+    db.files.purged.add(UNKNOWN_ID);
+    db.files.purgePaths.set(UNKNOWN_ID, path);
+    db.files.purged.add(live.id);
+    db.files.purgePaths.set(live.id, live.relativePath);
+    storage.failNext('remove', new Error('EBUSY'));
+    expect(await sweepTrash({ storage, files: db.files })).toEqual({ removed: [], skipped: [path] });
+    expect(await db.files.listPurgedIds()).toContain(UNKNOWN_ID);
+    expect(await storage.exists(live.relativePath)).toBe(true);
+    expect(await sweepTrash({ storage, files: db.files })).toEqual({ removed: [path], skipped: [] });
+    expect(await db.files.listPurgedIds()).toEqual([live.id]);
+    expect(await storage.exists(live.relativePath)).toBe(true);
+  });
+
   it('sweepTrash removes only binaries of tombstoned ids without a row and keeps the others', async () => {
     const { session, storage, db, importOne, control } = await setup();
     const trashed = await importOne('t.png');

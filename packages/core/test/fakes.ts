@@ -529,6 +529,12 @@ class InMemoryTags implements TagRepository {
 class ProposalRows extends Map<string, Proposal> {}
 
 class InMemoryFiles implements FileRepository {
+  async getForDeletion(id: string) {
+    const record = this.records.get(id);
+    if (!record) return null;
+    const { assetId, status, deletedAt, relativePath, originalName } = record;
+    return { id, assetId, status, deletedAt, relativePath, originalName };
+  }
   async completeOriginalNames(assetId: string): Promise<string[]> {
     return [...this.records.values()]
       .filter(
@@ -544,6 +550,7 @@ class InMemoryFiles implements FileRepository {
   readonly records = new Map<string, FileRecord>();
   /** Purge tombstones: ids of trashed files whose row is gone and whose binary may still be in the trash. */
   readonly purged = new Set<string>();
+  readonly purgePaths = new Map<string, string>();
 
   constructor(
     private readonly covers: CoverChoices,
@@ -790,15 +797,39 @@ class InMemoryFiles implements FileRepository {
       .sort();
   }
 
-  async purge(id: string, _purgedAt: string): Promise<boolean> {
+  async purgeAttached(input: {
+    id: string;
+    assetId: string;
+    relativePath: string;
+    purgedAt: string;
+  }): Promise<boolean> {
+    const rec = this.records.get(input.id);
+    if (
+      !rec ||
+      rec.status !== 'complete' ||
+      rec.assetId !== input.assetId ||
+      rec.relativePath !== input.relativePath ||
+      !this.assetDeleted(input.assetId)
+    )
+      return false;
+    return this.purge(input.id, input.purgedAt, input.relativePath);
+  }
+
+  async listPurgePaths(): Promise<{ fileId: string; relativePath: string }[]> {
+    return [...this.purgePaths].map(([fileId, relativePath]) => ({ fileId, relativePath }));
+  }
+
+  async purge(id: string, _purgedAt: string, journaledPath?: string): Promise<boolean> {
     const rec = this.records.get(id);
-    if (!rec || (rec.deletedAt === null && rec.status !== 'failed')) return false;
+    if (!rec || (!journaledPath && rec.deletedAt === null && rec.status !== 'failed')) return false;
+    if (journaledPath && this.purged.has(id)) throw new InvalidOperationError('A purge journal already exists');
     if (this.hasMove(id)) throw new InvalidOperationError('The file is being moved');
     if (this.hasRunningGeneration(id)) throw new InvalidOperationError(RUNNING_GENERATION_MESSAGE);
     this.onPurge(id);
     this.records.delete(id);
     this.origins.removeOfFile(id);
-    if (rec.deletedAt !== null) this.purged.add(id);
+    if (rec.deletedAt !== null || journaledPath) this.purged.add(id);
+    if (journaledPath) this.purgePaths.set(id, journaledPath);
     return true;
   }
 
@@ -808,6 +839,7 @@ class InMemoryFiles implements FileRepository {
 
   async forgetPurge(id: string): Promise<void> {
     this.purged.delete(id);
+    this.purgePaths.delete(id);
   }
 
   async countTrashed(): Promise<number> {
@@ -1061,6 +1093,25 @@ class InMemoryAnalysisTargets implements AnalysisTargetReader {
 }
 
 class InMemoryFileMoves implements FileMoveRepository {
+  async commitMany(fileIds: readonly string[]): Promise<FileRecord[]> {
+    if (fileIds.length > 50 || new Set(fileIds).size !== fileIds.length)
+      throw new ValidationFailedError('Move batches require at most 50 distinct files');
+    const failure = this.commitFailures.shift();
+    if (failure) throw failure;
+    // Validate before applying, mirroring the repository transaction's all-or-nothing behavior.
+    for (const id of fileIds) {
+      const move = this.rows.get(id);
+      if (!move || !this.files.records.has(id)) throw new NotFoundError('Missing move');
+      const trashed = this.files.isTrashed(id);
+      if ((move.kind === 'restore') !== trashed) throw new InvalidOperationError('Move does not fit trash state');
+    }
+    const records: FileRecord[] = [];
+    for (const id of fileIds) records.push(await this.commit(id));
+    return records;
+  }
+  async get(fileId: string): Promise<FileMove | null> {
+    return this.rows.get(fileId) ?? null;
+  }
   readonly rows = new Map<string, FileMove>();
   /** Errors the next commits reject with, one per commit, before anything is written. */
   private readonly commitFailures: Error[] = [];

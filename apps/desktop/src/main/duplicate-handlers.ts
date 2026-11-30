@@ -27,10 +27,7 @@ export function createDuplicateHandlers(manager: WorkspaceManager, jobs: JobHost
 }
 /** @param session the workspace @returns active fingerprint jobs only */
 async function activeIndexJobs(session: WorkspaceSession) {
-  const pages = await Promise.all(
-    (['queued', 'running', 'retry_wait'] as const).map((status) => session.database.jobs.listByStatus(status)),
-  );
-  return pages.flat().filter((job) => job.type === IMAGE_FINGERPRINT_JOB);
+  return session.database.jobs.activeIdsOfType(IMAGE_FINGERPRINT_JOB);
 }
 /** @param manager the workspace @param jobs its scheduler @param paused persistent control @returns IPC acknowledgement */
 async function setIndexPaused(
@@ -41,7 +38,7 @@ async function setIndexPaused(
   await manager.exclusive((session) => session.database.duplicates.setPaused(paused));
   if (paused) {
     const active = await manager.read(activeIndexJobs);
-    await Promise.all(active.map((job) => jobs.cancel(job.id)));
+    await Promise.all(active.map((id) => jobs.cancel(id)));
   }
   return {};
 }
@@ -65,7 +62,7 @@ async function resetSessionIndex(session: WorkspaceSession, jobs: JobHost, clear
   await repository.setPaused(true);
   try {
     const active = await activeIndexJobs(session);
-    await Promise.all(active.map((job) => jobs.cancel(job.id)));
+    await Promise.all(active.map((id) => jobs.cancel(id)));
     await repository.reset(clearDismissed);
   } catch (cause) {
     await repository.setPaused(paused);

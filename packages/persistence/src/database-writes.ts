@@ -1,6 +1,8 @@
 /** Repository methods that only read SQLite; new mutation methods are guarded by default. */
 const READ_METHODS = new Set([
   'get',
+  'getForDeletion',
+  'listPurgePaths',
   'operations',
   'getPrimary',
   'list',
@@ -29,6 +31,11 @@ const READ_METHODS = new Set([
   'countActiveInLane',
   'latestForFile',
   'activeForFile',
+  'activeIdsOfType',
+  'hasActiveDownloadForProfile',
+  'listTrashed',
+  'getTrashed',
+  'findByName',
   'byJob',
   'madeBy',
   'resultsOf',

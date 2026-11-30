@@ -90,10 +90,12 @@ export const fileMove = sqliteTable(
 );
 
 /**
- * Tombstone of a purged trashed file whose trash binary may still be on disk. No foreign key: it
+ * Tombstone of a purged file whose binary may still be on disk. No foreign key: it
  * outlives the file row and is deleted once the binary is gone.
  */
 export const filePurge = sqliteTable('file_purge', {
   fileId: text('file_id').primaryKey(),
   purgedAt: text('purged_at').notNull(),
+  /** Null for legacy tombstones whose path is inferred from the trash directory. */
+  relativePath: text('relative_path'),
 });
